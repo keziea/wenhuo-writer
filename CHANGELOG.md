@@ -16,16 +16,20 @@
 
 - `electron/services/library.cjs` 新增 `copyDirRecursive` 用于导入书稿复制，避免当前 Windows Node v22.23.2 环境 `fs.cpSync` 复制含 `.book.sqlite` 目录时触发 `0xC0000409` 原生崩溃；`23_开发与构建手册.md` 记录该约束。
 - `ShelfView.vue`、`electron/main.cjs`、`library.cjs`、`src/stores/app.ts`、`tests/storage.test.cjs` 顶部「服务需求 / 对应功能」注释补充 REQ-062 / FEAT-049。
-- 版本与打包：`package.json` / `package-lock.json` 升至 `1.3.0`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 版本断言升至 `1.3.0`；生成 `release\win-unpacked\文火.exe` 与 `release\Wenhuo-Setup-1.3.0.exe`；新增 `.gitignore`（排除 `node_modules/`、`dist/`、`release/`、`.e2e/`、`.e2e-packaged/` 等生成物），初始化 Git 并推送至 Gitee `https://gitee.com/azs_A/wenhuo-writer`（`master` 分支，仓库当前为私有）。
-- 文档同步：`10` 新增 REQ-062 并更新需求统计（P0 35、P1 23、P2 4、合计 62）；`11` 新增 FEAT-049、V1.3 分组与汇总（49/49）；`12` 新增 V1.3 章节与版本总览；`20` 新增 §4.1 完整数据包格式与导入流程、IPC 通道与模块落点；`22` 新增数据迁移弹窗规格与交互规则；`23` 更新目录结构、测试口径（7 项 / 21 阶段）、产物名与 `copyDirRecursive` 约束；`30` 新增「数据迁移」操作与 FAQ；`31` 新增完整数据迁移包备份类型、整机恢复步骤与检查清单；`KNOWN_ISSUES.md` 登记 DOC-CONFLICT-007 并更新 KI-003/KI-011/KI-012；`AGENTS.md`、`README.md`、`PROGRESS.md`、`docs/INDEX.md` 同步 V1.3.0；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+- 版本与打包：`package.json` / `package-lock.json` 升至 `1.3.0`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 版本断言升至 `1.3.0`；生成 `release\win-unpacked\文火.exe` 与 `release\Wenhuo-Setup-1.3.0.exe`；新增 `.gitignore`（排除 `node_modules/`、`dist/`、`release/`、`.e2e/`、`.e2e-packaged/` 等生成物），初始化 Git 并推送至 Gitee `https://gitee.com/azs_A/wenhuo-writer`（`master` 分支，公开仓库）。
+- 打包瘦身与双形态发行：`package.json` 的 `build` 新增 `compression: "maximum"`、`electronLanguages: ["zh-CN","en-US"]`、`afterPack: "scripts/after-pack.cjs"`（打包后裁剪 `sql.js/dist`，仅保留 `sql-wasm.js` 与 `sql-wasm.wasm`）；实测 `release\win-unpacked` 目录约 297.6MB、`Wenhuo-Setup-1.3.0.exe` 95,799,913B（约 95.8MB）、绿色便携包 `Wenhuo-1.3.0-Portable.7z` 78,759,032B（约 78.8MB，7z 最高压缩，压缩包顶层即 `文火-1.3.0-绿色版/`，解压后双击其中 `文火.exe` 即可）；两者均低于 Gitee 发行版单附件 100MB 上限，已上传至公开仓库的发行版 `v1.3.0`（release id `1462825`）。
+- 仓库公开与 README 重做：Gitee 仓库从私有改为公开；`README.md` 首屏改为醒目下载区（安装版 `.exe` 与绿色便携版 `.7z` 两张可点击卡片 + 文字直链 + SHA-256），新增 `docs/assets/readme/` 演示界面截图（使用隔离演示数据、无真实书稿与个人路径）、功能亮点、下载安装说明、数据位置与隐私、以及按版本倒序持续维护的「更新与修复记录」。
+- 公开仓库数据边界：新增 `scripts/check-repo-clean.cjs` 与 `npm run check:repo`，同时扫描跟踪文件、未跟踪文件与完整 Git 历史，阻断书稿目录、`.sqlite/.db`、`window-state.json`、`database-backups`、安装包与压缩包入库；`.gitignore` 补充用户书稿、数据库、设置、备份与二进制忽略规则；清理 `AGENTS.md`、`docs/L2_实现/23_开发与构建手册.md` 中的本机绝对路径；核对历史无任何用户书稿/数据库/设置/备份/安装包。
+- 文档同步：`10` 新增 REQ-062 并更新需求统计（P0 35、P1 23、P2 4、合计 62）；`11` 新增 FEAT-049、V1.3 分组与汇总（49/49）；`12` 新增 V1.3 章节与版本总览；`20` 新增 §4.1 完整数据包格式与导入流程、IPC 通道与模块落点；`22` 新增数据迁移弹窗规格与交互规则；`23` 更新目录结构、测试口径（7 项 / 21 阶段）、产物体积与名称、`copyDirRecursive` 约束、打包裁剪与公开仓库发布规则；`30` 新增「数据迁移」操作与 FAQ；`31` 新增完整数据迁移包备份类型、整机恢复步骤与检查清单；`KNOWN_ISSUES.md` 登记 DOC-CONFLICT-007/008 并更新 KI-002/KI-012；`AGENTS.md`、`README.md`、`PROGRESS.md`、`docs/INDEX.md` 同步 V1.3.0 公开状态与行数；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
 
 ### 验证
 
-- `npx vite build` 成功；`node --test tests\storage.test.cjs` 7/7 通过（新增完整数据导出与导入用例：ZIP 结构、两本书稿正文/状态/标签/灵感/快照与设置恢复、本机保存位置保持、重复导入跳过、解压文件夹导入、`../` 恶意条目拒绝、普通文件夹提示）；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（新增 21：界面导出完整 ZIP，再导入同包显示「导入 0 本、跳过 1 本」与同编号跳过原因，0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.3.0）。
+- `npx vite build` 成功；`node --test tests\storage.test.cjs` 7/7 通过（新增完整数据导出与导入用例：ZIP 结构、两本书稿正文/状态/标签/灵感/快照与设置恢复、本机保存位置保持、重复导入跳过、解压文件夹导入、`../` 恶意条目拒绝、普通文件夹提示）；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（新增 21：界面导出完整 ZIP，再导入同包显示「导入 0 本、跳过 1 本」与同编号跳过原因，0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.3.0；瘦身后最终目录版复跑通过）；`npm run check:repo` 输出 `PASS`（跟踪文件与 Git 历史均不含用户数据/二进制）；Gitee 仓库匿名访问返回 200，发行版两个附件直链匿名 HEAD 均返回 200。
 
 ### 安全
 
 - 不新增 AI、联网、遥测或自动更新能力；完整数据读写全部在本地主进程完成，渲染层仍只经 `src/api.ts` 调固定 IPC 通道；不修改全局库/局部库 DDL，`schema_version` 保持 1；正文与快照正文仍为独立 Markdown 文件，sqlite 不含正文。
+- 公开仓库只包含软件源码、文档与虚构演示素材；`.gitignore`、`npm run check:repo` 与发布前检查确保不含任何真实用户书稿、数据库、设置、备份或安装包。
 
 ## [1.2.1] — 2026-12-16
 

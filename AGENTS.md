@@ -41,24 +41,25 @@
    - `npx vite build` 成功；
    - `node --test tests\storage.test.cjs` 全部通过；
    - `node tests\e2e.cjs` 输出 `ALL PASSED` 且页面错误为 0；
+   - `npm run check:repo` 输出 `PASS`（公开仓库只含软件源码与演示素材，不含用户书稿、数据库、设置、备份或安装包）；
    - 打包相关改动须跑 `npm run build` / `npm run dist` 并在 `PROGRESS.md` 记录产物路径。
-6. 提交前自检：红线检查表（`00_项目宪法.md` §7）、术语一致性、单份文档 ≤300 行（超出必须拆分并更新 `docs/INDEX.md`）。
+6. 提交前自检：红线检查表（`00_项目宪法.md` §7）、术语一致性、单份文档 ≤300 行（超出必须拆分并更新 `docs/INDEX.md`）、`npm run check:repo`；每次版本更新与 Bug 修复须同步写入 `README.md`「更新与修复记录」。
 
 ## 4. 当前项目状态（2026-12-16）
 
 | 项 | 值 |
 |---|---|
 | 当前版本 | **文火 V1.3.0**（`package.json` version `1.3.0`） |
-| 已交付范围 | REQ-001 → REQ-062（62 条）；FEAT-001 → FEAT-049（49 条，全部「已完成」）；V1.2.0 完成写作页紧凑章节头、卷名设置与自由增删卷、MD/TXT/EPUB/HTML 四格式与整书/按卷/按章导出；V1.2.1 修正正文首行与章节头左对齐；V1.3.0 完成完整数据 ZIP 导出与 ZIP/文件夹导入（设置恢复、同编号跳过、路径安全校验） |
+| 已交付范围 | REQ-001 → REQ-062（62 条）；FEAT-001 → FEAT-049（49 条，全部「已完成」）；V1.2.0 完成写作页紧凑章节头、卷名设置与自由增删卷、MD/TXT/EPUB/HTML 四格式与整书/按卷/按章导出；V1.2.1 修正正文首行与章节头左对齐；V1.3.0 完成完整数据 ZIP 导出与 ZIP/文件夹导入（设置恢复、同编号跳过、路径安全校验）、打包体积优化与 Gitee 公开发布（仓库只含软件源码，README 首屏提供安装版/绿色版下载与持续更新的修复记录） |
 | 技术栈 | Electron 37 + Vue 3 + Vite 7 + TypeScript + Pinia + ProseMirror + sql.js + adm-zip |
 | 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-049 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-050** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-063** 起在 `10_需求规格说明书.md` 登记需求 |
-| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-012（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、体积优化等） |
+| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-012（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等） |
 | 已知阻塞项 | 无 |
 
 ## 5. 关键命令速查
 
 ```powershell
-Set-Location -LiteralPath 'E:\VibeCoding\Write'
+Set-Location -LiteralPath '<项目目录>'
 npm test                       # 存储层测试 tests\storage.test.cjs（7 项）
 npx vite build                 # 构建渲染层到 dist/
 node tests\e2e.cjs             # Electron 端到端冒烟（21 阶段，隔离 .e2e/）
@@ -67,6 +68,7 @@ npm run icon                   # 由 build\icon.svg 生成 build\icon.png 与 bu
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步）
 npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.3.0.exe
+npm run check:repo             # 发布前仓库清洁审计（当前文件与 Git 历史）
 ```
 
 打包镜像：
@@ -89,13 +91,14 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 | 辅助面板（设定/灵感）、导出、备份、数据迁移 | `AuxPanel.vue`、`ExportModal.vue`、`DataTransferModal.vue`、`text.cjs`、`library.cjs`（`buildExport`：整书/按卷/按章 × MD/TXT/HTML/EPUB 3；`exportAllData`/`importAllData`：完整数据 ZIP/文件夹） | 10 §9（REQ-061/062）、20 §4.1、22 §7、31 |
 | 主题、排版、快捷键 | `src/style.css`（四主题令牌）、`src/App.vue`、`src/utils/shortcuts.ts`、`SettingsModal.vue` | 22、31 §1 |
 | 品牌标识与图标 | `src/components/BrandMark.vue`、`build/icon.svg`、`scripts/build-icon.cjs` | 22、23 §5 |
+| 发布、打包瘦身与仓库清洁 | `README.md`、`docs/assets/readme/`、`scripts/after-pack.cjs`、`scripts/check-repo-clean.cjs`、`package.json`（`build` 与 `check:repo`） | 23 §5、`KNOWN_ISSUES.md` KI-012 |
 | 数据库 DDL 与迁移 | `electron/services/db.cjs` | 21（修改须走 ADR 流程） |
 | 离线拦截与安全 | `electron/main.cjs`、`electron/preload.cjs` | 20 §7、ADR-0002 |
 
 ## 7. 已知环境事实
 
-- 开发机为 Windows，PowerShell；无 cargo/rustc；Node v22.23.2、npm 10.9.8；系统未安装 Git，本轮使用工作区便携 MinGit 2.56.1 完成 Gitee 上传（仓库见 `README.md`「仓库（Gitee）」）。
-- 项目根 `E:\VibeCoding\Write`；本机执行 shell 需 `Set-Location -LiteralPath 'E:\VibeCoding\Write'`。
+- 开发机为 Windows，PowerShell；无 cargo/rustc；Node v22.23.2、npm 10.9.8；Git 优先使用系统 `git`，没有时可设置环境变量 `GIT_EXE` 指向便携 MinGit。
+- 项目源码仓库：`https://gitee.com/azs_A/wenhuo-writer`（公开，`master` 分支）；仓库只允许出现软件源码、文档与虚构演示素材，不得提交任何用户书稿/数据库/设置/备份/安装包。
 - `.e2e/` 为测试隔离产物（运行 `node tests\e2e.cjs` 会重建），不属于交付数据；用户真实数据在 `%APPDATA%\wenhuo-writer` 与 `文档\文火书稿`。
 - 主题键：`ember`（默认炉火）、`parchment`（暖纸，旧键 `paper` 自动迁移）、`ink`（玄墨）、`mist`（雾白）。
 - 文档元信息：`docs/INDEX.md` 提供全部文档的一句话摘要、状态与行数。

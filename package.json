@@ -14,7 +14,8 @@
     "dist": "npm run build:renderer && electron-builder --win --x64",
     "test": "node --test tests/*.test.cjs",
     "test:e2e": "node tests/e2e.cjs",
-    "icon": "electron scripts/build-icon.cjs"
+    "icon": "electron scripts/build-icon.cjs",
+    "check:repo": "node scripts/check-repo-clean.cjs"
   },
   "dependencies": {
     "adm-zip": "^0.5.16",
@@ -43,6 +44,12 @@
   "build": {
     "appId": "com.wenhuo.writer",
     "productName": "文火",
+    "compression": "maximum",
+    "afterPack": "scripts/after-pack.cjs",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "directories": {
       "output": "release",
       "buildResources": "build"
