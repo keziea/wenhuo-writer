@@ -49,8 +49,8 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **文火 V1.3.0**（`package.json` version `1.3.0`） |
-| 已交付范围 | REQ-001 → REQ-062（62 条）；FEAT-001 → FEAT-049（49 条，全部「已完成」）；V1.2.0 完成写作页紧凑章节头、卷名设置与自由增删卷、MD/TXT/EPUB/HTML 四格式与整书/按卷/按章导出；V1.2.1 修正正文首行与章节头左对齐；V1.3.0 完成完整数据 ZIP 导出与 ZIP/文件夹导入（设置恢复、同编号跳过、路径安全校验）、打包体积优化与 Gitee 公开发布（仓库只含软件源码，README 首屏提供安装版/绿色版下载与持续更新的修复记录） |
+| 当前版本 | **文火 V1.3.1**（`package.json` version `1.3.1`） |
+| 已交付范围 | REQ-001 → REQ-062（62 条）；FEAT-001 → FEAT-049（49 条，全部「已完成」）；V1.2.0 完成写作页紧凑章节头、卷名设置与自由增删卷、MD/TXT/EPUB/HTML 四格式与整书/按卷/按章导出；V1.2.1 修正正文首行与章节头左对齐；V1.3.0 完成完整数据 ZIP 导出与 ZIP/文件夹导入（设置恢复、同编号跳过、路径安全校验）、打包体积优化与 Gitee 公开发布（仓库只含软件源码，README 首屏提供安装版/绿色版下载与持续更新的修复记录）；V1.3.1 修复 Windows 安装向导自选安装位置后自动创建 `wenhuo-writer` 子文件夹并安装到该子目录 |
 | 技术栈 | Electron 37 + Vue 3 + Vite 7 + TypeScript + Pinia + ProseMirror + sql.js + adm-zip |
 | 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-049 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-050** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-063** 起在 `10_需求规格说明书.md` 登记需求 |
 | 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-012（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等） |
@@ -67,7 +67,7 @@ npm run dev                    # 开发模式（Vite + Electron）
 npm run icon                   # 由 build\icon.svg 生成 build\icon.png 与 build\icon.ico
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步）
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.3.0.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.3.1.exe（build\installer.nsh 负责自动追加 wenhuo-writer 子目录）
 npm run check:repo             # 发布前仓库清洁审计（当前文件与 Git 历史）
 ```
 
@@ -91,7 +91,7 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 | 辅助面板（设定/灵感）、导出、备份、数据迁移 | `AuxPanel.vue`、`ExportModal.vue`、`DataTransferModal.vue`、`text.cjs`、`library.cjs`（`buildExport`：整书/按卷/按章 × MD/TXT/HTML/EPUB 3；`exportAllData`/`importAllData`：完整数据 ZIP/文件夹） | 10 §9（REQ-061/062）、20 §4.1、22 §7、31 |
 | 主题、排版、快捷键 | `src/style.css`（四主题令牌）、`src/App.vue`、`src/utils/shortcuts.ts`、`SettingsModal.vue` | 22、31 §1 |
 | 品牌标识与图标 | `src/components/BrandMark.vue`、`build/icon.svg`、`scripts/build-icon.cjs` | 22、23 §5 |
-| 发布、打包瘦身与仓库清洁 | `README.md`、`docs/assets/readme/`、`scripts/after-pack.cjs`、`scripts/check-repo-clean.cjs`、`package.json`（`build` 与 `check:repo`） | 23 §5、`KNOWN_ISSUES.md` KI-012 |
+| 发布、打包瘦身与仓库清洁 | `README.md`、`docs/assets/readme/`、`scripts/after-pack.cjs`、`scripts/check-repo-clean.cjs`、`build/installer.nsh`、`package.json`（`build` 与 `check:repo`） | 23 §5、`KNOWN_ISSUES.md` KI-012 |
 | 数据库 DDL 与迁移 | `electron/services/db.cjs` | 21（修改须走 ADR 流程） |
 | 离线拦截与安全 | `electron/main.cjs`、`electron/preload.cjs` | 20 §7、ADR-0002 |
 

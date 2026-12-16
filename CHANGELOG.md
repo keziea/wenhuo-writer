@@ -2,6 +2,31 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.3.1] — 2026-12-16
+
+Windows 安装向导安装目录规范化修复。用户自选安装位置后自动在所选目录内创建 `wenhuo-writer` 子文件夹并安装到该目录。
+
+### 修复
+
+- **安装目录自动追加项目名子目录**：新增 `build/installer.nsh` 并在 `package.json` 的 `build.nsis.include` 中挂载。安装向导目录页点击「下一步」时，`WenhuoDirectoryLeave` 读取目录输入框（控件 ID 1019），调用 `WenhuoEnsureSubdir` 规范化路径后写回：选择 `E:\` → `E:\wenhuo-writer`，选择 `E:\Apps` 或 `E:\Apps\` → `E:\Apps\wenhuo-writer`；已位于 `wenhuo-writer` 目录（含默认目录、大小写差异）时不重复追加；保留盘符根目录，不误改 `E:\wenhuo-writer-old` 这类前缀相同目录。electron-builder 内置 `instFilesPre` 的 `${APP_FILENAME}` 校验继续作为第二道兜底。
+- **NSIS 脚本兼容性**：当前 NSIS 3.0.4.1 不提供 `ControlGetText` / `ControlSetText` 指令，改用 `System::Call 'user32::GetWindowText(p r1, t.r2, i 1024)'` 读取目录输入框，并用 `SendMessage $R1 0x000C 0 "STR:$2"`（`WM_SETTEXT`）写回，与 NSIS 自带 `nsDialogs.nsh` 的读写方式一致。
+- **路径规范化验证**：新增临时 NSIS 静默测试脚本（不进入仓库）验证 8 组路径：`E:\`、`E:\Apps`、`E:\Apps\`、`E:\Apps\wenhuo-writer`、`E:\Apps\wenhuo-writer\`、`e:\apps\WENHUO-WRITER`、`E:\wenhuo-writer-old`、`E:\Apps\wenhuo-writer\sub`，结果全部符合预期。
+
+### 变更
+
+- 版本与打包：`package.json` / `package-lock.json` 升至 `1.3.1`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 与 `tests/storage.test.cjs` 的 `appVersion` 断言/夹具升至 `1.3.1`；`package.json` 的 `build.nsis` 新增 `"include": "build/installer.nsh"`；重新生成 `release\win-unpacked`、`release\Wenhuo-Setup-1.3.1.exe`（95,800,223 B，SHA-256 `1c2fc8bf35d199506f82e1be5f8a1003f1df5bf9fe87f4e8aaee447da2458a40`）与绿色便携包 `release\Wenhuo-1.3.1-Portable.7z`（78,759,744 B，顶层目录 `文火-1.3.1-绿色版/`，SHA-256 `fbaf76736143f230dd1544161d8398838d87253117435b307cb6949235c62ab1`）。
+- README 同步：首屏下载卡片重新渲染为 V1.3.1（`docs/assets/readme/download-setup.png`、`download-portable.png`），下载卡片/文字直链/发行版链接/文件名/哈希全部改为 1.3.1，并在「更新与修复记录」置顶新增 V1.3.1 条目；安装版说明补充「自动创建 `wenhuo-writer` 子文件夹」。
+- 文档同步：`AGENTS.md`、`PROGRESS.md`、`KNOWN_ISSUES.md`、`docs/INDEX.md`、`docs/L2_实现/23_开发与构建手册.md` 与其余规格/使用文档头部版本号同步至 V1.3.1；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+- 发布：在公开 Gitee 仓库创建发行版 `v1.3.1` 并上传 `Wenhuo-Setup-1.3.1.exe` 与 `Wenhuo-1.3.1-Portable.7z`，保留历史发行版 `v1.3.0`。
+
+### 验证
+
+- `npx vite build` 成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误，版本断言 1.3.1）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.3.1）；`npm run check:repo` 输出 `PASS`；NSIS 自定义路径规范化 8 组测试全部通过；Gitee 发行版 `v1.3.1` 两个附件匿名直链 HTTP 200。
+
+### 安全
+
+- 不新增 AI、联网、遥测或自动更新能力；自定义安装脚本只操作安装向导目录输入框与 `$INSTDIR`，不写注册表额外键、不访问网络、不包含任何用户书稿或数据；公开仓库仍只含软件源码、文档与虚构演示素材。
+
 ## [1.3.0] — 2026-12-16
 
 完整数据导出与导入（换机 / 重装 / 刷机恢复）。新增 REQ-062 与 FEAT-049，版本路线图新增 V1.3。
