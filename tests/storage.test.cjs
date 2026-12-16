@@ -352,7 +352,7 @@ test('完整数据导出与导入：ZIP/文件夹、设置恢复、冲突跳过�
     await lib1.updateBook(bookB.info.id, { status: 'completed', tags: ['群像'] });
 
     const zipPath = path.join(root, 'transfer', '文火完整数据.zip');
-    const exported = await lib1.exportAllData(zipPath, { appVersion: '1.4.2' });
+    const exported = await lib1.exportAllData(zipPath, { appVersion: '1.4.3' });
     assert.equal(exported.bookCount, 2);
     assert.equal(exported.skippedCount, 0);
     assert.ok(fs.existsSync(zipPath));

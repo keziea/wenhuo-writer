@@ -3,8 +3,8 @@
 | 字段 | 内容 |
 |---|---|
 | 更新日期 | 2026-12-16 |
-| 当前版本 | 文火 V1.4.2（`package.json`：`1.4.2`） |
-| 当前阶段 | V1.4.2 界面观感与动效流畅度升级：四主题、书架、写作页、弹窗与提示条全面打磨；代码、测试、文档、双形态打包与 Gitee 发行版同步完成 |
+| 当前版本 | 文火 V1.4.3（`package.json`：`1.4.3`） |
+| 当前阶段 | V1.4.3 安装向导目录回归修复：真实图形安装向导验证自选父目录后自动创建 `wenhuo-writer` 子目录并完整落盘；代码、测试、文档、双形态打包与 Gitee 发行版同步完成 |
 | 阻塞项 | 无 |
 
 ## 1. 编号完成情况
@@ -30,40 +30,42 @@
 | V1.4.0 | FEAT-050：全局 Ctrl+N 开新书、每书上次章节记忆（本机 localStorage）、默认目录恢复按钮、输入法组合态保护、多层弹窗 Esc 栈、单条底部提示、引用切换、移动/书稿信息/快照交互修复、导出弹窗加宽；`Wenhuo-Setup-1.4.0.exe` 与 `Wenhuo-1.4.0-Portable.7z` | 已完成 | 构建 + 存储测试 7/7 + 端到端 21 阶段（含 3b2/3b3/双层弹窗 Esc/17 上次章节断言）+ 打包冒烟 4 步 + 仓库审计 + Gitee 发行版附件验证 |
 | V1.4.1 | 专注模式 Esc 捕获修复（ProseMirror 拦截问题）、弹窗/菜单 Esc 层级、专注模式开新书同步退出原生全屏、开新书创建中禁用 Esc 关闭；`Wenhuo-Setup-1.4.1.exe` 与 `Wenhuo-1.4.1-Portable.7z` | 已完成 | 构建 + 存储测试 7/7 + 端到端 21 阶段（13b 正文内 Esc / 快捷键进入 / 原生全屏断言）+ 打包冒烟 4 步 + 仓库审计 + Gitee 发行版附件验证 |
 | V1.4.2 | 界面观感与动效流畅度升级：炉火与四主题层次/暖光、书架顶栏与书卡悬停、写作页渐变章节头/侧栏/选中态/毛玻璃状态栏、弹窗与提示条、统一轻抬缓动；`Wenhuo-Setup-1.4.2.exe` 与 `Wenhuo-1.4.2-Portable.7z` | 已完成 | 构建 + 存储测试 7/7 + 端到端 21 阶段 + 打包冒烟 4 步 + 仓库审计 + Gitee 发行版附件验证 |
+| V1.4.3 | 安装向导回归修复：`WenhuoDirectoryLeave` 改为直接规范化 `$INSTDIR` 并写回目录控件 1019，修复旧版 `GetWindowText` 返回空串导致路径被清空；真实图形安装实测 `E:\Apps` → `E:\Apps\wenhuo-writer`；`Wenhuo-Setup-1.4.3.exe` 与 `Wenhuo-1.4.3-Portable.7z` | 已完成 | 真实图形安装向导实测 + 卸载清理验证 + 存储测试 7/7 + 端到端 21 阶段 + 打包冒烟 4 步 + 仓库审计 + Gitee 发行版附件验证 |
 
 ## 3. 文档完成情况
 
 | 层级 | 文档 | 状态 |
 |---|---|---|
-| 根 | `AGENTS.md`、`PROGRESS.md`、`CHANGELOG.md`、`KNOWN_ISSUES.md`、`README.md` | 已完成（V1.4.2 已同步） |
+| 根 | `AGENTS.md`、`PROGRESS.md`、`CHANGELOG.md`、`KNOWN_ISSUES.md`、`README.md` | 已完成（V1.4.3 已同步） |
 | 索引 | `docs/INDEX.md` | 已完成（行数与版本已重算） |
 | L0 | `00_项目宪法.md`、`01_术语表.md`、`ADR-0001` → `ADR-0006` | 已完成（本版未改动） |
-| L1 | `10_需求规格说明书.md`、`11_功能清单.md`、`12_版本路线图.md` | 已完成（版本号同步 V1.4.2，需求与功能编号沿用 REQ-063 / FEAT-050） |
-| L2 | `20_技术架构.md`、`21_数据结构与文件规范.md`、`22_视觉与交互规范.md`、`23_开发与构建手册.md` | 已完成（版本与产物口径同步 V1.4.2，22 补充 V1.4.2 视觉打磨，21 未改动） |
-| L3 | `30_用户操作手册.md`、`31_快捷键与备份恢复.md` | 已完成（版本号与界面观感说明同步 V1.4.2） |
+| L1 | `10_需求规格说明书.md`、`11_功能清单.md`、`12_版本路线图.md` | 已完成（版本号同步 V1.4.3，需求与功能编号沿用 REQ-063 / FEAT-050） |
+| L2 | `20_技术架构.md`、`21_数据结构与文件规范.md`、`22_视觉与交互规范.md`、`23_开发与构建手册.md` | 已完成（版本与产物口径同步 V1.4.3，22 保留 V1.4.2 视觉打磨，21 未改动） |
+| L3 | `30_用户操作手册.md`、`31_快捷键与备份恢复.md` | 已完成（版本号与界面观感说明同步 V1.4.3） |
 
-## 4. 验证记录（本轮 V1.4.2 最终回归）
+## 4. 验证记录（本轮 V1.4.3 最终回归）
 
 | 项 | 命令/方式 | 结果 | 产物/证据 |
 |---|---|---|---|
-| 渲染层构建 | `npm run build:renderer`（`vite build`） | 成功（chunk >500KB 警告为既有非阻断项 KI-004） | `dist/` |
-| 存储层测试 | `node --test tests\storage.test.cjs` | 7/7 通过（`appVersion` 夹具同步 1.4.2） | 命令行输出 |
-| 端到端冒烟 | `node tests\e2e.cjs` | 21 阶段 `ALL PASSED`，页面错误 0（版本断言 1.4.2，含 13b 专注模式 Esc 与原生全屏断言） | `.e2e\*.png`、`.e2e\full-data.zip` |
-| 安装包打包 | `npm run dist`（镜像变量 + `nsis.include=build/installer.nsh`） | 生成 `release\Wenhuo-Setup-1.4.2.exe`（95,800,140B，约 95.8MB，SHA-256 `71f4c20b17b2d2e8d46ddf75da0767c4f929bab2ce26a961b7105655ee3cb89e`） | `release\` |
-| 绿色便携包 | `release\portable-stage-142\Wenhuo-1.4.2-Portable`（复制自 `win-unpacked`，去 `debug.log`），在父目录以 7z 最高压缩 | 生成 `release\Wenhuo-1.4.2-Portable.7z`（78,759,484B，约 78.8MB，顶层目录 `Wenhuo-1.4.2-Portable/`，SHA-256 `96b50b36601c05a6a9ce2f6d9365cba9869be4fc34fdd048fb89e83682a62302`） | `release\` |
-| 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 4 步 `ALL PASSED`（使用 `release\win-unpacked\文火.exe`，版本断言 1.4.2） | `.e2e-packaged\` |
+| 真实图形安装向导 | 启动 `release\Wenhuo-Setup-1.4.3.exe` 走完整向导，目录页填入临时父目录 `...\Temp\wh-real-test\Apps` | 安装完成，文件完整落在 `...\Apps\wenhuo-writer`（含 `文火.exe`、`resources`、`locales`、`Uninstall 文火.exe`）；桌面与开始菜单快捷方式 `文火.lnk` 正常创建；随后 `/currentuser /S` 静默卸载，安装目录与快捷方式清理干净，临时测试目录已删除 | 图形向导截图/操作记录（omni_device_use）、文件系统核对 |
+| 路径规范化单测 | `WenhuoEnsureSubdir` 8 组静默测试（`E:\`、`E:\Apps`、末尾反斜杠、已含 `wenhuo-writer`、大小写、前缀相似目录与子目录等） | 8/8 通过（本版保留未改） | 诊断安装器日志 |
+| 存储层测试 | `node --test tests\storage.test.cjs` | 7/7 通过（`appVersion` 夹具同步 1.4.3） | 命令行输出 |
+| 端到端冒烟 | `node tests\e2e.cjs` | 21 阶段 `ALL PASSED`，页面错误 0（版本断言 1.4.3） | `.e2e\*.png`、`.e2e\full-data.zip` |
+| 安装包打包 | `npm run dist`（镜像变量 + `nsis.include=build/installer.nsh`） | 生成 `release\Wenhuo-Setup-1.4.3.exe`（95,800,206B，约 95.8MB，SHA-256 `e8209fbf2b05e95510f3f587917af02122f8962bab122f0aae3aa694138cd3d6`） | `release\` |
+| 绿色便携包 | `release\portable-stage-143\Wenhuo-1.4.3-Portable`（复制自 `win-unpacked`，去 `debug.log`），在父目录以 7z 最高压缩 | 生成 `release\Wenhuo-1.4.3-Portable.7z`（78,759,255B，约 78.8MB，顶层目录 `Wenhuo-1.4.3-Portable/`，SHA-256 `957a3e155837a8ef2f400287e3efc8529d526fd14c1fd6b2a2d288d4e3369ba5`） | `release\` |
+| 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 4 步 `ALL PASSED`（使用 `release\win-unpacked\文火.exe`，版本断言 1.4.3） | `.e2e-packaged\` |
 | 仓库清洁审计 | `npm run check:repo`（`GIT_EXE` 指向便携 MinGit） | `PASS`：当前文件与 Git 历史均不含用户书稿/数据库/设置/备份/安装包 | 命令行输出 |
-| Gitee 公开发布 | 公开仓库 + 发行版 [v1.4.2](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.2) | 安装版与绿色版附件上传成功，匿名直链 HTTP 200；仓库 `private=false` | 发行版附件 `Wenhuo-Setup-1.4.2.exe`、`Wenhuo-1.4.2-Portable.7z` |
+| Gitee 公开发布 | 公开仓库 + 发行版 [v1.4.3](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.3) | 安装版与绿色版附件上传成功，匿名直链 HTTP 200；仓库 `private=false` | 发行版附件 `Wenhuo-Setup-1.4.3.exe`、`Wenhuo-1.4.3-Portable.7z` |
 
-> 说明：上表为本轮最终构建后的实际执行结果；历史 `1.1.0`–`1.4.1` 安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.4.2.exe` 与 `Wenhuo-1.4.2-Portable.7z`；`release\win-unpacked` 目录版 312,177,086B（约 297.7MB）。
+> 说明：上表为本轮最终构建后的实际执行结果；历史 `1.1.0`–`1.4.2` 安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.4.3.exe` 与 `Wenhuo-1.4.3-Portable.7z`；`release\win-unpacked` 目录版 312,177,086B（约 297.7MB）。
 
-## 5. 本轮改动摘要（2026-12-16，V1.4.2）
+## 5. 本轮改动摘要（2026-12-16，V1.4.3）
 
-1. 主题与控件：`style.css` 重调炉火暖棕层级、文字对比与强调色；新增 `--panel-sheen`、`--ease-lift`；重调暖纸纸面阴影、玄墨/雾白编辑器底光；主按钮加入高光、悬停抬升与按下回弹，输入聚焦加入暖色光晕。
-2. 书架：顶栏光泽与渐隐分隔线、搜索框聚焦光晕、底栏毛玻璃；书卡悬停抬升 4px、封面微缩放与更柔投影、封面反光层；列表行轻移与小封面轻旋。
-3. 写作页：章节头分隔线渐隐；目录与辅助面板暖调渐变底、选中章暖色渐变与内描边；设定卡/灵感卡悬停轻抬；状态栏毛玻璃；进入专注模式时正文柔和落定、退出按钮悬停抬升。
-4. 弹窗与提示：遮罩模糊提升、模态顶部内高光、更轻柔的入场位移；底部提示条半透明毛玻璃并支持悬停抬升；新增书架/写作页柔和淡入，全部动效仍仅用 `transform / opacity` 并保留减少动态效果适配。
-5. 素材、测试与发布：重拍炉火/暖纸演示截图并重渲染下载卡片；`package.json` / `package-lock.json` 与 `tests/*` 版本断言升至 `1.4.2`；README、CHANGELOG、AGENTS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 同步；双形态产物与 Gitee 发行版 `v1.4.2` 同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+1. 根因定位：旧版 `build/installer.nsh` 的 `WenhuoDirectoryLeave` 用 `user32::GetWindowText` 读取目录页控件 1019，实际返回空串，导致写回空路径、`$INSTDIR` 被清空；用独立 NSIS 诊断安装器写日志复现并确认 NSIS 3.0.4.1 的 `Leave` 回调触发前 `$INSTDIR` 已是新值。
+2. 修复实现：`WenhuoDirectoryLeave` 改为非空检查 → `WenhuoEnsureSubdir` 规范化 → 写回 `$INSTDIR` → `WM_SETTEXT` 同步目录输入框显示；保留 `WenhuoEnsureSubdir` 原有 8 组路径规范化测试，electron-builder 模板 `instFilesPre` 继续兜底。
+3. 真实验证：V1.4.3 图形安装器实测选择 `...\Apps` 后完整安装到 `...\Apps\wenhuo-writer`，快捷方式创建正常；静默卸载后目录与快捷方式清理干净，临时测试目录与诊断用安装器已删除。
+4. 回归与发布：`node --test tests\storage.test.cjs` 7/7、`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）、`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`、`npm run check:repo` 输出 `PASS`；安装版与绿色便携版生成并上传 Gitee 发行版 `v1.4.3`。
+5. 文档与素材：重渲染 V1.4.3 下载卡片；README、CHANGELOG、AGENTS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
 
 ## 6. 任务清单状态
 
@@ -79,6 +81,7 @@
 | 全面细节扫描与优化升级（V1.4.0） | 已完成（全局开新书、上次章节、输入法保护、弹窗栈、单条提示、引用切换、移动/快照/书稿信息修复、导出弹窗加宽；已打包并上传 Gitee） |
 | 专注模式 Esc 与弹出层键盘逻辑修复（V1.4.1） | 已完成（ProseMirror 正文内 Esc、弹窗/右键菜单 Esc 层级、专注中开新书退出原生全屏、开新书创建态禁用 Esc；已打包并上传 Gitee） |
 | 界面观感与动效流畅度全面升级（V1.4.2） | 已完成（炉火/暖纸/玄墨/雾白层次与暖光、书架书卡悬停、写作页渐变章节头与侧栏、毛玻璃状态栏/提示条、统一轻抬缓动与淡入；已打包并上传 Gitee） |
+| 安装向导自动创建 `wenhuo-writer` 子目录回归修复（V1.4.3） | 已完成（`WenhuoDirectoryLeave` 改为直接规范化 `$INSTDIR` 并写回目录控件；真实图形安装器实测 `...\Apps` → `...\Apps\wenhuo-writer`，卸载清理干净；已打包并上传 Gitee） |
 
 ## 7. 下一步
 

@@ -5,8 +5,8 @@
 
 !define WENHUO_INSTALL_SUBDIR "wenhuo-writer"
 
-; 目录页点击“下一步”时先执行本回调：此时 NSIS 尚未把输入框文本写入 $INSTDIR，
-; 因此直接读取并改写目录输入框（控件 ID 1019），随后 NSIS 会把改写后的路径写入 $INSTDIR。
+; 目录页点击“安装/下一步”时触发：此时 NSIS 已把输入框中的路径写入 $INSTDIR，
+; 直接规范化 $INSTDIR 并同步写回目录输入框（控件 1019），避免读取控件文本失败导致路径丢失。
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE WenhuoDirectoryLeave
 
 ; 输入：栈顶为待规范化的目录；输出：栈顶为追加 wenhuo-writer 子目录后的目录。
@@ -44,17 +44,18 @@ Function WenhuoEnsureSubdir
 FunctionEnd
 
 Function WenhuoDirectoryLeave
+  StrCmp $INSTDIR "" finish
+  Push $INSTDIR
+  Call WenhuoEnsureSubdir
+  Pop $INSTDIR
+
+  ; 将规范化后的目录同步回目录页输入框，保证页面显示与最终安装位置一致。
   FindWindow $R0 "#32770" "" $HWNDPARENT
   StrCmp $R0 0 finish
   GetDlgItem $R1 $R0 1019
   StrCmp $R1 0 finish
-  System::Call 'user32::GetWindowText(p r1, t.r2, i 1024)'
-  StrCmp $2 "" finish
-  Push $2
-  Call WenhuoEnsureSubdir
-  Pop $2
-  SendMessage $R1 0x000C 0 "STR:$2"
-  StrCpy $INSTDIR $2
+  SendMessage $R1 0x000C 0 "STR:$INSTDIR"
+
   finish:
 FunctionEnd
 
