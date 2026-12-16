@@ -395,13 +395,24 @@ onBeforeUnmount(() => {
 }
 
 .chapter-heading {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
-  margin: 0 0 14px;
-  padding: 0 0 10px;
-  border-bottom: 1px solid var(--border);
+  margin: 0 0 16px;
+  padding: 0 0 11px;
+}
+
+.chapter-heading::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--border-strong), var(--border) 42%, transparent);
+  pointer-events: none;
 }
 
 .chapter-ordinal {
@@ -521,6 +532,21 @@ onBeforeUnmount(() => {
   scroll-behavior: auto;
   overscroll-behavior: contain;
   background: var(--editor-glow, transparent);
+}
+
+.editor-pane.focus-mode .editor-paper {
+  animation: focus-settle 280ms var(--ease-out) both;
+}
+
+@keyframes focus-settle {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .editor-paper {
@@ -736,7 +762,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-app) 88%, var(--bg-panel));
+  background: color-mix(in srgb, var(--bg-app) 86%, var(--bg-panel));
+  backdrop-filter: blur(10px);
   color: var(--text-faint);
   font-size: var(--fs-11);
 }

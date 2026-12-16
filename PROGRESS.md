@@ -3,8 +3,8 @@
 | 字段 | 内容 |
 |---|---|
 | 更新日期 | 2026-12-16 |
-| 当前版本 | 文火 V1.4.1（`package.json`：`1.4.1`） |
-| 当前阶段 | V1.4.1 专注模式与弹出层键盘逻辑修复：代码、测试、文档、双形态打包与 Gitee 发行版同步完成 |
+| 当前版本 | 文火 V1.4.2（`package.json`：`1.4.2`） |
+| 当前阶段 | V1.4.2 界面观感与动效流畅度升级：四主题、书架、写作页、弹窗与提示条全面打磨；代码、测试、文档、双形态打包与 Gitee 发行版同步完成 |
 | 阻塞项 | 无 |
 
 ## 1. 编号完成情况
@@ -29,40 +29,41 @@
 | V1.3 | FEAT-049：完整数据 ZIP 导出、ZIP/解压文件夹导入、路径安全校验、同编号跳过、设置恢复；V1.3.1 安装向导自动创建 `wenhuo-writer` 子文件夹；V1.3.2 目录树卷章层级缩进 13px + 导轨 | 已完成，已并入 V1.4.0 | 构建 + 存储测试 7/7 + 端到端 21 阶段 + NSIS 路径规范化 8 组测试 + 打包冒烟 + Gitee 发行版附件验证 |
 | V1.4.0 | FEAT-050：全局 Ctrl+N 开新书、每书上次章节记忆（本机 localStorage）、默认目录恢复按钮、输入法组合态保护、多层弹窗 Esc 栈、单条底部提示、引用切换、移动/书稿信息/快照交互修复、导出弹窗加宽；`Wenhuo-Setup-1.4.0.exe` 与 `Wenhuo-1.4.0-Portable.7z` | 已完成 | 构建 + 存储测试 7/7 + 端到端 21 阶段（含 3b2/3b3/双层弹窗 Esc/17 上次章节断言）+ 打包冒烟 4 步 + 仓库审计 + Gitee 发行版附件验证 |
 | V1.4.1 | 专注模式 Esc 捕获修复（ProseMirror 拦截问题）、弹窗/菜单 Esc 层级、专注模式开新书同步退出原生全屏、开新书创建中禁用 Esc 关闭；`Wenhuo-Setup-1.4.1.exe` 与 `Wenhuo-1.4.1-Portable.7z` | 已完成 | 构建 + 存储测试 7/7 + 端到端 21 阶段（13b 正文内 Esc / 快捷键进入 / 原生全屏断言）+ 打包冒烟 4 步 + 仓库审计 + Gitee 发行版附件验证 |
+| V1.4.2 | 界面观感与动效流畅度升级：炉火与四主题层次/暖光、书架顶栏与书卡悬停、写作页渐变章节头/侧栏/选中态/毛玻璃状态栏、弹窗与提示条、统一轻抬缓动；`Wenhuo-Setup-1.4.2.exe` 与 `Wenhuo-1.4.2-Portable.7z` | 已完成 | 构建 + 存储测试 7/7 + 端到端 21 阶段 + 打包冒烟 4 步 + 仓库审计 + Gitee 发行版附件验证 |
 
 ## 3. 文档完成情况
 
 | 层级 | 文档 | 状态 |
 |---|---|---|
-| 根 | `AGENTS.md`、`PROGRESS.md`、`CHANGELOG.md`、`KNOWN_ISSUES.md`、`README.md` | 已完成（V1.4.1 已同步） |
+| 根 | `AGENTS.md`、`PROGRESS.md`、`CHANGELOG.md`、`KNOWN_ISSUES.md`、`README.md` | 已完成（V1.4.2 已同步） |
 | 索引 | `docs/INDEX.md` | 已完成（行数与版本已重算） |
 | L0 | `00_项目宪法.md`、`01_术语表.md`、`ADR-0001` → `ADR-0006` | 已完成（本版未改动） |
-| L1 | `10_需求规格说明书.md`、`11_功能清单.md`、`12_版本路线图.md` | 已完成（版本号同步 V1.4.1，需求与功能编号沿用 REQ-063 / FEAT-050） |
-| L2 | `20_技术架构.md`、`21_数据结构与文件规范.md`、`22_视觉与交互规范.md`、`23_开发与构建手册.md` | 已完成（版本与产物口径同步 V1.4.1，21 未改动） |
-| L3 | `30_用户操作手册.md`、`31_快捷键与备份恢复.md` | 已完成（补强专注模式 Esc 与弹窗优先级说明，版本号同步 V1.4.1） |
+| L1 | `10_需求规格说明书.md`、`11_功能清单.md`、`12_版本路线图.md` | 已完成（版本号同步 V1.4.2，需求与功能编号沿用 REQ-063 / FEAT-050） |
+| L2 | `20_技术架构.md`、`21_数据结构与文件规范.md`、`22_视觉与交互规范.md`、`23_开发与构建手册.md` | 已完成（版本与产物口径同步 V1.4.2，22 补充 V1.4.2 视觉打磨，21 未改动） |
+| L3 | `30_用户操作手册.md`、`31_快捷键与备份恢复.md` | 已完成（版本号与界面观感说明同步 V1.4.2） |
 
-## 4. 验证记录（本轮 V1.4.1 最终回归）
+## 4. 验证记录（本轮 V1.4.2 最终回归）
 
 | 项 | 命令/方式 | 结果 | 产物/证据 |
 |---|---|---|---|
 | 渲染层构建 | `npm run build:renderer`（`vite build`） | 成功（chunk >500KB 警告为既有非阻断项 KI-004） | `dist/` |
-| 存储层测试 | `node --test tests\storage.test.cjs` | 7/7 通过（`appVersion` 夹具同步 1.4.1） | 命令行输出 |
-| 端到端冒烟 | `node tests\e2e.cjs` | 21 阶段 `ALL PASSED`，页面错误 0（版本断言 1.4.1）；13b 校验正文内 Esc、快捷键进入专注、原生全屏 true→false | `.e2e\*.png`、`.e2e\full-data.zip` |
-| 安装包打包 | `npm run dist`（镜像变量 + `nsis.include=build/installer.nsh`） | 生成 `release\Wenhuo-Setup-1.4.1.exe`（95,799,486B，约 95.8MB，SHA-256 `2ac761e08e19f0b66f45c97c76f322f740d4c20765864caafcd27e9628027c25`） | `release\` |
-| 绿色便携包 | `release\portable-stage-141\Wenhuo-1.4.1-Portable`（复制自 `win-unpacked`，去 `debug.log`），在该目录内以 7z 最高压缩 | 生成 `release\Wenhuo-1.4.1-Portable.7z`（78,758,100B，约 78.8MB，顶层目录 `Wenhuo-1.4.1-Portable/`，SHA-256 `e47c38deae8a411a3793262b24c4b4db4c9e9f3bfdbf9e5c541a9c227e1b0c7b`） | `release\` |
-| 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 4 步 `ALL PASSED`（使用 `release\win-unpacked\文火.exe`，版本断言 1.4.1） | `.e2e-packaged\` |
+| 存储层测试 | `node --test tests\storage.test.cjs` | 7/7 通过（`appVersion` 夹具同步 1.4.2） | 命令行输出 |
+| 端到端冒烟 | `node tests\e2e.cjs` | 21 阶段 `ALL PASSED`，页面错误 0（版本断言 1.4.2，含 13b 专注模式 Esc 与原生全屏断言） | `.e2e\*.png`、`.e2e\full-data.zip` |
+| 安装包打包 | `npm run dist`（镜像变量 + `nsis.include=build/installer.nsh`） | 生成 `release\Wenhuo-Setup-1.4.2.exe`（95,800,140B，约 95.8MB，SHA-256 `71f4c20b17b2d2e8d46ddf75da0767c4f929bab2ce26a961b7105655ee3cb89e`） | `release\` |
+| 绿色便携包 | `release\portable-stage-142\Wenhuo-1.4.2-Portable`（复制自 `win-unpacked`，去 `debug.log`），在父目录以 7z 最高压缩 | 生成 `release\Wenhuo-1.4.2-Portable.7z`（78,759,484B，约 78.8MB，顶层目录 `Wenhuo-1.4.2-Portable/`，SHA-256 `96b50b36601c05a6a9ce2f6d9365cba9869be4fc34fdd048fb89e83682a62302`） | `release\` |
+| 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 4 步 `ALL PASSED`（使用 `release\win-unpacked\文火.exe`，版本断言 1.4.2） | `.e2e-packaged\` |
 | 仓库清洁审计 | `npm run check:repo`（`GIT_EXE` 指向便携 MinGit） | `PASS`：当前文件与 Git 历史均不含用户书稿/数据库/设置/备份/安装包 | 命令行输出 |
-| Gitee 公开发布 | 公开仓库 + 发行版 [v1.4.1](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.1) | 安装版与绿色版附件上传成功，匿名直链 HTTP 200；仓库 `private=false` | 发行版附件 `Wenhuo-Setup-1.4.1.exe`、`Wenhuo-1.4.1-Portable.7z` |
+| Gitee 公开发布 | 公开仓库 + 发行版 [v1.4.2](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.2) | 安装版与绿色版附件上传成功，匿名直链 HTTP 200；仓库 `private=false` | 发行版附件 `Wenhuo-Setup-1.4.2.exe`、`Wenhuo-1.4.2-Portable.7z` |
 
-> 说明：上表为本轮最终构建后的实际执行结果；历史 `1.1.0`–`1.4.0` 安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.4.1.exe` 与 `Wenhuo-1.4.1-Portable.7z`；`release\win-unpacked` 目录版 312,171,407B（约 297.7MB）。
+> 说明：上表为本轮最终构建后的实际执行结果；历史 `1.1.0`–`1.4.1` 安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.4.2.exe` 与 `Wenhuo-1.4.2-Portable.7z`；`release\win-unpacked` 目录版 312,177,086B（约 297.7MB）。
 
-## 5. 本轮改动摘要（2026-12-16，V1.4.1）
+## 5. 本轮改动摘要（2026-12-16，V1.4.2）
 
-1. 专注模式 Esc：`WriterView.vue` 新增捕获阶段 `onFocusEscape`，在 ProseMirror 的 `preventDefault` 之前接住 `Esc` 并退出专注；检查输入法组合态、快捷键录制态、弹窗集合、`modalStack` 与 `.context-menu`，有弹窗或菜单时先让它们响应。
-2. 原生全屏同步：`stores/app.ts` 的 `openBookById` 在退出专注前调用 `setFocusMode(false)`，避免在专注模式中通过 `Ctrl+N` 开新书后窗口仍停留在全屏。
-3. 忙碌态保护：`NewBookModal.vue` 增加 `:close-on-escape="!creating"`，避免创建书稿过程中按 Esc 提前关窗。
-4. 测试与版本：`package.json` / `package-lock.json` 升至 `1.4.1`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs`、`tests/storage.test.cjs` 版本断言/夹具同步；`e2e` 13b 加强为正文内 Esc、快捷键进入与原生全屏状态断言。
-5. 双形态产物、README 下载卡片、全套文档与 Gitee 发行版 `v1.4.1` 同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+1. 主题与控件：`style.css` 重调炉火暖棕层级、文字对比与强调色；新增 `--panel-sheen`、`--ease-lift`；重调暖纸纸面阴影、玄墨/雾白编辑器底光；主按钮加入高光、悬停抬升与按下回弹，输入聚焦加入暖色光晕。
+2. 书架：顶栏光泽与渐隐分隔线、搜索框聚焦光晕、底栏毛玻璃；书卡悬停抬升 4px、封面微缩放与更柔投影、封面反光层；列表行轻移与小封面轻旋。
+3. 写作页：章节头分隔线渐隐；目录与辅助面板暖调渐变底、选中章暖色渐变与内描边；设定卡/灵感卡悬停轻抬；状态栏毛玻璃；进入专注模式时正文柔和落定、退出按钮悬停抬升。
+4. 弹窗与提示：遮罩模糊提升、模态顶部内高光、更轻柔的入场位移；底部提示条半透明毛玻璃并支持悬停抬升；新增书架/写作页柔和淡入，全部动效仍仅用 `transform / opacity` 并保留减少动态效果适配。
+5. 素材、测试与发布：重拍炉火/暖纸演示截图并重渲染下载卡片；`package.json` / `package-lock.json` 与 `tests/*` 版本断言升至 `1.4.2`；README、CHANGELOG、AGENTS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 同步；双形态产物与 Gitee 发行版 `v1.4.2` 同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
 
 ## 6. 任务清单状态
 
@@ -77,6 +78,7 @@
 | 左侧目录树卷 / 章层级缩进优化 | 已完成（V1.3.2） |
 | 全面细节扫描与优化升级（V1.4.0） | 已完成（全局开新书、上次章节、输入法保护、弹窗栈、单条提示、引用切换、移动/快照/书稿信息修复、导出弹窗加宽；已打包并上传 Gitee） |
 | 专注模式 Esc 与弹出层键盘逻辑修复（V1.4.1） | 已完成（ProseMirror 正文内 Esc、弹窗/右键菜单 Esc 层级、专注中开新书退出原生全屏、开新书创建态禁用 Esc；已打包并上传 Gitee） |
+| 界面观感与动效流畅度全面升级（V1.4.2） | 已完成（炉火/暖纸/玄墨/雾白层次与暖光、书架书卡悬停、写作页渐变章节头与侧栏、毛玻璃状态栏/提示条、统一轻抬缓动与淡入；已打包并上传 Gitee） |
 
 ## 7. 下一步
 

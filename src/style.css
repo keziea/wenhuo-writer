@@ -32,11 +32,12 @@
   --fs-28: 28px;
   --fs-36: 36px;
 
-  --dur-fast: 120ms;
-  --dur-base: 180ms;
-  --dur-slow: 280ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 300ms;
   --ease-out: cubic-bezier(0.22, 0.8, 0.3, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-lift: cubic-bezier(0.2, 0.9, 0.25, 1);
 
   --font-ui: 'Microsoft YaHei UI', 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
   --font-editor: 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', SimSun, serif;
@@ -55,53 +56,56 @@
 /* 炉火（默认：暖调暗色，深夜台灯下的稿纸） */
 :root,
 [data-theme='ember'] {
-  --bg-app: #14100c;
-  --bg-shelf: #17120e;
-  --bg-panel: #1c1610;
-  --bg-elevated: #241c15;
-  --bg-inset: #0e0b08;
-  --bg-hover: #2a2018;
-  --bg-active: #35281d;
-  --bg-input: #120e0a;
+  --bg-app: #16110c;
+  --bg-shelf: #19130e;
+  --bg-panel: #1f1812;
+  --bg-elevated: #291f17;
+  --bg-inset: #100c08;
+  --bg-hover: #2e2219;
+  --bg-active: #3b2b1e;
+  --bg-input: #130f0b;
 
-  --border: rgba(255, 224, 190, 0.085);
-  --border-strong: rgba(255, 224, 190, 0.17);
-  --border-focus: rgba(226, 150, 84, 0.62);
+  --border: rgba(255, 224, 190, 0.095);
+  --border-strong: rgba(255, 224, 190, 0.185);
+  --border-focus: rgba(232, 158, 94, 0.68);
 
-  --text: #e3d5c0;
-  --text-strong: #f6ead8;
-  --text-muted: #a8977f;
-  --text-faint: #7c6d5b;
+  --text: #e8dac4;
+  --text-strong: #fbf0de;
+  --text-muted: #b09e84;
+  --text-faint: #84735f;
   --text-inverse: #1a120b;
 
-  --accent: #d68b4a;
-  --accent-strong: #f0aa68;
-  --accent-soft: rgba(214, 139, 74, 0.16);
-  --accent-softer: rgba(214, 139, 74, 0.09);
+  --accent: #dc904e;
+  --accent-strong: #f5b676;
+  --accent-soft: rgba(220, 144, 78, 0.17);
+  --accent-softer: rgba(220, 144, 78, 0.095);
   --accent-ink: #1d1209;
-  --accent-glow: rgba(214, 139, 74, 0.22);
+  --accent-glow: rgba(220, 144, 78, 0.28);
 
-  --green: #97b18c;
-  --green-soft: rgba(151, 177, 140, 0.14);
-  --amber: #dfa864;
-  --amber-soft: rgba(223, 168, 100, 0.15);
-  --blue: #9aa7bd;
-  --blue-soft: rgba(154, 167, 189, 0.14);
-  --rose: #d0927f;
-  --danger: #db7e68;
-  --danger-soft: rgba(219, 126, 104, 0.15);
+  --green: #9bb791;
+  --green-soft: rgba(155, 183, 145, 0.14);
+  --amber: #e3ad69;
+  --amber-soft: rgba(227, 173, 105, 0.15);
+  --blue: #9facbf;
+  --blue-soft: rgba(159, 172, 191, 0.14);
+  --rose: #d59682;
+  --danger: #df826c;
+  --danger-soft: rgba(223, 130, 108, 0.15);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.38);
-  --shadow-3: 0 26px 76px rgba(0, 0, 0, 0.62);
-  --overlay: rgba(8, 5, 3, 0.7);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.34);
+  --shadow-2: 0 14px 36px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow-3: 0 28px 82px rgba(0, 0, 0, 0.64), 0 2px 8px rgba(0, 0, 0, 0.24);
+  --overlay: rgba(8, 5, 3, 0.68);
 
-  --selection: rgba(214, 139, 74, 0.3);
+  --selection: rgba(220, 144, 78, 0.32);
   --paper-noise-opacity: 0.045;
 
-  --glow-a: rgba(214, 139, 74, 0.1);
-  --glow-b: rgba(214, 139, 74, 0.055);
-  --editor-glow: radial-gradient(85% 52% at 50% 0%, rgba(214, 139, 74, 0.075), transparent 72%);
+  --panel-sheen: linear-gradient(180deg, rgba(255, 228, 196, 0.045), rgba(255, 228, 196, 0) 120px);
+  --glow-a: rgba(220, 144, 78, 0.13);
+  --glow-b: rgba(168, 98, 46, 0.075);
+  --editor-glow:
+    radial-gradient(88% 46% at 50% -8%, rgba(226, 148, 82, 0.115), transparent 70%),
+    radial-gradient(64% 44% at 50% 106%, rgba(122, 68, 30, 0.1), transparent 74%);
   --editor-surface: transparent;
   --editor-page-shadow: none;
   --editor-page-radius: 0px;
@@ -155,9 +159,12 @@
   --selection: rgba(185, 162, 124, 0.28);
   --paper-noise-opacity: 0.035;
 
-  --glow-a: rgba(185, 162, 124, 0.06);
-  --glow-b: rgba(185, 162, 124, 0.03);
-  --editor-glow: radial-gradient(85% 52% at 50% 0%, rgba(185, 162, 124, 0.035), transparent 72%);
+  --panel-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 120px);
+  --glow-a: rgba(185, 162, 124, 0.075);
+  --glow-b: rgba(185, 162, 124, 0.04);
+  --editor-glow:
+    radial-gradient(88% 46% at 50% -8%, rgba(185, 162, 124, 0.055), transparent 70%),
+    radial-gradient(64% 44% at 50% 106%, rgba(80, 70, 56, 0.12), transparent 74%);
   --editor-surface: transparent;
   --editor-page-shadow: none;
   --editor-page-radius: 0px;
@@ -212,11 +219,14 @@
   --selection: rgba(176, 95, 50, 0.22);
   --paper-noise-opacity: 0.025;
 
-  --glow-a: rgba(199, 120, 66, 0.12);
-  --glow-b: rgba(150, 90, 40, 0.08);
-  --editor-glow: linear-gradient(180deg, rgba(255, 248, 235, 0.55), rgba(255, 248, 235, 0) 240px);
+  --panel-sheen: linear-gradient(180deg, rgba(255, 252, 244, 0.5), rgba(255, 252, 244, 0) 120px);
+  --glow-a: rgba(199, 120, 66, 0.14);
+  --glow-b: rgba(150, 90, 40, 0.09);
+  --editor-glow:
+    linear-gradient(180deg, rgba(255, 249, 236, 0.72), rgba(255, 249, 236, 0) 240px),
+    radial-gradient(80% 42% at 50% 108%, rgba(176, 95, 50, 0.055), transparent 72%);
   --editor-surface: #fdf8ec;
-  --editor-page-shadow: 0 24px 70px rgba(96, 64, 30, 0.12), inset 0 0 0 1px rgba(120, 80, 40, 0.07);
+  --editor-page-shadow: 0 28px 66px rgba(96, 64, 30, 0.14), 0 2px 6px rgba(96, 64, 30, 0.06), inset 0 0 0 1px rgba(120, 80, 40, 0.08);
   --editor-page-radius: 20px;
   --editor-page-top: 12px;
   color-scheme: light;
@@ -268,9 +278,12 @@
   --selection: rgba(95, 127, 149, 0.24);
   --paper-noise-opacity: 0.018;
 
-  --glow-a: rgba(95, 127, 149, 0.07);
-  --glow-b: rgba(95, 127, 149, 0.04);
-  --editor-glow: none;
+  --panel-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 120px);
+  --glow-a: rgba(95, 127, 149, 0.085);
+  --glow-b: rgba(95, 127, 149, 0.05);
+  --editor-glow:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 220px),
+    radial-gradient(80% 42% at 50% 108%, rgba(95, 127, 149, 0.05), transparent 72%);
   --editor-surface: transparent;
   --editor-page-shadow: none;
   --editor-page-radius: 0px;
@@ -396,33 +409,50 @@ a {
   font-size: var(--fs-13);
   font-weight: 500;
   white-space: nowrap;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
   transition:
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-lift),
     background-color var(--dur-fast) linear,
     border-color var(--dur-fast) linear,
+    box-shadow var(--dur-base) var(--ease-out),
     opacity var(--dur-fast) linear;
 }
 
 .btn:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.975);
+  transform: translateY(0) scale(0.975);
+  box-shadow: var(--shadow-1);
 }
 
 .btn-primary {
-  background: var(--accent);
-  border-color: transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 58%),
+    var(--accent);
+  border-color: color-mix(in srgb, var(--accent-strong) 42%, transparent);
   color: var(--accent-ink);
   font-weight: 600;
-  box-shadow: 0 6px 20px var(--accent-glow, transparent);
+  box-shadow:
+    0 8px 22px var(--accent-glow, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0) 58%),
+    var(--accent-strong);
+  border-color: color-mix(in srgb, var(--accent-strong) 55%, transparent);
+  box-shadow:
+    0 11px 28px var(--accent-glow, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.btn-primary:active:not(:disabled) {
+  box-shadow: 0 4px 12px var(--accent-glow, transparent);
 }
 
 .btn-soft {
@@ -499,15 +529,17 @@ a {
 .icon-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text-strong);
+  transform: translateY(-1px);
 }
 
 .icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: translateY(0) scale(0.93);
 }
 
 .icon-btn.active {
   background: var(--accent-soft);
   color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .icon-btn.sm {
@@ -529,7 +561,10 @@ a {
   padding: 0 12px;
   height: 38px;
   font-size: var(--fs-13);
-  transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+  transition:
+    border-color var(--dur-fast) linear,
+    background-color var(--dur-fast) linear,
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .textarea {
@@ -555,6 +590,7 @@ a {
 .select:focus {
   border-color: var(--border-focus);
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 3px var(--accent-softer);
 }
 
 .select {
@@ -701,8 +737,9 @@ a {
   gap: 5px;
   white-space: nowrap;
   transition:
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-lift),
     background-color var(--dur-fast) linear,
+    box-shadow var(--dur-base) var(--ease-out),
     color var(--dur-fast) linear;
 }
 
@@ -741,7 +778,7 @@ a {
   justify-content: center;
   padding: 28px;
   background: var(--overlay);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(6px) saturate(1.06);
   animation: backdrop-in var(--dur-base) var(--ease-out);
 }
 
@@ -753,8 +790,10 @@ a {
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-3);
-  animation: pop-in var(--dur-slow) var(--ease-out);
+  box-shadow:
+    var(--shadow-3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  animation: pop-in var(--dur-slow) var(--ease-lift);
   overflow: hidden;
 }
 
@@ -932,11 +971,31 @@ a {
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(14px) scale(0.975);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes soft-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 

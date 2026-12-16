@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-Setup-1.4.1.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.1 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-1.4.1-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.2/Wenhuo-Setup-1.4.2.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.2 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.2/Wenhuo-1.4.2-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-Setup-1.4.1.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.2/Wenhuo-Setup-1.4.2.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-1.4.1-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.2/Wenhuo-1.4.2-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.4.1</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.4.2</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录（选 `E:\` 或 `E:\Apps` 时自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录）并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.1-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录（选 `E:\` 或 `E:\Apps` 时自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录）并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.2-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.4.1](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.1)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.4.2](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.2)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -46,7 +46,8 @@
 ## 亮点功能
 
 - **坐下就写**：启动直达书架；开新书时书名、封面、模板、路径全部可跳过，书名 / 卷名 / 章名可以永久留空，界面只显示「未命名书稿 / 第1卷 / 第1章」，绝不弹窗催促。
-- **暖色炉火**：默认主题「炉火」取自深夜台灯与炭火，另有「暖纸 / 玄墨 / 雾白」；字体、字号、字重、行高、页边距与栏宽都可调。
+- **暖色炉火**：默认主题「炉火」取自深夜台灯与炭火，顶部暖光与三层纸面纵深经过重新调校；另有「暖纸 / 玄墨 / 雾白」，四套主题的边栏渐变、弹窗与卡片层次统一打磨；字体、字号、字重、行高、页边距与栏宽都可调。
+- **顺手的动效**：书卡悬停轻抬、封面微缩放与阴影渐显；目录选中态、设定卡、灵感卡与按钮统一使用短促的缓出反馈；打开书稿、切换专注模式都有柔和落定，并尊重系统「减少动态效果」设置。
 - **紧凑章节头**：写作区顶部不再留一大块空白——「第1章」、可选章节名、当前卷标签和格式按钮排成一行，下一行直接开写；正文无首行缩进，左边缘与章节头对齐。
 - **卷和卷名由你定**：想写几卷就点「新增一卷」；每卷行常显铅笔，双击或右键也能设置卷名，留空也可以。卷名会同步写入章节头与导出文件。
 - **状态只是标签**：连载 / 搁置 / 完结随时切换，任何状态都不锁稿；完结之后照样可以改字、加章、移动。归档是独立字段，可随时恢复。
@@ -63,8 +64,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.4.1.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.4.1-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.1-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.4.2.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.4.2-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.2-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -78,14 +79,30 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.4.1.exe` | `2ac761e08e19f0b66f45c97c76f322f740d4c20765864caafcd27e9628027c25` |
-| `Wenhuo-1.4.1-Portable.7z` | `e47c38deae8a411a3793262b24c4b4db4c9e9f3bfdbf9e5c541a9c227e1b0c7b` |
+| `Wenhuo-Setup-1.4.2.exe` | `71f4c20b17b2d2e8d46ddf75da0767c4f929bab2ce26a961b7105655ee3cb89e` |
+| `Wenhuo-1.4.2-Portable.7z` | `96b50b36601c05a6a9ce2f6d9365cba9869be4fc34fdd048fb89e83682a62302` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.4.2 · 2026-12-16
+
+**界面与视觉**
+- 重调默认「炉火」主题：暖棕色阶更有层次，正文区加入顶部暖光与底部余烬微光，正文与章节头对比更柔和；暖纸、玄墨、雾白的纸面阴影、顶栏光泽与编辑器底光同步校准。
+- 书架：顶栏增加细腻光泽与渐隐分隔线，搜索框聚焦时出现暖色光晕；书卡悬停上浮、封面轻微放大并带投影，列表模式小封面轻旋；书稿卡片顶部加入柔和反光层。
+- 写作页：章节头分隔线改为向右渐隐，左侧目录选中章增加暖色渐变与内描边，目录与辅助面板统一暖调渐变底；设定卡、灵感卡悬停轻抬；底部状态栏改为毛玻璃。
+- 按钮、弹窗与提示条：主按钮加入细腻高光与悬停抬升，弹窗背景模糊加强并增加顶部内高光，底部提示条改为半透明毛玻璃。
+
+**流畅度**
+- 新增统一的轻抬缓动曲线：书卡、列表行、目录行、设定卡、灵感卡、输入框与按钮的悬停 / 按下过渡更短促顺滑。
+- 书架与写作页切换加入柔和淡入，进入专注模式时正文轻微落定，退出按钮悬停抬升；全部动效仍仅使用 `transform / opacity`，并保留系统「减少动态效果」适配。
+
+**同步**
+- 更新 README 中的炉火与暖纸演示截图与下载卡片；安装版与绿色便携版同步升级到 V1.4.2 并更新 SHA-256。
+- 存储层 7/7、端到端 21 阶段 `ALL PASSED`（0 页面错误）、打包版冒烟 4 步 `ALL PASSED`、仓库清洁审计 `PASS`。
 
 ### V1.4.1 · 2026-12-16
 
@@ -216,7 +233,7 @@ node tests\e2e.cjs             # Electron 端到端冒烟（21 阶段，隔离 .
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.1.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.2.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 

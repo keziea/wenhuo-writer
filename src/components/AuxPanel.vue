@@ -391,8 +391,9 @@ function onInspirationKeydown(e: KeyboardEvent) {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-panel) 93%, var(--accent) 4%), var(--bg-panel) 220px);
   border-left: 1px solid var(--border);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.02);
 }
 
 .aux-head {
@@ -430,8 +431,9 @@ function onInspirationKeydown(e: KeyboardEvent) {
 }
 
 .aux-tab.active {
-  background: var(--bg-active);
+  background: var(--bg-elevated);
   color: var(--text-strong);
+  box-shadow: var(--shadow-1);
 }
 
 .tab-count {
@@ -473,11 +475,18 @@ function onInspirationKeydown(e: KeyboardEvent) {
   border-radius: 10px;
   background: var(--bg-inset);
   border: 1px solid var(--border);
-  transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+  transition:
+    border-color var(--dur-fast) linear,
+    background-color var(--dur-fast) linear,
+    transform var(--dur-base) var(--ease-lift),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .setting-card:hover {
   border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--bg-inset) 90%, var(--accent) 3%);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-1);
 }
 
 .card-head {
@@ -648,6 +657,16 @@ function onInspirationKeydown(e: KeyboardEvent) {
   border-radius: 10px;
   background: var(--bg-inset);
   border: 1px solid var(--border);
+  transition:
+    border-color var(--dur-fast) linear,
+    transform var(--dur-base) var(--ease-lift),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+
+.insp-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-1);
 }
 
 .insp-card.pinned {

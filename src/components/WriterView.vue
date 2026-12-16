@@ -508,6 +508,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   background: var(--bg-app);
   overflow: hidden;
+  animation: soft-fade-in 220ms var(--ease-out) both;
 }
 
 .writer-top {
@@ -518,8 +519,9 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 0 14px 0 10px;
-  background: var(--bg-panel);
+  background: var(--panel-sheen), var(--bg-panel);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02), 0 8px 24px rgba(0, 0, 0, 0.08);
   z-index: 5;
 }
 
@@ -635,16 +637,20 @@ onBeforeUnmount(() => {
   border-radius: 7px;
   color: var(--text-muted);
   font-size: var(--fs-12);
-  transition: background-color var(--dur-fast) linear, color var(--dur-fast) linear;
+  transition:
+    background-color var(--dur-fast) linear,
+    color var(--dur-fast) linear,
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .seg-btn:hover {
-  color: var(--text);
+  color: var(--text-strong);
 }
 
 .seg-btn.active {
   background: var(--bg-active);
   color: var(--text-strong);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .top-btn {
@@ -694,18 +700,27 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0 9px;
   border-radius: 8px;
-  background: var(--bg-elevated);
+  background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
   border: 1px solid var(--border);
   color: var(--text-muted);
   font-size: var(--fs-11);
   opacity: 0.25;
-  transition: opacity var(--dur-fast) linear, color var(--dur-fast) linear;
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-1);
+  transition:
+    opacity var(--dur-fast) linear,
+    color var(--dur-fast) linear,
+    transform var(--dur-fast) var(--ease-lift),
+    border-color var(--dur-fast) linear;
+  animation: soft-fade-in 240ms var(--ease-out) both;
 }
 
 .focus-exit:hover,
 .focus-exit:focus-visible {
   opacity: 1;
   color: var(--text-strong);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 
 .drop-overlay {

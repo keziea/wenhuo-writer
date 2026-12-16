@@ -49,11 +49,11 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **文火 V1.4.1**（`package.json` version `1.4.1`） |
-| 已交付范围 | REQ-001 → REQ-063（63 条）；FEAT-001 → FEAT-050（50 条，全部「已完成」）；V1.2.0 完成写作页紧凑章节头、卷名设置与自由增删卷、MD/TXT/EPUB/HTML 四格式与整书/按卷/按章导出；V1.2.1 修正正文首行与章节头左对齐；V1.3.0 完成完整数据 ZIP 导出与 ZIP/文件夹导入（设置恢复、同编号跳过、路径安全校验）、打包体积优化与 Gitee 公开发布；V1.3.1 修复安装向导自动创建 `wenhuo-writer` 子文件夹；V1.3.2 优化目录树卷 / 章层级缩进 13px 并配导轨；V1.4.0 完成全面细节打磨：写作页 Ctrl+N 开新书、每书上次章节记忆（本机 localStorage，不改数据结构）、默认目录恢复按钮、输入法组合态保护、多层弹窗 Esc 只关最上层、单条底部提示、引用切换、导出弹窗加宽与多处交互修复；V1.4.1 修复专注模式正文内 Esc 被 ProseMirror 拦截、专注模式开新书后原生全屏未退出、弹窗/菜单 Esc 层级与开新书创建态 Esc 保护 |
+| 当前版本 | **文火 V1.4.2**（`package.json` version `1.4.2`） |
+| 已交付范围 | REQ-001 → REQ-063（63 条）；FEAT-001 → FEAT-050（50 条，全部「已完成」）；V1.2.0 完成写作页紧凑章节头、卷名设置与自由增删卷、MD/TXT/EPUB/HTML 四格式与整书/按卷/按章导出；V1.2.1 修正正文首行与章节头左对齐；V1.3.0 完成完整数据 ZIP 导出与 ZIP/文件夹导入（设置恢复、同编号跳过、路径安全校验）、打包体积优化与 Gitee 公开发布；V1.3.1 修复安装向导自动创建 `wenhuo-writer` 子文件夹；V1.3.2 优化目录树卷 / 章层级缩进 13px 并配导轨；V1.4.0 完成全面细节打磨：写作页 Ctrl+N 开新书、每书上次章节记忆（本机 localStorage，不改数据结构）、默认目录恢复按钮、输入法组合态保护、多层弹窗 Esc 只关最上层、单条底部提示、引用切换、导出弹窗加宽与多处交互修复；V1.4.1 修复专注模式正文内 Esc 被 ProseMirror 拦截、专注模式开新书后原生全屏未退出、弹窗/菜单 Esc 层级与开新书创建态 Esc 保护；V1.4.2 升级炉火/暖纸/玄墨/雾白主题层次与暖光、书架书卡悬停、写作页渐变章节头与侧栏、毛玻璃状态栏/提示条、统一轻抬缓动与页面淡入 |
 | 技术栈 | Electron 37 + Vue 3 + Vite 7 + TypeScript + Pinia + ProseMirror + sql.js + adm-zip |
 | 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-050 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-051** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-064** 起在 `10_需求规格说明书.md` 登记需求 |
-| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-013（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-013 已于 V1.4.1 关闭） |
+| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-013（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-013 已于 V1.4.1 关闭，KI-012 状态更新至 V1.4.2 发行版） |
 | 已知阻塞项 | 无 |
 
 ## 5. 关键命令速查
@@ -67,7 +67,7 @@ npm run dev                    # 开发模式（Vite + Electron）
 npm run icon                   # 由 build\icon.svg 生成 build\icon.png 与 build\icon.ico
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步）
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.1.exe（build\installer.nsh 负责自动追加 wenhuo-writer 子目录）
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.2.exe（build\installer.nsh 负责自动追加 wenhuo-writer 子目录）
 npm run check:repo             # 发布前仓库清洁审计（当前文件与 Git 历史）
 ```
 

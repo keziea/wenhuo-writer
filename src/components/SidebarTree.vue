@@ -698,8 +698,9 @@ onBeforeUnmount(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-panel) 93%, var(--accent) 4%), var(--bg-panel) 220px);
   border-right: 1px solid var(--border);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.02);
   min-height: 0;
 }
 
@@ -710,6 +711,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   padding: 14px 12px 10px 15px;
+  border-bottom: 1px solid var(--border);
 }
 
 .side-title {
@@ -747,7 +749,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 2px 6px;
+  padding: 6px 6px;
   position: relative;
   contain: strict;
 }
@@ -817,8 +819,9 @@ onBeforeUnmount(() => {
 }
 
 .chapter-row.active {
-  background: var(--accent-soft);
+  background: linear-gradient(90deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft) 45%, transparent));
   color: var(--text-strong);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .chapter-row.active .chapter-name {
@@ -989,6 +992,7 @@ onBeforeUnmount(() => {
   gap: 2px;
   padding: 8px 10px 10px;
   border-top: 1px solid var(--border);
+  background: linear-gradient(180deg, transparent, var(--bg-inset));
 }
 
 .side-add-btn,

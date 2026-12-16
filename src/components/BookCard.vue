@@ -87,9 +87,10 @@ function openMenu(e: MouseEvent) {
   border: 1px solid transparent;
   cursor: pointer;
   transition:
-    transform var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-lift),
     background-color var(--dur-base) linear,
-    border-color var(--dur-base) linear;
+    border-color var(--dur-base) linear,
+    box-shadow var(--dur-base) var(--ease-out);
   outline: none;
 }
 
@@ -107,8 +108,8 @@ function openMenu(e: MouseEvent) {
 
 .book-card:hover,
 .book-card:focus-visible {
-  transform: translateY(-3px);
-  background: var(--bg-panel);
+  transform: translateY(-4px);
+  background: color-mix(in srgb, var(--bg-panel) 88%, var(--accent) 4%);
   border-color: var(--border);
 }
 
@@ -118,7 +119,8 @@ function openMenu(e: MouseEvent) {
 }
 
 .book-card:active {
-  transform: translateY(-1px) scale(0.995);
+  transform: translateY(-1px) scale(0.994);
+  transition-duration: 90ms;
 }
 
 .cover {
@@ -133,6 +135,28 @@ function openMenu(e: MouseEvent) {
   justify-content: center;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   isolation: isolate;
+  transition:
+    transform var(--dur-slow) var(--ease-lift),
+    box-shadow var(--dur-slow) var(--ease-out);
+}
+
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), transparent 36%, rgba(0, 0, 0, 0.1));
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.book-card:hover .cover,
+.book-card:focus-visible .cover {
+  transform: translateY(-1px) scale(1.012);
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.13);
 }
 
 .cover.custom img {
@@ -200,6 +224,7 @@ function openMenu(e: MouseEvent) {
   position: absolute;
   top: 10px;
   left: 10px;
+  z-index: 2;
   height: 21px;
   padding: 0 7px;
   display: inline-flex;
@@ -215,6 +240,7 @@ function openMenu(e: MouseEvent) {
   position: absolute;
   left: 10px;
   bottom: 10px;
+  z-index: 2;
   background: rgba(12, 13, 15, 0.64);
   backdrop-filter: blur(5px);
   color: #e7e2d8;
@@ -236,12 +262,15 @@ function openMenu(e: MouseEvent) {
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 2;
   background: rgba(12, 13, 15, 0.46);
   color: #f1ede4;
   opacity: 0;
+  transform: translateY(-3px);
   transition:
     opacity var(--dur-fast) linear,
-    transform var(--dur-fast) var(--ease-out);
+    transform var(--dur-base) var(--ease-lift),
+    background-color var(--dur-fast) linear;
   backdrop-filter: blur(5px);
 }
 
@@ -249,6 +278,7 @@ function openMenu(e: MouseEvent) {
 .book-card:focus-within .cover-more,
 .cover-more:focus-visible {
   opacity: 1;
+  transform: translateY(0);
 }
 
 .cover-more:hover {

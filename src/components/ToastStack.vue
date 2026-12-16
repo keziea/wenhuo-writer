@@ -46,23 +46,32 @@ const toast = useToastStore();
   align-items: center;
   gap: 8px;
   max-width: min(620px, 82vw);
-  padding: 9px 14px;
-  border-radius: 10px;
-  background: var(--bg-elevated);
+  padding: 9px 15px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-3);
+  box-shadow: var(--shadow-3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
   color: var(--text-strong);
   font-size: var(--fs-13);
   pointer-events: auto;
   cursor: pointer;
   user-select: none;
-  animation: toast-in 0.16s var(--ease-out);
+  animation: toast-in 0.2s var(--ease-lift);
+  transition:
+    transform var(--dur-fast) var(--ease-lift),
+    border-color var(--dur-fast) linear;
+}
+
+.toast:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-focus);
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translateY(10px) scale(0.96);
   }
   to {
     opacity: 1;

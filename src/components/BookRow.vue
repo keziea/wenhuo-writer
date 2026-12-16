@@ -70,7 +70,11 @@ function openMenu(e: MouseEvent) {
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background-color var(--dur-fast) linear, border-color var(--dur-fast) linear;
+  transition:
+    transform var(--dur-base) var(--ease-lift),
+    background-color var(--dur-fast) linear,
+    border-color var(--dur-fast) linear,
+    box-shadow var(--dur-base) var(--ease-out);
   outline: none;
 }
 
@@ -78,10 +82,13 @@ function openMenu(e: MouseEvent) {
 .book-row:focus-visible {
   background: var(--bg-panel);
   border-color: var(--border);
+  transform: translateX(2px);
+  box-shadow: var(--shadow-1);
 }
 
 .book-row:active {
   background: var(--bg-hover);
+  transform: translateX(1px) scale(0.997);
 }
 
 .mini-cover {
@@ -95,7 +102,14 @@ function openMenu(e: MouseEvent) {
   justify-content: center;
   font-family: var(--font-editor);
   font-size: 20px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 4px 10px rgba(0, 0, 0, 0.16);
+  transition: transform var(--dur-base) var(--ease-lift);
+}
+
+.book-row:hover .mini-cover {
+  transform: scale(1.035) rotate(-1deg);
 }
 
 .mini-cover img {

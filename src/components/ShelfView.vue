@@ -369,6 +369,7 @@ function emptyDesc(): string {
     radial-gradient(70% 60% at 8% 112%, var(--glow-b, transparent), transparent 70%),
     var(--bg-shelf);
   position: relative;
+  animation: soft-fade-in 240ms var(--ease-out) both;
 }
 
 .shelf-top {
@@ -378,6 +379,20 @@ function emptyDesc(): string {
   gap: 20px;
   padding: 26px 34px 18px;
   flex: none;
+  position: relative;
+  background: var(--panel-sheen);
+}
+
+.shelf-top::after {
+  content: '';
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border) 12%, var(--border) 88%, transparent);
+  opacity: 0.7;
+  pointer-events: none;
 }
 
 .brand {
@@ -504,12 +519,16 @@ function emptyDesc(): string {
   background: var(--bg-input);
   border: 1px solid var(--border);
   color: var(--text-faint);
-  transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+  transition:
+    border-color var(--dur-fast) linear,
+    background-color var(--dur-fast) linear,
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .search-box:focus-within {
   border-color: var(--border-focus);
   background: var(--bg-elevated);
+  box-shadow: 0 0 0 3px var(--accent-softer);
 }
 
 .search-box input {
@@ -702,6 +721,7 @@ function emptyDesc(): string {
   font-size: var(--fs-11);
   border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg-shelf) 82%, transparent);
+  backdrop-filter: blur(10px);
 }
 
 .shelf-foot span {
