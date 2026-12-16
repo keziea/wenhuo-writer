@@ -203,4 +203,4 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 
 ## 许可
 
-MIT License（见 `package.json`）。仓库地址：[https://gitee.com/azs_A/wenhuo-writer](https://gitee.com/azs_A/wenhuo-writer)。
+MIT License（见 [`LICENSE`](LICENSE) 与 `package.json`）。仓库地址：[https://gitee.com/azs_A/wenhuo-writer](https://gitee.com/azs_A/wenhuo-writer)。
