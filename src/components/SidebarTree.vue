@@ -800,7 +800,7 @@ onBeforeUnmount(() => {
 }
 
 .chapter-row {
-  padding-left: 28px;
+  padding-left: 42px;
   font-size: var(--fs-13);
 }
 
@@ -816,7 +816,7 @@ onBeforeUnmount(() => {
 
 .chapter-row .chapter-rail {
   position: absolute;
-  left: 16px;
+  left: 24px;
   top: 9px;
   bottom: 9px;
   width: 1px;
@@ -825,7 +825,7 @@ onBeforeUnmount(() => {
 
 .chapter-row.active .chapter-rail {
   width: 2px;
-  left: 15.5px;
+  left: 23.5px;
   background: var(--accent);
 }
 

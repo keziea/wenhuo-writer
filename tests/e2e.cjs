@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.3.1');
+    assert.strictEqual(boot.version, '1.3.2');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -155,6 +155,17 @@ async function waitWriter(page) {
     assert(layout.topGap < 32, `写作区顶部留白过大：${layout.topGap}px`);
     assert(layout.bodyGap < 44, `章节头与正文间距过大：${layout.bodyGap}px`);
     log('3b. 写作页紧凑章节头「第1章 + 可选章节名」，正文紧贴开写');
+
+    // 目录层级：章行相对卷行向右缩进，并用左侧导轨强化「章属于卷」的从属关系
+    const treeIndent = await page.evaluate(() => {
+      const vol = document.querySelector('.volume-row .row-name').getBoundingClientRect();
+      const ch = document.querySelector('.chapter-row .row-name').getBoundingClientRect();
+      const rail = document.querySelector('.chapter-row .chapter-rail').getBoundingClientRect();
+      return { delta: Math.round(ch.left - vol.left), railGap: Math.round(ch.left - rail.left) };
+    });
+    assert(treeIndent.delta >= 8 && treeIndent.delta <= 20, `章行相对卷行缩进不合理：${treeIndent.delta}px`);
+    assert(treeIndent.railGap >= 8, `章行文字与层级导轨间距过小：${treeIndent.railGap}px`);
+    log(`3b2. 目录层级清晰：章行相对卷行缩进 ${treeIndent.delta}px，并带左侧层级导轨`);
 
     // 目录卷名：第N卷 + 自定义卷名，可显式编辑
     const firstVolSeq = (await page.textContent('.volume-row .row-seq')).trim();

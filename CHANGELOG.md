@@ -2,6 +2,30 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.3.2] — 2026-12-16
+
+左侧目录树卷 / 章层级优化。章行相对卷行向右缩进 13px，并配左侧层级导轨，让「章属于哪一卷」一眼可辨。
+
+### 修复
+
+- **卷章层级不够直观**：`src/components/SidebarTree.vue` 中 `.chapter-row` 的 `padding-left` 由 `28px` 调整为 `42px`，使章行文字相对卷行向右缩进 13px（原为对齐）；层级导轨 `.chapter-rail` 由 `left: 16px` 调整为 `left: 24px`（选中态 `left: 23.5px`），与缩进后的章名保持 18px 间距。侧栏 266px 宽度、36px 虚拟滚动行高与长标题省略逻辑均不变。
+- **回归保护**：`tests/e2e.cjs` 在 3b 步骤后新增 `3b2` 目录层级断言，校验章行相对卷行缩进在 8–20px 之间且章行文字与导轨间距不小于 8px。
+
+### 变更
+
+- 版本与打包：`package.json` / `package-lock.json` 升至 `1.3.2`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 版本断言与 `tests/storage.test.cjs` 的 `appVersion` 夹具升至 `1.3.2`；重新生成 `release\win-unpacked`、`release\Wenhuo-Setup-1.3.2.exe`（95,799,919 B，SHA-256 `76ca6ab7f87fca2079e333a434dd0aaf038929019e309f8f6cc8107a36df3f76`）与绿色便携包 `release\Wenhuo-1.3.2-Portable.7z`（78,759,011 B，顶层目录 `文火-1.3.2-绿色版/`，SHA-256 `cf8dc9f47b1daa592238fb9eb4e04a76fc1923d28abaf05eb048838803bc3b49`）。
+- README 同步：首屏下载卡片重新渲染为 V1.3.2（`docs/assets/readme/download-setup.png`、`download-portable.png`），下载卡片/文字直链/发行版链接/文件名/哈希全部改为 1.3.2，并在「更新与修复记录」置顶新增 V1.3.2 条目；演示写作截图重新采集，展示新的目录缩进。
+- 文档同步：`AGENTS.md`、`PROGRESS.md`、`KNOWN_ISSUES.md`、`docs/INDEX.md`、`docs/L2_实现/22_视觉与交互规范.md`、`docs/L2_实现/23_开发与构建手册.md` 与其余规格/使用文档头部版本号同步至 V1.3.2；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+- 发布：在公开 Gitee 仓库创建发行版 `v1.3.2` 并上传 `Wenhuo-Setup-1.3.2.exe` 与 `Wenhuo-1.3.2-Portable.7z`，保留历史发行版 `v1.3.1`。
+
+### 验证
+
+- `npx vite build` 成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误，版本断言 1.3.2，目录缩进 13px 断言通过）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.3.2）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.3.2` 两个附件匿名直链 HTTP 200。
+
+### 安全
+
+- 不新增 AI、联网、遥测或自动更新能力；仅调整目录树样式与测试断言，不涉及数据存储格式；公开仓库仍只含软件源码、文档与虚构演示素材。
+
 ## [1.3.1] — 2026-12-16
 
 Windows 安装向导安装目录规范化修复。用户自选安装位置后自动在所选目录内创建 `wenhuo-writer` 子文件夹并安装到该目录。

@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.1/Wenhuo-Setup-1.3.1.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.3.1 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.1/Wenhuo-1.3.1-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-Setup-1.3.2.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.3.2 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-1.3.2-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.1/Wenhuo-Setup-1.3.1.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-Setup-1.3.2.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.1/Wenhuo-1.3.1-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-1.3.2-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.3.1</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.3.2</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
 > 点击上方卡片即可直接下载：**安装版**支持自选安装目录（选 `E:\` 或 `E:\Apps` 时自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录）并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.3.1](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.3.1)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.3.2](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.3.2)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -62,8 +62,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.3.1.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.3.1-Portable.7z` | 78.8 MB | 免安装，解压即用；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.3.2.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.3.2-Portable.7z` | 78.8 MB | 免安装，解压即用；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -77,14 +77,24 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.3.1.exe` | `1c2fc8bf35d199506f82e1be5f8a1003f1df5bf9fe87f4e8aaee447da2458a40` |
-| `Wenhuo-1.3.1-Portable.7z` | `fbaf76736143f230dd1544161d8398838d87253117435b307cb6949235c62ab1` |
+| `Wenhuo-Setup-1.3.2.exe` | `76ca6ab7f87fca2079e333a434dd0aaf038929019e309f8f6cc8107a36df3f76` |
+| `Wenhuo-1.3.2-Portable.7z` | `cf8dc9f47b1daa592238fb9eb4e04a76fc1923d28abaf05eb048838803bc3b49` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.3.2 · 2026-12-16
+
+**修复**
+- 修复左侧目录树卷与章层级不直观的问题：章行相对卷行向右缩进 13px，并配合左侧层级导轨与选中态高亮，让「这一章属于哪一卷」一眼可辨；侧栏宽度、36px 行高与虚拟滚动保持不变。
+- 暖色炉火主题下的目录层级同步生效，长章节名仍然自动省略，字数与更多按钮不会挤压错位。
+
+**优化**
+- 端到端回归新增目录缩进断言（章行相对卷行缩进量与导轨间距），防止后续改动破坏卷章层级。
+- 安装版与绿色便携版同步升级为 V1.3.2，重新生成并更新 SHA-256 校验值。
 
 ### V1.3.1 · 2026-12-16
 
@@ -174,7 +184,7 @@ node tests\e2e.cjs             # Electron 端到端冒烟（21 阶段，隔离 .
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.3.1.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.3.2.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 
