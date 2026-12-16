@@ -1,5 +1,6 @@
-; 文火安装器自定义行为：自选安装位置后自动追加标准英文项目名子目录
-; 目录页浏览选择 E:\ 或 E:\Apps 后，输入框立即显示并最终安装到
+; 服务需求：REQ-058；对应功能：FEAT-045
+; 文火安装器自定义行为：自选安装位置后自动追加标准英文项目名子目录。
+; 自定义目录页：浏览选择 E:\ 或 E:\Apps 后，输入框立即显示并最终安装到
 ; E:\wenhuo-writer 或 E:\Apps\wenhuo-writer；已位于 wenhuo-writer 目录时不重复追加。
 !ifndef BUILD_UNINSTALLER
 
@@ -22,12 +23,15 @@ Function WenhuoEnsureSubdir
   Exch $0
   StrCmp $0 "" done
 
-  ; 去掉末尾多余的 "\"（保留 "E:\" 这类盘符根目录）
+  ; 去掉末尾多余的 "\" 或 "/"（保留 "E:\"、"E:/" 这类盘符根目录）
   strip_loop:
     StrLen $1 $0
     StrCmp $1 3 check_suffix
+    StrCmp $1 0 done
     StrCpy $2 $0 1 -1
-    StrCmp $2 "\" 0 check_suffix
+    StrCmp $2 "\" strip_do
+    StrCmp $2 "/" 0 check_suffix
+  strip_do:
     StrCpy $0 $0 -1
     Goto strip_loop
 
@@ -37,6 +41,7 @@ Function WenhuoEnsureSubdir
     IntOp $3 $2 + 1
     StrCpy $4 $0 $3 -$3
     StrCmp $4 "\${WENHUO_INSTALL_SUBDIR}" done
+    StrCmp $4 "/${WENHUO_INSTALL_SUBDIR}" done
 
     StrCpy $2 $0 1 -1
     StrCmp $2 "\" append_direct
@@ -59,7 +64,7 @@ Function WenhuoDirectoryCreate
   StrCmp $0 0 header_done
   SendMessage $0 0x000C 0 "STR:选择安装位置"
   GetDlgItem $0 $HWNDPARENT 1038
-  SendMessage $0 0x000C 0 "STR:选择 文火 要安装到的文件夹。"
+  SendMessage $0 0x000C 0 "STR:选择文火要安装到的文件夹。"
   header_done:
   Pop $0
 
@@ -73,21 +78,24 @@ Function WenhuoDirectoryCreate
   Call WenhuoEnsureSubdir
   Pop $INSTDIR
 
-  ${NSD_CreateGroupBox} 0 0 100% 62u "目标文件夹"
+  ${NSD_CreateGroupBox} 0 0 100% 80u "安装位置"
   Pop $0
-  ${NSD_CreateLabel} 10u 15u 94% 26u "Setup 将安装 文火 到下列文件夹。要以不同文件夹安装，单击 [浏览] 并选择其他文件夹；选定父目录后会自动在末尾创建 wenhuo-writer 子文件夹。"
+  ${NSD_CreateLabel} 10u 16u 94% 24u "文火将安装到下面的文件夹。可直接输入路径，或点 [浏览...] 选择父目录，系统会自动追加 wenhuo-writer 子文件夹。"
   Pop $0
-  ${NSD_CreateDirRequest} 10u 44u -28u 14u "$INSTDIR"
+  ${NSD_CreateDirRequest} 10u 45u -82u 14u "$INSTDIR"
   Pop $WenhuoDirEdit
   ${NSD_OnChange} $WenhuoDirEdit WenhuoDirectoryChanged
-  ${NSD_CreateBrowseButton} -16u 43u 12u 15u "浏览..."
+  ${NSD_CreateBrowseButton} -68u 44u 58u 15u "浏览..."
   Pop $WenhuoDirBrowse
   ${NSD_OnClick} $WenhuoDirBrowse WenhuoDirectoryBrowse
+  ${NSD_CreateLabel} 10u 65u 94% 11u "示例：选择 E:\Apps 后，将安装到 E:\Apps\wenhuo-writer。"
+  Pop $0
 
   nsDialogs::Show
 FunctionEnd
 
 ; 用户点击“浏览”：选完父目录后立即把追加了 wenhuo-writer 的完整路径显示在输入框。
+; 浏览起点使用当前路径的父目录，避免目标目录尚未创建时选择框打不开。
 Function WenhuoDirectoryBrowse
   Push $0
   Push $1
@@ -96,7 +104,30 @@ Function WenhuoDirectoryBrowse
   Push $4
 
   ${NSD_GetText} $WenhuoDirEdit $0
-  nsDialogs::SelectFolderDialog "选择安装位置" "$0"
+
+  StrLen $1 $0
+  StrLen $2 "${WENHUO_INSTALL_SUBDIR}"
+  IntOp $3 $2 + 1
+  IntCmp $1 $3 browse_suffix_ok browse_check_root browse_suffix_ok
+  browse_suffix_ok:
+  StrCpy $4 $0 $3 -$3
+  StrCmp $4 "\${WENHUO_INSTALL_SUBDIR}" browse_strip_suffix
+  StrCmp $4 "/${WENHUO_INSTALL_SUBDIR}" 0 browse_check_root
+  browse_strip_suffix:
+    StrLen $1 $0
+    IntOp $1 $1 - $3
+    StrCpy $0 $0 $1
+
+  browse_check_root:
+  ; 去掉子目录后若只剩盘符 "E:"，补成根目录 "E:\"。
+  StrLen $1 $0
+  StrCmp $1 2 0 browse_no_strip
+  StrCpy $1 $0 1 1
+  StrCmp $1 ":" 0 browse_no_strip
+    StrCpy $0 "$0\"
+
+  browse_no_strip:
+  nsDialogs::SelectFolderDialog "选择父目录" "$0"
   Pop $1
   StrCmp $1 "error" browse_done
   StrCmp $1 "" browse_done
@@ -104,9 +135,11 @@ Function WenhuoDirectoryBrowse
   Push $1
   Call WenhuoEnsureSubdir
   Pop $1
+  StrCmp $1 "" browse_done
   StrCpy $WenhuoDirUpdating 1
   ${NSD_SetText} $WenhuoDirEdit "$1"
   StrCpy $WenhuoDirUpdating 0
+  StrCpy $INSTDIR "$1"
 
   browse_done:
   Pop $4
@@ -116,7 +149,7 @@ Function WenhuoDirectoryBrowse
   Pop $0
 FunctionEnd
 
-; 用户手动输入时：只处理明确的盘符根目录（如 E:\），避免打断正常逐字输入；
+; 用户手动输入时：只处理明确的盘符根目录（如 E:\ 或 E:/），避免打断正常逐字输入；
 ; 其它手动路径在点击下一步离开页面时统一规范化。
 Function WenhuoDirectoryChanged
   StrCmp $WenhuoDirUpdating 1 changed_done
@@ -129,7 +162,9 @@ Function WenhuoDirectoryChanged
   StrLen $1 $0
   StrCmp $1 3 0 changed_pop
   StrCpy $2 $0 1 -1
-  StrCmp $2 "\" 0 changed_pop
+  StrCmp $2 "\" changed_root
+  StrCmp $2 "/" 0 changed_pop
+  changed_root:
   Push $0
   Call WenhuoEnsureSubdir
   Pop $1
@@ -158,7 +193,9 @@ Function WenhuoDirectoryLeave
   StrCmp $0 "" leave_use_instdir
   Push $0
   Call WenhuoEnsureSubdir
-  Pop $INSTDIR
+  Pop $1
+  StrCmp $1 "" leave_use_instdir
+  StrCpy $INSTDIR "$1"
   Goto leave_done
 
   leave_use_instdir:

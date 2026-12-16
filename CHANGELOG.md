@@ -2,6 +2,24 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.4.5] — 2026-12-16
+
+安装向导目录页视觉与路径逻辑修复。修复 V1.4.4 自定义目录页中「浏览...」按钮过窄导致文字只显示「览」的问题，并重排页面、补强路径边界逻辑；不改动应用数据、数据结构与主界面。
+
+### 修复
+
+- **「浏览...」按钮显示不完整**：原布局 `${NSD_CreateBrowseButton} -16u 43u 12u 15u "浏览..."` 宽度仅 12u，文字被裁掉只剩「览」。新版把输入框改为 `10u 45u -82u 14u`（按对话框宽度自适应）、按钮改为 `-68u 44u 58u 15u "浏览..."`，右侧保留 10u 边距，按钮文字完整显示并与输入框底部对齐。
+- **目录页美化**：分组标题改为「安装位置」；说明文案、输入框、按钮与底部「示例：选择 E:\Apps 后，将安装到 E:\Apps\wenhuo-writer。」分层排布；分组框高度调整为 80u，页面留白更均衡；副标题统一为「选择文火要安装到的文件夹。」。
+- **路径逻辑补强**：`WenhuoEnsureSubdir` 同时去除末尾 `\` 与 `/`（保留 `E:\`、`E:/` 盘符根），后缀判断同时兼容 `\wenhuo-writer` 与 `/wenhuo-writer`，避免混合斜杠重复追加；`WenhuoDirectoryChanged` 支持手动输入 `E:/` 即时补全为 `E:/wenhuo-writer`；`WenhuoDirectoryBrowse` 以当前目标父目录（自动去掉末尾 `\wenhuo-writer` 或 `/wenhuo-writer`，盘符根补成 `E:\`）作为选择起点，选定后同时更新 `$INSTDIR` 与输入框；离开页时若规范化结果为空则回退原 `$INSTDIR`，不会清空路径。
+
+### 验证
+
+- **真实图形安装向导实测**：启动最终构建的 `Wenhuo-Setup-1.4.5.exe`，目录页「浏览...」按钮文字完整显示、布局正常；点「浏览...」在文件夹选择框中选定父目录并确定后，输入框即时显示 `C:\Users\miracle\Documents\wenhuo-writer`；手动输入 `E:/` 即时补全为 `E:/wenhuo-writer`。
+- 用临时父目录 `...\Temp\wh-live-test-145\Apps` 完成安装，文件完整落在 `...\Apps\wenhuo-writer`（含 `文火.exe`、`resources`、`locales`、`Uninstall 文火.exe`），桌面与开始菜单 `文火.lnk` 正常创建；以 `/currentuser /S` 静默卸载后目录与快捷方式清理干净，临时测试目录已删除。
+- `node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.5）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.5` 两个附件匿名直链 HTTP 200。
+- 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.5`；`Wenhuo-Setup-1.4.5.exe`（95,793,725 B，SHA-256 `33d87be94a83e838bdfd0ccece7f457c7e1af30517d47d280201398b023aedc2`）、`Wenhuo-1.4.5-Portable.7z`（78,759,238 B，顶层 `Wenhuo-1.4.5-Portable/`，SHA-256 `03d36640f475ac32f805b00bdaddbfd35a98d9113b95be3a11f7c1ac6e278693`）；`release\win-unpacked` 目录版 312,177,086 B。
+- **文档与素材**：重渲染 V1.4.5 下载卡片（`docs/assets/readme/download-setup.png`、`download-portable.png`）；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 版本与产物口径同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+
 ## [1.4.4] — 2026-12-16
 
 安装向导目录页即时显示修复。把默认目录页替换为自定义 nsDialogs 目录页，使自选父目录后输入框立即显示追加 `wenhuo-writer` 后的完整安装路径；不改动应用数据、数据结构与界面。

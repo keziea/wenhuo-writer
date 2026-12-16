@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.4/Wenhuo-Setup-1.4.4.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.4 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.4/Wenhuo-1.4.4-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-Setup-1.4.5.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.5 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-1.4.5-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.4/Wenhuo-Setup-1.4.4.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-Setup-1.4.5.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.4/Wenhuo-1.4.4-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-1.4.5-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.4.4</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.4.5</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点「浏览...」选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.4-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.5-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.4.4](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.4)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.4.5](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.5)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -64,8 +64,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.4.4.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点「浏览...」选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.4.4-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.4-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.4.5.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.4.5-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.5-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -79,8 +79,8 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.4.4.exe` | `b6c94f2d67211f348804d4735b0627e1880409d3b846ab79d48d164fe07bcac7` |
-| `Wenhuo-1.4.4-Portable.7z` | `a6553d7661e83b523fda76120d700acf8e7307906f2c06f3eb834718ea25c942` |
+| `Wenhuo-Setup-1.4.5.exe` | `33d87be94a83e838bdfd0ccece7f457c7e1af30517d47d280201398b023aedc2` |
+| `Wenhuo-1.4.5-Portable.7z` | `03d36640f475ac32f805b00bdaddbfd35a98d9113b95be3a11f7c1ac6e278693` |
 
 </details>
 
@@ -88,26 +88,26 @@
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
 
+### V1.4.5 · 2026-12-16
+
+**修复**
+- 重排安装向导目录页：「浏览...」按钮按宽度自适应，文字完整显示并与输入框对齐；分组标题、说明文字与底部示例间距同步美化。
+- 路径逻辑补强：`E:/` 等手动盘符根即时补全、末尾 `/` 与重复分隔符去重、浏览起点自动回到父目录、空输入回退不清空原路径。
+- 真实图形向导实测：目录页「浏览...」完整显示；选定父目录后输入框即时显示 `...\wenhuo-writer`；临时父目录完成安装并完整落在 `...\Apps\wenhuo-writer`，卸载后清理干净；存储 7/7、端到端 21 阶段、打包冒烟 4 步、仓库审计通过。
+- 安装版与绿色便携版升级 V1.4.5 并更新 SHA-256；下载卡片与全套文档同步。
+
 ### V1.4.4 · 2026-12-16
 
 **修复**
-- 安装向导「选择安装位置」改为自定义目录选择页：点「浏览...」选择任意父目录（例如 `C:\Users\miracle`、`E:\`、`E:\Apps`）并确认后，路径输入框**立即显示**自动追加后的完整安装路径（如 `C:\Users\miracle\wenhuo-writer`、`E:\wenhuo-writer`、`E:\Apps\wenhuo-writer`），不再需要先点「下一步」才在后台追加。
-- 手动输入盘符根目录时也会即时补全为 `X:\wenhuo-writer`；路径末尾反斜杠、大小写差异与已含 `wenhuo-writer` 的目录都不会重复追加。
-- 真实图形安装向导实测：在目录页点「浏览...」选择父目录 `C:\Users\miracle`，输入框立刻显示 `C:\Users\miracle\wenhuo-writer`；随后把输入框改为临时父目录 `...\Temp\wh-live-test\Apps` 完成安装，文件完整落在 `...\Temp\wh-live-test\Apps\wenhuo-writer`（含 `文火.exe`、`resources`、`locales`、`Uninstall 文火.exe`），静默卸载后目录与快捷方式清理干净。
-
-**同步**
-- 安装版与绿色便携版同步升级到 V1.4.4 并更新 SHA-256；下载卡片、README、CHANGELOG、PROGRESS、KNOWN_ISSUES 与全套文档同步。
-- 存储层 7/7、端到端 21 阶段 `ALL PASSED`（0 页面错误）、打包版冒烟 4 步 `ALL PASSED`、仓库清洁审计 `PASS`。
+- 目录页改为自定义选择页：点「浏览...」选择任意父目录后，输入框立即显示追加 `wenhuo-writer` 后的完整路径（如 `E:\` → `E:\wenhuo-writer`、`E:\Apps` → `E:\Apps\wenhuo-writer`）；手动盘符根即时补全，末尾斜杠、大小写差异与已含子目录不重复追加。
+- 真实图形安装向导实测：选 `C:\Users\miracle` 后框内立刻显示 `C:\Users\miracle\wenhuo-writer`；安装到临时父目录后文件完整落在 `...\Apps\wenhuo-writer`；静默卸载后目录与快捷方式清理干净。
+- 存储 7/7、端到端 21 阶段、打包冒烟 4 步、仓库审计通过；安装版与绿色便携版升级 V1.4.4 并更新 SHA-256。
 
 ### V1.4.3 · 2026-12-16
 
 **修复**
-- 修复安装向导自选安装位置后「自动创建 `wenhuo-writer` 子目录」失效的问题：旧版在目录页读取输入框文本时得到空串，导致 `$INSTDIR` 被清空、安装落点异常。新版改为直接规范化 NSIS 已写入的 `$INSTDIR`，把追加后的完整路径写回目录页输入框，再由安装流程按该路径落盘。
-- 真实图形安装向导实测：选择临时目录 `...\Apps` 后，软件完整安装到 `...\Apps\wenhuo-writer`（含 `文火.exe`、`resources`、`locales`、卸载器），桌面与开始菜单快捷方式正常；卸载后目录与快捷方式清理干净。选择盘符根（如 `E:\`）时生成 `E:\wenhuo-writer`，已在 `wenhuo-writer` 内不重复追加。
-
-**同步**
-- 安装版与绿色便携版同步升级到 V1.4.3 并更新 SHA-256；下载卡片与 README 更新记录同步。
-- 存储层 7/7、端到端 21 阶段 `ALL PASSED`（0 页面错误）、打包版冒烟 4 步 `ALL PASSED`、仓库清洁审计 `PASS`。
+- 修复安装向导自选安装位置后自动创建 `wenhuo-writer` 子目录失效：`WenhuoDirectoryLeave` 改为直接规范化 `$INSTDIR` 并同步回目录页输入框；实测临时目录 `...\Apps` 完整安装到 `...\Apps\wenhuo-writer`，盘符根生成 `E:\wenhuo-writer`，卸载后目录与快捷方式清理干净。
+- 存储 7/7、端到端 21 阶段、打包冒烟 4 步、仓库审计通过；安装版与绿色便携版升级 V1.4.3 并更新 SHA-256。
 
 ### V1.4.2 · 2026-12-16
 
@@ -254,7 +254,7 @@ node tests\e2e.cjs             # Electron 端到端冒烟（21 阶段，隔离 .
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.4.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.5.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 
