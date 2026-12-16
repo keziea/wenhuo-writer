@@ -16,7 +16,7 @@
 
 - `electron/services/library.cjs` 新增 `copyDirRecursive` 用于导入书稿复制，避免当前 Windows Node v22.23.2 环境 `fs.cpSync` 复制含 `.book.sqlite` 目录时触发 `0xC0000409` 原生崩溃；`23_开发与构建手册.md` 记录该约束。
 - `ShelfView.vue`、`electron/main.cjs`、`library.cjs`、`src/stores/app.ts`、`tests/storage.test.cjs` 顶部「服务需求 / 对应功能」注释补充 REQ-062 / FEAT-049。
-- 版本与打包：`package.json` / `package-lock.json` 升至 `1.3.0`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 版本断言升至 `1.3.0`；生成 `release\win-unpacked\文火.exe` 与 `release\Wenhuo-Setup-1.3.0.exe`；新增/整理 `.gitignore` 以便上传 Gitee（排除 `node_modules/`、`dist/`、`release/`、`.e2e/`、`.e2e-packaged/` 等生成物）。
+- 版本与打包：`package.json` / `package-lock.json` 升至 `1.3.0`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 版本断言升至 `1.3.0`；生成 `release\win-unpacked\文火.exe` 与 `release\Wenhuo-Setup-1.3.0.exe`；新增 `.gitignore`（排除 `node_modules/`、`dist/`、`release/`、`.e2e/`、`.e2e-packaged/` 等生成物），初始化 Git 并推送至 Gitee `https://gitee.com/azs_A/wenhuo-writer`（`master` 分支，仓库当前为私有）。
 - 文档同步：`10` 新增 REQ-062 并更新需求统计（P0 35、P1 23、P2 4、合计 62）；`11` 新增 FEAT-049、V1.3 分组与汇总（49/49）；`12` 新增 V1.3 章节与版本总览；`20` 新增 §4.1 完整数据包格式与导入流程、IPC 通道与模块落点；`22` 新增数据迁移弹窗规格与交互规则；`23` 更新目录结构、测试口径（7 项 / 21 阶段）、产物名与 `copyDirRecursive` 约束；`30` 新增「数据迁移」操作与 FAQ；`31` 新增完整数据迁移包备份类型、整机恢复步骤与检查清单；`KNOWN_ISSUES.md` 登记 DOC-CONFLICT-007 并更新 KI-003/KI-011/KI-012；`AGENTS.md`、`README.md`、`PROGRESS.md`、`docs/INDEX.md` 同步 V1.3.0；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
 
 ### 验证

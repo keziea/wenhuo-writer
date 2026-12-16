@@ -94,7 +94,7 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 
 ## 7. 已知环境事实
 
-- 开发机为 Windows，PowerShell；无 cargo/rustc；Node v22.23.2、npm 10.9.8；Git 按需安装/用于上传 Gitee（见 `23_开发与构建手册.md` §1 与交付说明）。
+- 开发机为 Windows，PowerShell；无 cargo/rustc；Node v22.23.2、npm 10.9.8；系统未安装 Git，本轮使用工作区便携 MinGit 2.56.1 完成 Gitee 上传（仓库见 `README.md`「仓库（Gitee）」）。
 - 项目根 `E:\VibeCoding\Write`；本机执行 shell 需 `Set-Location -LiteralPath 'E:\VibeCoding\Write'`。
 - `.e2e/` 为测试隔离产物（运行 `node tests\e2e.cjs` 会重建），不属于交付数据；用户真实数据在 `%APPDATA%\wenhuo-writer` 与 `文档\文火书稿`。
 - 主题键：`ember`（默认炉火）、`parchment`（暖纸，旧键 `paper` 自动迁移）、`ink`（玄墨）、`mist`（雾白）。

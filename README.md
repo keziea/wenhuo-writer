@@ -98,6 +98,12 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 
 已配置自定义应用图标 `build/icon.ico`；安装包未做代码签名（见 `KNOWN_ISSUES.md` KI-010）。
 
+## 仓库（Gitee）
+
+- 仓库地址：https://gitee.com/azs_A/wenhuo-writer
+- 源码已提交至 `master` 分支（V1.3.0，提交 `a96b629` 起）；`node_modules/`、`dist/`、`release/`、`.e2e/`、`.e2e-packaged/` 等生成物由 `.gitignore` 排除，不随仓库提交。
+- 该仓库创建时默认可见性为私有；仓库主账号登录 Gitee 后可在仓库「管理 → 仓库设置」中改为公开。
+
 ## 许可
 
 MIT（见 `package.json`）。

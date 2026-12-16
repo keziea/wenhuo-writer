@@ -58,7 +58,7 @@
 2. 完整数据导入：`library.importAllData` 支持 `.zip` 与解压后的数据文件夹（允许外层多一层目录）；ZIP 逐条校验路径阻止绝对路径/`..` 穿越并限制 100000 条、4GB，解压至 `userDataDir/restore-*` 临时目录并在结束后清理；书稿用 `copyDirRecursive` 复制到当前书稿目录（规避本机 Node 22 `fs.cpSync` 原生崩溃）并 `importBookFolder` 登记；本机同编号书稿跳过不覆盖；设置随包恢复但保留本机 `defaultSaveDir`，`lastOpenedBookId` 仅在有效时恢复；返回导入/跳过明细。
 3. IPC 与前端：`main.cjs` 新增 `data:exportAll`/`data:importAll`（按模式打开文件/文件夹选择框）；`src/api.ts` 新增类型化封装；新增 `DataTransferModal.vue`（导出、ZIP 导入、文件夹导入与结果明细）；`ShelfView.vue` 顶栏新增「数据迁移」入口；`stores/app.ts` 新增 `refreshAll()`，导入后不重载整页、不关闭弹窗，原地刷新书架与设置。
 4. 测试同步：`tests/storage.test.cjs` 新增第 7 个用例（ZIP 结构、设置与正文/灵感/快照恢复、重复导入跳过、解压文件夹导入、恶意路径拒绝、普通文件夹报错）；`tests/e2e.cjs` 升级版本断言 1.3.0 并新增步骤 21（数据迁移导出与导入跳过）；`tests/smoke-packaged.cjs` 版本断言升至 1.3.0。
-5. 版本、打包与仓库：`package.json` / `package-lock.json` 升至 `1.3.0`；重新生成 `release\win-unpacked\文火.exe`、`release\Wenhuo-Setup-1.3.0.exe` 并通过 4 步打包冒烟；整理 `.gitignore` 并准备上传 Gitee。
+5. 版本、打包与仓库：`package.json` / `package-lock.json` 升至 `1.3.0`；重新生成 `release\win-unpacked\文火.exe`、`release\Wenhuo-Setup-1.3.0.exe` 并通过 4 步打包冒烟；新增 `.gitignore`，初始化 Git 仓库并推送至 Gitee `https://gitee.com/azs_A/wenhuo-writer`（`master` 分支，仓库当前为私有）。
 6. 文档同步：`10` 新增 REQ-062 并更新统计；`11` 新增 FEAT-049 与状态汇总；`12` 新增 V1.3 章节；`20/22/23/30/31` 同步数据包格式、安全解压、组件规格、测试与产物、手册与恢复步骤；`CHANGELOG.md` 新增 1.3.0；`KNOWN_ISSUES.md`、`AGENTS.md`、`README.md`、`docs/INDEX.md` 同步版本、编号与行数；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
 
 ## 6. 任务清单状态
@@ -67,7 +67,7 @@
 |---|---|
 | 实现完整数据导出与导入（ZIP/文件夹） | 已完成 |
 | 补齐测试、文档与打包 | 已完成 |
-| 上传项目到 Gitee | 进行中（见交付说明中的仓库地址/认证状态） |
+| 上传项目到 Gitee | 已完成（`https://gitee.com/azs_A/wenhuo-writer`，`master` 分支；仓库由 Gitee 创建为私有，可登录后改为公开） |
 
 ## 7. 下一步
 
