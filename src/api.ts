@@ -1,0 +1,326 @@
+/**
+ * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
+ * 服务需求：REQ-058；对应功能：FEAT-045；依据：ADR-0002（前后端边界）、20_技术架构
+ */
+
+export type BookStatus = 'serializing' | 'paused' | 'completed';
+export type ThemeName = 'ember' | 'parchment' | 'ink' | 'mist';
+export type EditorMode = 'preview' | 'source';
+export type TemplateId = 'long' | 'short';
+export type ShortcutMap = Record<string, string>;
+
+export interface AutoBackupSettings {
+  enabled: boolean;
+  intervalMinutes: number;
+  retention: number;
+}
+
+export interface AppSettings {
+  theme: ThemeName;
+  fontFamily: string;
+  fontFamilyPreset: 'serif' | 'sans' | 'kai' | 'custom';
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  pageMargin: number;
+  editorWidth: number;
+  defaultSaveDir: string;
+  shelfView: 'card' | 'list';
+  lastOpenedBookId: string;
+  shortcuts: ShortcutMap;
+  autoBackup: AutoBackupSettings;
+}
+
+export interface BookInfo {
+  id: string;
+  title: string;
+  status: BookStatus;
+  tags: string[];
+  template: TemplateId;
+  archived: boolean;
+  coverFile: string | null;
+  coverDataUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastEditedAt: string;
+  totalWords: number;
+  chapterCount: number;
+  volumeCount: number;
+  savedAt: string;
+}
+
+export interface BookSummary extends BookInfo {
+  folderPath: string;
+}
+
+export interface Volume {
+  id: string;
+  title: string;
+  folderName?: string;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Chapter {
+  id: string;
+  volumeId: string;
+  title: string;
+  position: number;
+  contentPath?: string;
+  wordCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TrashChapter {
+  id: string;
+  volumeId: string;
+  volumeTitle: string;
+  title: string;
+  position: number;
+  wordCount: number;
+  deletedAt: string;
+}
+
+export interface TrashVolume {
+  id: string;
+  title: string;
+  position: number;
+  deletedAt: string;
+  chapters: Array<{ id: string; title: string; position: number; wordCount: number; deletedAt: string }>;
+}
+
+export interface TrashData {
+  volumes: TrashVolume[];
+  chapters: TrashChapter[];
+}
+
+export interface BookState {
+  info: BookInfo;
+  volumes: Volume[];
+  chapters: Chapter[];
+  trash: TrashData;
+}
+
+export interface ChapterContent {
+  id: string;
+  volumeId: string;
+  title: string;
+  content: string;
+  wordCount: number;
+}
+
+export interface Snapshot {
+  id: string;
+  chapterId: string;
+  wordCount: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface SnapshotDetail extends Snapshot {
+  content: string;
+}
+
+export interface SearchMatch {
+  chapterId: string;
+  volumeId: string;
+  volumeLabel: string;
+  chapterLabel: string;
+  lineNumber: number;
+  before: string;
+  matched: string;
+  after: string;
+  matchStart: number;
+  matchEnd: number;
+  lineText: string;
+}
+
+export interface SearchResult {
+  total: number;
+  matches: SearchMatch[];
+  truncated: boolean;
+}
+
+export interface ReplaceResult {
+  replaced: number;
+  changedChapters: number;
+  state: BookState;
+}
+
+export interface SettingCardField {
+  key: string;
+  value: string;
+}
+
+export interface SettingCard {
+  id: string;
+  kind: string;
+  title: string;
+  fields: SettingCardField[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Inspiration {
+  id: string;
+  text: string;
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BootstrapData {
+  settings: AppSettings;
+  books: BookSummary[];
+  paths: { userDataDir: string; defaultBooksDir: string };
+  version: string;
+  platform: string;
+}
+
+export interface PickedImage {
+  path: string;
+  dataUrl: string;
+  name: string;
+}
+
+export interface ImportedFilesResult {
+  state: BookState;
+  createdChapterIds: string[];
+  skipped: string[];
+  volumeId: string;
+}
+
+export interface DataExportResult {
+  path: string;
+  bookCount: number;
+  skippedCount: number;
+  totalBytes: number;
+}
+
+export interface DataImportResult {
+  sourceType: 'zip' | 'folder';
+  booksImported: number;
+  booksSkipped: number;
+  importedBooks: { id: string; title: string }[];
+  skippedBooks: { title: string; reason: string }[];
+  settingsRestored: boolean;
+  targetDir: string;
+}
+
+function cleanError(error: unknown): Error {
+  let message = error instanceof Error ? error.message : String(error ?? '未知错误');
+  message = message.replace(/^Error invoking remote method '[^']+':\s*/i, '');
+  message = message.replace(/^Error:\s*/i, '');
+  return new Error(message);
+}
+
+async function call<T>(channel: string, payload?: unknown): Promise<T> {
+  if (!window.wenhuo || typeof window.wenhuo.invoke !== 'function') {
+    throw new Error('文火桌面桥接未就绪，请通过 Electron 客户端启动应用');
+  }
+  try {
+    return await window.wenhuo.invoke<T>(channel, payload);
+  } catch (error) {
+    throw cleanError(error);
+  }
+}
+
+export const api = {
+  bootstrap: () => call<BootstrapData>('app:bootstrap'),
+  updateSettings: (partial: Partial<AppSettings>) => call<AppSettings>('settings:update', partial),
+
+  listBooks: () => call<BookSummary[]>('books:list'),
+  createBook: (options: { title?: string; template?: TemplateId; parentDir?: string; coverSourcePath?: string | null }) =>
+    call<BookState>('books:create', options),
+  openBook: (bookId: string) => call<BookState>('books:open', { bookId }),
+  getBookState: (bookId: string) => call<BookState>('books:getState', { bookId }),
+  updateBook: (bookId: string, patch: { title?: string; status?: BookStatus; tags?: string[]; archived?: boolean }) =>
+    call<BookState>('books:update', { bookId, patch }),
+  pickImage: () => call<PickedImage | null>('books:pickImage'),
+  chooseCover: (bookId: string) => call<BookState | null>('books:chooseCover', { bookId }),
+  setArchived: (bookId: string, archived: boolean) => call<BookState>('books:setArchived', { bookId, archived }),
+  deleteBook: (bookId: string) => call<{ deleted: boolean }>('books:delete', { bookId }),
+  importBook: () => call<BookState | null>('books:import'),
+  pickDirectory: (defaultPath?: string) => call<string | null>('books:pickDirectory', { defaultPath }),
+  backupBook: (bookId: string) => call<{ path: string; title: string } | null>('books:backup', { bookId }),
+  exportAllData: () => call<DataExportResult | null>('data:exportAll'),
+  importAllData: (mode: 'zip' | 'folder') => call<DataImportResult | null>('data:importAll', { mode }),
+  exportBook: (payload: {
+    bookId: string;
+    scope: 'book' | 'volume' | 'chapter';
+    volumeId?: string | null;
+    volumeIds?: string[];
+    chapterIds?: string[];
+    format: 'md' | 'txt' | 'epub' | 'html';
+  }) => call<{ path: string } | null>('books:export', payload),
+  searchBook: (bookId: string, query: string, options: { isRegex: boolean; caseSensitive: boolean }) =>
+    call<SearchResult>('books:search', { bookId, query, options }),
+  replaceBook: (
+    bookId: string,
+    query: string,
+    replacement: string,
+    options: { isRegex: boolean; caseSensitive: boolean }
+  ) => call<ReplaceResult>('books:replace', { bookId, query, replacement, options }),
+
+  createVolume: (bookId: string) =>
+    call<{ state: BookState; volumeId: string; chapterId: string }>('volumes:create', { bookId }),
+  updateVolume: (bookId: string, volumeId: string, patch: { title?: string }) =>
+    call<BookState>('volumes:update', { bookId, volumeId, patch }),
+  moveVolume: (bookId: string, volumeId: string, targetIndex: number) =>
+    call<BookState>('volumes:move', { bookId, volumeId, targetIndex }),
+  duplicateVolume: (bookId: string, volumeId: string) =>
+    call<{ state: BookState; volumeId: string; chapterId: string }>('volumes:duplicate', { bookId, volumeId }),
+  deleteVolume: (bookId: string, volumeId: string) => call<BookState>('volumes:delete', { bookId, volumeId }),
+  restoreVolume: (bookId: string, volumeId: string) =>
+    call<{ state: BookState; volumeId: string }>('volumes:restore', { bookId, volumeId }),
+  purgeVolume: (bookId: string, volumeId: string) => call<BookState>('volumes:purge', { bookId, volumeId }),
+
+  createChapter: (bookId: string, volumeId: string) =>
+    call<{ state: BookState; chapterId: string; volumeId: string }>('chapters:create', { bookId, volumeId }),
+  updateChapter: (bookId: string, chapterId: string, patch: { title?: string }) =>
+    call<BookState>('chapters:update', { bookId, chapterId, patch }),
+  moveChapter: (bookId: string, chapterId: string, targetVolumeId: string, targetIndex: number) =>
+    call<BookState>('chapters:move', { bookId, chapterId, targetVolumeId, targetIndex }),
+  duplicateChapter: (bookId: string, chapterId: string) =>
+    call<{ state: BookState; chapterId: string }>('chapters:duplicate', { bookId, chapterId }),
+  deleteChapter: (bookId: string, chapterId: string) => call<BookState>('chapters:delete', { bookId, chapterId }),
+  restoreChapter: (bookId: string, chapterId: string) =>
+    call<{ state: BookState; chapterId: string }>('chapters:restore', { bookId, chapterId }),
+  purgeChapter: (bookId: string, chapterId: string) => call<BookState>('chapters:purge', { bookId, chapterId }),
+  readChapter: (bookId: string, chapterId: string) => call<ChapterContent>('chapters:read', { bookId, chapterId }),
+  saveChapter: (bookId: string, chapterId: string, markdown: string, wordCount: number) =>
+    call<{ savedAt: string; wordCount: number; snapshotCreated: boolean }>('chapters:save', {
+      bookId,
+      chapterId,
+      markdown,
+      wordCount,
+    }),
+
+  listSnapshots: (bookId: string, chapterId: string) =>
+    call<Snapshot[]>('snapshots:list', { bookId, chapterId }),
+  createSnapshot: (bookId: string, chapterId: string, markdown: string, reason = 'manual') =>
+    call<Snapshot | null>('snapshots:create', { bookId, chapterId, markdown, reason }),
+  readSnapshot: (bookId: string, snapshotId: string) => call<SnapshotDetail>('snapshots:read', { bookId, snapshotId }),
+  restoreSnapshot: (bookId: string, snapshotId: string) =>
+    call<{ content: string; wordCount: number; state: BookState; chapterId: string }>('snapshots:restore', {
+      bookId,
+      snapshotId,
+    }),
+  deleteSnapshot: (bookId: string, snapshotId: string) =>
+    call<boolean>('snapshots:delete', { bookId, snapshotId }),
+
+  listCards: (bookId: string) => call<SettingCard[]>('cards:list', { bookId }),
+  saveCard: (bookId: string, card: Partial<SettingCard>) => call<SettingCard[]>('cards:save', { bookId, card }),
+  deleteCard: (bookId: string, cardId: string) => call<SettingCard[]>('cards:delete', { bookId, cardId }),
+  listInspirations: (bookId: string) => call<Inspiration[]>('inspirations:list', { bookId }),
+  saveInspiration: (bookId: string, item: Partial<Inspiration>) => call<Inspiration[]>('inspirations:save', { bookId, item }),
+  deleteInspiration: (bookId: string, itemId: string) => call<Inspiration[]>('inspirations:delete', { bookId, itemId }),
+
+  importDroppedFiles: (bookId: string, volumeId: string | null, files: Array<{ name: string; bytes: ArrayBuffer }>) =>
+    call<ImportedFilesResult>('files:importDropped', { bookId, volumeId, files }),
+  setFullscreen: (flag: boolean) => call<boolean>('window:setFullscreen', { flag }),
+  saveChapterSync: (payload: { bookId: string; chapterId: string; markdown: string; wordCount: number }) =>
+    window.wenhuo.saveChapterSync(payload),
+};

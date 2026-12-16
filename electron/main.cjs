@@ -1,0 +1,485 @@
+/**
+ * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
+ * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049；依据：ADR-0002、ADR-0006
+ */
+'use strict';
+
+const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { Library, sanitizeFileName } = require('./services/library.cjs');
+const { atomicWriteFile, nowIso } = require('./services/db.cjs');
+
+const isDev = process.argv.includes('--dev');
+const DEV_URL = 'http://127.0.0.1:5173';
+let mainWindow = null;
+let library = null;
+let windowStateTimer = null;
+let windowState = { width: 1400, height: 900, x: undefined, y: undefined, maximized: false };
+const MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+};
+
+function stateFile() {
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+
+function loadWindowState() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
+    if (parsed && Number.isFinite(parsed.width) && Number.isFinite(parsed.height)) {
+      windowState = {
+        width: Math.max(1080, Math.min(4096, parsed.width)),
+        height: Math.max(700, Math.min(2400, parsed.height)),
+        x: Number.isFinite(parsed.x) ? parsed.x : undefined,
+        y: Number.isFinite(parsed.y) ? parsed.y : undefined,
+        maximized: !!parsed.maximized,
+      };
+    }
+  } catch (_) {
+    // 首次运行使用默认窗口尺寸
+  }
+}
+
+function screenHasPoint(x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const { screen } = require('electron');
+  return screen.getAllDisplays().some((display) => {
+    const b = display.bounds;
+    return x >= b.x - 60 && y >= b.y - 60 && x < b.x + b.width && y < b.y + b.height;
+  });
+}
+
+function saveWindowStateNow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const bounds = mainWindow.getNormalBounds ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+  const data = {
+    width: bounds.width,
+    height: bounds.height,
+    x: bounds.x,
+    y: bounds.y,
+    maximized: mainWindow.isMaximized(),
+  };
+  try {
+    fs.writeFileSync(stateFile(), JSON.stringify(data));
+  } catch (_) {
+    // ignore
+  }
+}
+
+function scheduleWindowStateSave() {
+  if (windowStateTimer) clearTimeout(windowStateTimer);
+  windowStateTimer = setTimeout(saveWindowStateNow, 350);
+}
+
+function createWindow() {
+  loadWindowState();
+  const options = {
+    width: windowState.width,
+    height: windowState.height,
+    minWidth: 1080,
+    minHeight: 700,
+    show: false,
+    backgroundColor: '#14100c',
+    title: '文火',
+    icon: fs.existsSync(path.join(__dirname, '..', 'build', 'icon.ico')) ? path.join(__dirname, '..', 'build', 'icon.ico') : undefined,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: false,
+    },
+  };
+  if (screenHasPoint(windowState.x, windowState.y)) {
+    options.x = windowState.x;
+    options.y = windowState.y;
+  }
+  mainWindow = new BrowserWindow(options);
+  Menu.setApplicationMenu(null);
+
+  if (windowState.maximized) mainWindow.maximize();
+  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('resize', scheduleWindowStateSave);
+  mainWindow.on('move', scheduleWindowStateSave);
+  mainWindow.on('close', saveWindowStateNow);
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const allowed = isDev ? url.startsWith(DEV_URL) : url.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
+
+  if (isDev) mainWindow.loadURL(DEV_URL);
+  else mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+}
+
+function enforceOffline() {
+  // 离线红线：阻断一切外网请求；开发模式只放行本机 Vite 服务
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    const url = details.url || '';
+    if (url.startsWith('file://') || url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('devtools://')) {
+      return callback({});
+    }
+    if (isDev && (url.startsWith(`${DEV_URL}/`) || url.startsWith('ws://127.0.0.1:5173/'))) {
+      return callback({});
+    }
+    if (isDev && url === DEV_URL) return callback({});
+    return callback({ cancel: true });
+  });
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+}
+
+function requireString(value, label) {
+  if (typeof value !== 'string' || !value) throw new Error(`${label}不能为空`);
+  return value;
+}
+
+function withMainWindow(fn) {
+  return async (_event, payload) => fn(payload || {});
+}
+
+async function confirmDeleteBook(bookId) {
+  const store = await library.getBook(bookId);
+  const state = store.getState();
+  const title = state.info.title || '未命名书稿';
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    buttons: ['取消', '删除'],
+    defaultId: 0,
+    cancelId: 0,
+    title: '删除书稿',
+    message: `删除《${title}》？`,
+    detail: '整个书稿文件夹将被移入系统回收站，不会立即永久删除。书稿若有未完成内容请先确认已保存。',
+    noLink: true,
+  });
+  if (response !== 1) return { deleted: false };
+  const folderPath = store.folderPath;
+  try {
+    await shell.trashItem(folderPath);
+  } catch (err) {
+    throw new Error(`移入系统回收站失败：${err.message}`);
+  }
+  library.unregisterBook(bookId);
+  return { deleted: true };
+}
+
+function registerIpc() {
+  const handle = (channel, fn) => ipcMain.handle(channel, withMainWindow(fn));
+
+  handle('app:bootstrap', async () => {
+    const books = await library.listBooks();
+    return {
+      settings: library.getSettings(),
+      books,
+      paths: {
+        userDataDir: library.userDataDir,
+        defaultBooksDir: library.defaultBooksDir,
+      },
+      version: app.getVersion(),
+      platform: process.platform,
+    };
+  });
+
+  handle('settings:update', async (partial) => library.updateSettings(partial));
+
+  handle('books:list', async () => library.listBooks());
+  handle('books:create', async (payload) => library.createBook(payload));
+  handle('books:open', async ({ bookId }) => library.openBook(requireString(bookId, '书稿编号')));
+  handle('books:getState', async ({ bookId }) => (await library.getBook(requireString(bookId, '书稿编号'))).getState());
+  handle('books:update', async ({ bookId, patch }) => library.updateBook(requireString(bookId, '书稿编号'), patch || {}));
+
+  handle('books:pickImage', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择封面图片（可跳过）',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const file = result.filePaths[0];
+    const ext = path.extname(file).toLowerCase();
+    const mime = MIME_BY_EXT[ext] || 'image/png';
+    const dataUrl = `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
+    return { path: file, dataUrl, name: path.basename(file) };
+  });
+
+  handle('books:chooseCover', async ({ bookId }) => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '更换封面',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return library.setBookCover(requireString(bookId, '书稿编号'), result.filePaths[0]);
+  });
+
+  handle('books:setArchived', async ({ bookId, archived }) => {
+    const state = await library.updateBook(requireString(bookId, '书稿编号'), { archived: !!archived });
+    return state;
+  });
+
+  handle('books:delete', async ({ bookId }) => confirmDeleteBook(requireString(bookId, '书稿编号')));
+
+  handle('books:import', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '导入已有书稿文件夹',
+      properties: ['openDirectory'],
+      buttonLabel: '导入此书稿',
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return library.importBookFolder(result.filePaths[0]);
+  });
+
+  handle('books:pickDirectory', async ({ defaultPath } = {}) => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择书稿保存位置',
+      defaultPath: defaultPath || app.getPath('documents'),
+      properties: ['openDirectory', 'createDirectory'],
+      buttonLabel: '选择此文件夹',
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return result.filePaths[0];
+  });
+
+  handle('books:backup', async ({ bookId }) => {
+    const id = requireString(bookId, '书稿编号');
+    const store = await library.getBook(id);
+    const state = store.getState();
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
+    const dir = path.join(store.folderPath, '04_导出备份', '导出');
+    const defaultPath = path.join(dir, `backup-${sanitizeFileName(state.info.title || '未命名书稿', 'book')}-${stamp}.zip`);
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '备份书稿',
+      defaultPath,
+      filters: [{ name: 'ZIP 备份包', extensions: ['zip'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    return library.backupBookTo(id, result.filePath);
+  });
+
+  handle('books:export', async ({ bookId, scope, volumeId, volumeIds, chapterIds, format }) => {
+    const id = requireString(bookId, '书稿编号');
+    const built = await library.buildExport(id, { scope, volumeId, volumeIds, chapterIds, format });
+    fs.mkdirSync(built.defaultDir, { recursive: true });
+    const filtersByFormat = {
+      md: [{ name: 'Markdown', extensions: ['md'] }],
+      txt: [{ name: '纯文本', extensions: ['txt'] }],
+      epub: [{ name: 'EPUB 电子书', extensions: ['epub'] }],
+      html: [{ name: 'HTML 网页', extensions: ['html'] }],
+    };
+    const fmt = ['md', 'txt', 'epub', 'html'].includes(format) ? format : 'md';
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '导出书稿',
+      defaultPath: path.join(built.defaultDir, built.suggestedName),
+      filters: filtersByFormat[fmt],
+    });
+    if (result.canceled || !result.filePath) return null;
+    atomicWriteFile(result.filePath, built.content);
+    return { path: result.filePath };
+  });
+
+  handle('data:exportAll', async () => {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
+    const defaultPath = path.join(app.getPath('documents'), `文火完整数据-${stamp}.zip`);
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '导出完整数据',
+      defaultPath,
+      filters: [{ name: 'ZIP 完整数据包', extensions: ['zip'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    return library.exportAllData(result.filePath, { appVersion: app.getVersion() });
+  });
+
+  handle('data:importAll', async ({ mode } = {}) => {
+    const fromFolder = mode === 'folder';
+    const dialogOptions = {
+      title: fromFolder ? '从文件夹导入完整数据' : '从 ZIP 数据包导入完整数据',
+      properties: fromFolder ? ['openDirectory'] : ['openFile'],
+      buttonLabel: '导入数据',
+    };
+    if (!fromFolder) {
+      dialogOptions.filters = [{ name: 'ZIP 完整数据包', extensions: ['zip'] }];
+    }
+    const result = await dialog.showOpenDialog(mainWindow, dialogOptions);
+    if (result.canceled || !result.filePaths[0]) return null;
+    return library.importAllData(result.filePaths[0], { mode: fromFolder ? 'folder' : 'zip' });
+  });
+
+  handle('books:search', async ({ bookId, query, options }) =>
+    library.searchBook(requireString(bookId, '书稿编号'), query, options || {})
+  );
+  handle('books:replace', async ({ bookId, query, replacement, options }) =>
+    library.replaceBook(requireString(bookId, '书稿编号'), query, replacement, options || {})
+  );
+
+  // ---- 卷 / 章 / 快照 ----
+  const simple = (channel, method, key) =>
+    handle(channel, async (payload) => library[method](requireString(payload[key], key), ...(payload.args || [])));
+
+  handle('volumes:create', async ({ bookId }) => library.createVolume(requireString(bookId, '书稿编号')));
+  handle('volumes:update', async ({ bookId, volumeId, patch }) =>
+    library.updateVolume(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'), patch || {})
+  );
+  handle('volumes:move', async ({ bookId, volumeId, targetIndex }) =>
+    library.moveVolume(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'), targetIndex)
+  );
+  handle('volumes:duplicate', async ({ bookId, volumeId }) =>
+    library.duplicateVolume(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'))
+  );
+  handle('volumes:delete', async ({ bookId, volumeId }) =>
+    library.deleteVolume(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'))
+  );
+  handle('volumes:restore', async ({ bookId, volumeId }) =>
+    library.restoreVolume(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'))
+  );
+  handle('volumes:purge', async ({ bookId, volumeId }) =>
+    library.purgeVolume(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'))
+  );
+
+  handle('chapters:create', async ({ bookId, volumeId }) =>
+    library.createChapter(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'))
+  );
+  handle('chapters:update', async ({ bookId, chapterId, patch }) =>
+    library.updateChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'), patch || {})
+  );
+  handle('chapters:move', async ({ bookId, chapterId, targetVolumeId, targetIndex }) =>
+    library.moveChapter(
+      requireString(bookId, '书稿编号'),
+      requireString(chapterId, '章编号'),
+      requireString(targetVolumeId, '目标卷编号'),
+      targetIndex
+    )
+  );
+  handle('chapters:duplicate', async ({ bookId, chapterId }) =>
+    library.duplicateChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'))
+  );
+  handle('chapters:delete', async ({ bookId, chapterId }) =>
+    library.deleteChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'))
+  );
+  handle('chapters:restore', async ({ bookId, chapterId }) =>
+    library.restoreChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'))
+  );
+  handle('chapters:purge', async ({ bookId, chapterId }) =>
+    library.purgeChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'))
+  );
+  handle('chapters:read', async ({ bookId, chapterId }) =>
+    library.readChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'))
+  );
+  handle('chapters:save', async ({ bookId, chapterId, markdown, wordCount }) =>
+    library.saveChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'), markdown, wordCount)
+  );
+
+  // 关闭窗口前同步落盘：只允许写当前已缓存书稿的正文文件
+  ipcMain.on('chapter:save-sync', (event, payload) => {
+    try {
+      const { bookId, chapterId, markdown, wordCount } = payload || {};
+      const cached = library && library.cache.get(bookId);
+      if (!cached) {
+        event.returnValue = { ok: false, error: '书稿未打开' };
+        return;
+      }
+      const result = cached.store.saveChapter(chapterId, markdown, wordCount);
+      event.returnValue = { ok: true, ...result };
+    } catch (err) {
+      event.returnValue = { ok: false, error: err.message };
+    }
+  });
+
+  handle('snapshots:list', async ({ bookId, chapterId }) =>
+    library.listSnapshots(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'))
+  );
+  handle('snapshots:create', async ({ bookId, chapterId, markdown, reason }) =>
+    library.createSnapshot(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'), markdown, reason || 'manual')
+  );
+  handle('snapshots:read', async ({ bookId, snapshotId }) =>
+    library.readSnapshot(requireString(bookId, '书稿编号'), requireString(snapshotId, '快照编号'))
+  );
+  handle('snapshots:restore', async ({ bookId, snapshotId }) =>
+    library.restoreSnapshot(requireString(bookId, '书稿编号'), requireString(snapshotId, '快照编号'))
+  );
+  handle('snapshots:delete', async ({ bookId, snapshotId }) =>
+    library.deleteSnapshot(requireString(bookId, '书稿编号'), requireString(snapshotId, '快照编号'))
+  );
+
+  // ---- 设定 / 灵感 / 拖入导入 ----
+  handle('cards:list', async ({ bookId }) => library.listCards(requireString(bookId, '书稿编号')));
+  handle('cards:save', async ({ bookId, card }) => library.saveCard(requireString(bookId, '书稿编号'), card || {}));
+  handle('cards:delete', async ({ bookId, cardId }) => library.deleteCard(requireString(bookId, '书稿编号'), cardId));
+  handle('inspirations:list', async ({ bookId }) => library.listInspirations(requireString(bookId, '书稿编号')));
+  handle('inspirations:save', async ({ bookId, item }) => library.saveInspiration(requireString(bookId, '书稿编号'), item || {}));
+  handle('inspirations:delete', async ({ bookId, itemId }) => library.deleteInspiration(requireString(bookId, '书稿编号'), itemId));
+  handle('files:importDropped', async ({ bookId, volumeId, files }) =>
+    library.importDroppedFiles(requireString(bookId, '书稿编号'), volumeId || null, files || [])
+  );
+
+  handle('window:setFullscreen', async ({ flag }) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setFullScreen(!!flag);
+    return !!(mainWindow && mainWindow.isFullScreen());
+  });
+}
+
+async function boot() {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+    return;
+  }
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  await app.whenReady();
+  loadWindowState();
+
+  library = new Library({
+    userDataDir: app.getPath('userData'),
+    defaultBooksDir: path.join(app.getPath('documents'), '文火书稿'),
+  });
+  await library.init();
+  library.startAutoBackup((err) => console.warn('[auto-backup]', err && err.message ? err.message : err));
+
+  enforceOffline();
+  registerIpc();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+  app.on('before-quit', () => {
+    saveWindowStateNow();
+    if (library) library.stopAutoBackup();
+  });
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
+
+app.whenReady().catch((err) => {
+  console.error(err);
+  app.quit();
+});
+
+boot().catch((err) => {
+  console.error('[boot]', err);
+  try {
+    dialog.showErrorBox('文火启动失败', err && err.message ? err.message : String(err));
+  } catch (_) {
+    // ignore
+  }
+  app.quit();
+});

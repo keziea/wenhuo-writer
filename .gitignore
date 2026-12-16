@@ -1,0 +1,15 @@
+# 依赖与构建产物
+node_modules/
+dist/
+release/
+
+# 测试与打包冒烟隔离目录（运行测试会重建）
+.e2e/
+.e2e-packaged/
+
+# 临时文件与系统杂项
+*.tmp
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

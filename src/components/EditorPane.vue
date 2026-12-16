@@ -1,0 +1,805 @@
+<script setup lang="ts">
+/**
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040；依据：ADR-0003
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
+import { EditorView, Decoration, DecorationSet } from 'prosemirror-view';
+import { keymap } from 'prosemirror-keymap';
+import { history, undo, redo } from 'prosemirror-history';
+import { baseKeymap, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
+import { defaultMarkdownParser, defaultMarkdownSerializer, schema } from 'prosemirror-markdown';
+import { api } from '../api';
+import { useAppStore } from '../stores/app';
+import { useToastStore } from '../stores/toast';
+import { countWords } from '../utils/wordCount';
+import { formatNumber } from '../utils/format';
+import { editorBridge } from '../utils/editorBridge';
+import Icon from './Icon.vue';
+
+const store = useAppStore();
+const toast = useToastStore();
+
+const editorHost = ref<HTMLElement | null>(null);
+const sourceRef = ref<HTMLTextAreaElement | null>(null);
+const sourceText = ref('');
+const titleDraft = ref('');
+const titleBeforeFocus = ref('');
+
+let view: EditorView | null = null;
+let suppressEditorUpdate = false;
+
+const chapterOrdinal = computed(() => {
+  const ch = store.currentChapter;
+  if (!ch || !store.currentBook) return 1;
+  const siblings = store.currentBook.chapters.filter((c) => c.volumeId === ch.volumeId);
+  return Math.max(1, siblings.findIndex((c) => c.id === ch.id) + 1);
+});
+
+const volumeOrdinal = computed(() => {
+  const vol = store.currentVolume;
+  if (!vol || !store.currentBook) return 1;
+  return Math.max(1, store.currentBook.volumes.findIndex((v) => v.id === vol.id) + 1);
+});
+
+const volumeLabel = computed(() => {
+  const title = store.currentVolume?.title;
+  return title ? `第${volumeOrdinal.value}卷 · ${title}` : `第${volumeOrdinal.value}卷`;
+});
+
+const saveLabel = computed(() => {
+  if (store.saveState === 'saving') return '正在保存…';
+  if (store.saveState === 'dirty') return '等待自动保存…';
+  if (store.saveState === 'error') return '保存失败，请重试';
+  if (store.lastSavedAt) {
+    const d = new Date(store.lastSavedAt);
+    if (!Number.isNaN(d.getTime())) {
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `已保存 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+  }
+  return '已保存';
+});
+
+function emptyDoc() {
+  return schema.node('doc', null, [schema.node('paragraph')]);
+}
+
+function markdownToDoc(markdown: string) {
+  const normalized = String(markdown || '').replace(/\r\n?/g, '\n');
+  if (!normalized.trim()) return emptyDoc();
+  try {
+    const parsed = defaultMarkdownParser.parse(normalized);
+    if (parsed && parsed.childCount > 0) return parsed;
+    return emptyDoc();
+  } catch (_) {
+    const paragraphs = normalized
+      .split(/\n{2,}/)
+      .filter((block) => block.trim().length > 0)
+      .map((block) => schema.node('paragraph', null, [schema.text(block.replace(/\n/g, ' '))]));
+    return schema.node('doc', null, paragraphs.length ? paragraphs : [schema.node('paragraph')]);
+  }
+}
+
+function docToMarkdown(doc: { childCount: number; firstChild: any }) {
+  if (!doc || doc.childCount === 0) return '';
+  if (doc.childCount === 1 && doc.firstChild?.isTextblock && doc.firstChild.content.size === 0) return '';
+  const text = defaultMarkdownSerializer.serialize(doc as any);
+  if (!text.trim()) return '';
+  return text.replace(/[ \t]+$/gm, '').trimEnd() + '\n';
+}
+
+function placeholderPlugin() {
+  return new Plugin({
+    props: {
+      decorations(state) {
+        const doc = state.doc;
+        if (doc.childCount === 1 && doc.firstChild?.isTextblock && doc.firstChild.content.size === 0) {
+          return DecorationSet.create(doc, [Decoration.node(0, doc.firstChild.nodeSize, { class: 'pm-empty' })]);
+        }
+        return null;
+      },
+    },
+  });
+}
+
+function destroyEditor() {
+  if (view) {
+    view.destroy();
+    view = null;
+  }
+}
+
+function createEditor() {
+  destroyEditor();
+  if (!editorHost.value) return;
+  const doc = markdownToDoc(store.chapterContent);
+  const state = EditorState.create({
+    doc,
+    plugins: [
+      history(),
+      keymap({
+        'Mod-z': undo,
+        'Mod-y': redo,
+        'Mod-Shift-z': redo,
+        'Mod-b': toggleMark(schema.marks.strong),
+        'Mod-i': toggleMark(schema.marks.em),
+      }),
+      keymap(baseKeymap),
+      placeholderPlugin(),
+    ],
+  });
+  suppressEditorUpdate = true;
+  view = new EditorView(editorHost.value, {
+    state,
+    attributes: { class: 'pm-editor', spellcheck: 'false', 'aria-label': '正文编辑器' },
+    dispatchTransaction(tr: Transaction) {
+      if (!view) return;
+      const next = view.state.apply(tr);
+      view.updateState(next);
+      if (tr.docChanged && !suppressEditorUpdate) {
+        const md = docToMarkdown(next.doc);
+        store.queueSave(md, countWords(md));
+      }
+    },
+  });
+  suppressEditorUpdate = false;
+}
+
+function syncSourceFromStore() {
+  sourceText.value = store.chapterContent;
+  void nextTick(() => autoGrowSource());
+}
+
+function autoGrowSource() {
+  const el = sourceRef.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(el.scrollHeight, 320)}px`;
+}
+
+function activateCurrentMode(focus = true) {
+  if (!store.currentChapterId) {
+    destroyEditor();
+    return;
+  }
+  if (store.editorMode === 'preview') {
+    void nextTick(() => {
+      createEditor();
+      if (focus) view?.focus();
+    });
+  } else {
+    destroyEditor();
+    syncSourceFromStore();
+    if (focus) void nextTick(() => sourceRef.value?.focus());
+  }
+}
+
+function onSourceInput() {
+  autoGrowSource();
+  store.queueSave(sourceText.value, countWords(sourceText.value));
+}
+
+function onTitleFocus() {
+  titleBeforeFocus.value = store.currentChapter?.title || '';
+  titleDraft.value = store.currentChapter?.title || '';
+}
+
+async function commitTitle() {
+  const ch = store.currentChapter;
+  if (!ch || !store.currentBookId) return;
+  const next = titleDraft.value.trim().slice(0, 150);
+  if (next === titleBeforeFocus.value) return;
+  const ok = await store.flushSave();
+  if (!ok) return;
+  try {
+    const state = await api.updateChapter(store.currentBookId, ch.id, { title: next });
+    store.applyBookState(state);
+  } catch (err) {
+    titleDraft.value = ch.title;
+    toast.error(`修改章节标题失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+function format(kind: 'bold' | 'italic' | 'h2' | 'paragraph' | 'quote') {
+  if (!view || store.editorMode !== 'preview') return;
+  const command =
+    kind === 'bold'
+      ? toggleMark(schema.marks.strong)
+      : kind === 'italic'
+        ? toggleMark(schema.marks.em)
+        : kind === 'h2'
+          ? setBlockType(schema.nodes.heading, { level: 2 })
+          : kind === 'paragraph'
+            ? setBlockType(schema.nodes.paragraph)
+            : wrapIn(schema.nodes.blockquote);
+  command(view.state, view.dispatch, view);
+  view.focus();
+}
+
+function insertTextAtEnd(text: string) {
+  const clean = String(text || '').trim();
+  if (!clean || !store.currentChapterId) return;
+  if (store.editorMode === 'source') {
+    const next = `${sourceText.value.trimEnd()}${sourceText.value.trim() ? '\n\n' : ''}${clean}\n`;
+    sourceText.value = next;
+    store.queueSave(next, countWords(next));
+    void nextTick(() => autoGrowSource());
+    return;
+  }
+  if (!view) return;
+  const lines = clean
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!lines.length) return;
+  const nodes = lines.map((line) => schema.node('paragraph', null, [schema.text(line)]));
+  const tr = view.state.tr.insert(view.state.doc.content.size, nodes);
+  view.dispatch(tr);
+  view.focus();
+}
+
+watch(
+  () => store.currentChapter?.title,
+  (val) => {
+    titleDraft.value = val || '';
+  },
+  { immediate: true }
+);
+
+watch(
+  () => store.currentChapterId,
+  () => {
+    titleDraft.value = store.currentChapter?.title || '';
+    titleBeforeFocus.value = store.currentChapter?.title || '';
+  }
+);
+
+watch(
+  () => [store.currentChapterId, store.contentRevision] as const,
+  () => {
+    if (!store.currentChapterId) {
+      destroyEditor();
+      sourceText.value = '';
+      return;
+    }
+    activateCurrentMode(true);
+  }
+);
+
+watch(
+  () => store.editorMode,
+  () => activateCurrentMode(true)
+);
+
+onMounted(() => {
+  editorBridge.insertText = insertTextAtEnd;
+  if (store.currentChapterId) activateCurrentMode(true);
+});
+
+onBeforeUnmount(() => {
+  editorBridge.insertText = () => {};
+  destroyEditor();
+});
+</script>
+
+<template>
+  <section class="editor-pane" :class="{ 'focus-mode': store.focusMode }">
+    <div v-if="!store.currentChapter" class="no-chapter">
+      <div class="empty-state">
+        <Icon name="file" :size="26" />
+        <div class="empty-title">这本还没有可写的章节</div>
+        <div class="empty-desc">在左侧目录点击「新增一章」，或把 txt / md 文件拖进窗口。</div>
+      </div>
+    </div>
+
+    <template v-else>
+      <div class="editor-scroll">
+        <div class="editor-paper" :class="store.editorMode">
+          <header class="chapter-heading">
+            <span class="chapter-ordinal">第{{ chapterOrdinal }}章</span>
+            <input
+              v-model="titleDraft"
+              class="chapter-title-input"
+              type="text"
+              maxlength="150"
+              placeholder="章节名（可留空）"
+              aria-label="章节名，可留空"
+              @focus="onTitleFocus"
+              @blur="commitTitle"
+              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+            />
+            <div class="heading-side">
+              <span class="chapter-volume" :title="volumeLabel">{{ volumeLabel }}</span>
+              <div v-if="store.editorMode === 'preview' && !store.focusMode" class="format-bar" role="toolbar" aria-label="正文格式工具条">
+                <button class="fmt-btn" type="button" title="加粗（Ctrl+B）" @mousedown.prevent @click="format('bold')"><b>B</b></button>
+                <button class="fmt-btn" type="button" title="斜体（Ctrl+I）" @mousedown.prevent @click="format('italic')"><i>I</i></button>
+                <span class="fmt-sep" aria-hidden="true" />
+                <button class="fmt-btn text" type="button" title="二级标题" @mousedown.prevent @click="format('h2')">标题</button>
+                <button class="fmt-btn text" type="button" title="正文段落" @mousedown.prevent @click="format('paragraph')">正文</button>
+                <button class="fmt-btn text" type="button" title="引用块" @mousedown.prevent @click="format('quote')">引用</button>
+              </div>
+            </div>
+          </header>
+          <div v-show="store.editorMode === 'preview'" ref="editorHost" class="pm-host" />
+          <textarea
+            v-show="store.editorMode === 'source'"
+            ref="sourceRef"
+            v-model="sourceText"
+            class="source-input"
+            spellcheck="false"
+            aria-label="Markdown 源码编辑器"
+            placeholder="在这里直接写标准 Markdown。空行分段，两个空格加回车可强制换行。"
+            @input="onSourceInput"
+          />
+        </div>
+      </div>
+
+      <footer class="editor-status">
+        <div class="status-hint">
+          <span v-if="store.focusMode" class="focus-hint"><span class="kbd">Esc</span> 退出专注</span>
+          <span v-else-if="store.editorMode === 'source'">Markdown 源码视图</span>
+          <span v-else>轻预览 · 所见即所得</span>
+        </div>
+        <div class="word-stats" aria-live="polite">
+          <span>本章 <b>{{ formatNumber(store.currentWordCount) }}</b></span>
+          <i aria-hidden="true" />
+          <span>本卷 <b>{{ formatNumber(store.currentVolumeWords) }}</b></span>
+          <i aria-hidden="true" />
+          <span>全书 <b>{{ formatNumber(store.bookWords) }}</b></span>
+        </div>
+        <div class="save-state" :class="store.saveState">
+          <Icon
+            :name="store.saveState === 'saving' ? 'clock' : store.saveState === 'error' ? 'warning' : store.saveState === 'dirty' ? 'edit' : 'check'"
+            :size="13"
+            :class="{ spin: store.saveState === 'saving' }"
+          />
+          <span>{{ saveLabel }}</span>
+        </div>
+      </footer>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.editor-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app);
+}
+
+.no-chapter {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chapter-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 14px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chapter-ordinal {
+  flex: none;
+  font-family: var(--font-editor);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+
+.chapter-title-input {
+  flex: 1 1 200px;
+  min-width: 120px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-family: var(--font-editor);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--text-strong);
+  padding: 0 8px;
+  margin-left: -5px;
+  transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+}
+
+.chapter-title-input::placeholder {
+  color: var(--text-faint);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.chapter-title-input:hover {
+  background: var(--bg-panel);
+}
+
+.chapter-title-input:focus {
+  background: var(--bg-panel);
+  border-color: var(--border-strong);
+}
+
+.heading-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex: none;
+}
+
+.chapter-volume {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-11);
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.format-bar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.fmt-btn {
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+  line-height: 1;
+  transition: background-color var(--dur-fast) linear, color var(--dur-fast) linear;
+}
+
+.fmt-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.fmt-btn:active {
+  background: var(--bg-active);
+}
+
+.fmt-btn.text {
+  font-size: var(--fs-11);
+  letter-spacing: 0.03em;
+}
+
+.fmt-btn b,
+.fmt-btn i {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 14px;
+}
+
+.fmt-sep {
+  width: 1px;
+  height: 13px;
+  background: var(--border);
+  margin: 0 5px;
+}
+
+.editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  container-type: inline-size;
+  scroll-behavior: auto;
+  overscroll-behavior: contain;
+  background: var(--editor-glow, transparent);
+}
+
+.editor-paper {
+  width: min(100%, calc(var(--editor-width) + 2 * var(--editor-margin)));
+  margin: var(--editor-page-top, 0px) auto 0;
+  padding: 14px var(--editor-margin) 96px;
+  min-height: calc(100% - var(--editor-page-top, 0px));
+  background: var(--editor-surface, transparent);
+  box-shadow: var(--editor-page-shadow, none);
+  border-radius: var(--editor-page-radius, 0px);
+}
+
+@container (max-width: 760px) {
+  .editor-paper {
+    padding-left: 28px;
+    padding-right: 28px;
+    padding-bottom: 84px;
+  }
+  .chapter-volume {
+    display: none;
+  }
+}
+
+.pm-host {
+  min-height: 56vh;
+}
+
+.source-input {
+  display: block;
+  width: 100%;
+  min-height: 56vh;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+  line-height: 1.9;
+  letter-spacing: 0.01em;
+  padding: 0;
+  overflow: hidden;
+  tab-size: 2;
+  caret-color: var(--accent);
+  user-select: text;
+}
+
+.source-input::placeholder {
+  color: var(--text-faint);
+}
+
+/* ---------------- ProseMirror 轻预览排版 ---------------- */
+
+.editor-paper :deep(.ProseMirror) {
+  min-height: 56vh;
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  font-family: var(--font-editor);
+  font-size: var(--editor-size);
+  font-weight: var(--editor-weight);
+  line-height: var(--editor-line);
+  letter-spacing: 0.02em;
+  caret-color: var(--accent);
+  user-select: text;
+}
+
+.editor-paper :deep(.ProseMirror > *:first-child) {
+  margin-top: 0;
+}
+
+.editor-paper :deep(.ProseMirror p) {
+  margin: 0 0 0.78em;
+  text-indent: 0;
+}
+
+.editor-paper :deep(.ProseMirror p.pm-empty::before) {
+  content: '落笔于此，开始写这一章…';
+  float: left;
+  height: 0;
+  color: var(--text-faint);
+  pointer-events: none;
+  text-indent: 0;
+  font-family: var(--font-editor);
+  font-style: normal;
+}
+
+.editor-paper :deep(.ProseMirror h1),
+.editor-paper :deep(.ProseMirror h2),
+.editor-paper :deep(.ProseMirror h3),
+.editor-paper :deep(.ProseMirror h4) {
+  color: var(--text-strong);
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 1.5em 0 0.65em;
+  text-indent: 0;
+  letter-spacing: 0.03em;
+}
+
+.editor-paper :deep(.ProseMirror h1) {
+  font-size: 1.55em;
+}
+
+.editor-paper :deep(.ProseMirror h2) {
+  font-size: 1.32em;
+}
+
+.editor-paper :deep(.ProseMirror h3) {
+  font-size: 1.16em;
+}
+
+.editor-paper :deep(.ProseMirror blockquote) {
+  margin: 0.9em 0 1.1em;
+  padding: 0.25em 0 0.25em 1em;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+  text-indent: 0;
+}
+
+.editor-paper :deep(.ProseMirror blockquote p) {
+  text-indent: 0;
+}
+
+.editor-paper :deep(.ProseMirror ul),
+.editor-paper :deep(.ProseMirror ol) {
+  margin: 0.5em 0 1em;
+  padding-left: 1.7em;
+}
+
+.editor-paper :deep(.ProseMirror li) {
+  margin: 0.2em 0;
+}
+
+.editor-paper :deep(.ProseMirror li p) {
+  text-indent: 0;
+  margin-bottom: 0.25em;
+}
+
+.editor-paper :deep(.ProseMirror code) {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--accent-strong);
+}
+
+.editor-paper :deep(.ProseMirror pre) {
+  margin: 1em 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  text-indent: 0;
+  line-height: 1.65;
+}
+
+.editor-paper :deep(.ProseMirror pre code) {
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.84em;
+}
+
+.editor-paper :deep(.ProseMirror hr) {
+  border: none;
+  height: 1px;
+  margin: 2em auto;
+  width: 38%;
+  background: var(--border-strong);
+}
+
+.editor-paper :deep(.ProseMirror strong) {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.editor-paper :deep(.ProseMirror em) {
+  font-style: italic;
+}
+
+.editor-paper :deep(.ProseMirror a) {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.editor-paper :deep(.ProseMirror img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  display: block;
+  margin: 1em auto;
+}
+
+.editor-paper :deep(.ProseMirror-selectednode) {
+  outline: 2px solid var(--border-focus);
+  border-radius: 4px;
+}
+
+.editor-paper :deep(.ProseMirror-gapcursor::after) {
+  border-top-color: var(--text);
+}
+
+.editor-status {
+  flex: none;
+  min-height: var(--statusbar-h);
+  padding: 6px 18px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-app) 88%, var(--bg-panel));
+  color: var(--text-faint);
+  font-size: var(--fs-11);
+}
+
+.status-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.focus-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.word-stats {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.82;
+}
+
+.word-stats b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.word-stats i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  opacity: 0.7;
+}
+
+.save-state {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.save-state.saved :deep(.icon) {
+  color: var(--green);
+}
+
+.save-state.error {
+  color: var(--danger);
+}
+
+.save-state.dirty :deep(.icon) {
+  color: var(--amber);
+}
+
+.focus-mode .chapter-heading {
+  margin-top: 6px;
+}
+
+.focus-mode .editor-status {
+  background: transparent;
+  border-top-color: transparent;
+  opacity: 0.65;
+}
+
+@media (max-width: 1180px) {
+  .editor-status {
+    grid-template-columns: auto 1fr auto;
+  }
+  .status-hint {
+    display: none;
+  }
+}
+</style>

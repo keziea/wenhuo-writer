@@ -1,0 +1,481 @@
+/**
+ * 全局应用状态：启动引导、书架、当前书稿、编辑器保存链路
+ * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039
+ */
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+import {
+  api,
+  type AppSettings,
+  type BookState,
+  type BookStatus,
+  type BookSummary,
+  type EditorMode,
+  type SettingCard,
+  type Inspiration,
+} from '../api';
+import { countWords } from '../utils/wordCount';
+import { DEFAULT_SHORTCUT_MAP } from '../utils/shortcuts';
+import { useToastStore } from './toast';
+
+const FALLBACK_SETTINGS: AppSettings = {
+  theme: 'ember',
+  fontFamily: '"Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", SimSun, serif',
+  fontFamilyPreset: 'serif',
+  fontSize: 19,
+  fontWeight: 400,
+  lineHeight: 1.9,
+  pageMargin: 72,
+  editorWidth: 760,
+  defaultSaveDir: '',
+  shelfView: 'card',
+  lastOpenedBookId: '',
+  shortcuts: { ...DEFAULT_SHORTCUT_MAP },
+  autoBackup: { enabled: false, intervalMinutes: 30, retention: 7 },
+};
+
+const AUTOSAVE_DELAY = 700;
+
+export const useAppStore = defineStore('app', () => {
+  const toast = useToastStore();
+
+  const booting = ref(true);
+  const bootError = ref('');
+  const bootstrapped = ref(false);
+  const version = ref('1.0.0');
+  const books = ref<BookSummary[]>([]);
+  const settings = ref<AppSettings>({ ...FALLBACK_SETTINGS });
+  const paths = ref({ userDataDir: '', defaultBooksDir: '' });
+
+  const view = ref<'shelf' | 'writer'>('shelf');
+  const currentBook = ref<BookState | null>(null);
+  const currentChapterId = ref<string | null>(null);
+  const chapterContent = ref('');
+  const contentRevision = ref(0);
+  const editorMode = ref<EditorMode>('preview');
+  const focusMode = ref(false);
+  const leftOpen = ref(true);
+  const rightOpen = ref(true);
+  const rightTab = ref<'settings' | 'inspiration'>('settings');
+
+  const saveState = ref<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const lastSavedAt = ref('');
+  const pendingMarkdown = ref<string | null>(null);
+  const currentWordCount = ref(0);
+
+  const cards = ref<SettingCard[]>([]);
+  const inspirations = ref<Inspiration[]>([]);
+
+  let saveTimer: number | null = null;
+  let savingPromise: Promise<boolean> | null = null;
+
+  const currentBookId = computed(() => currentBook.value?.info.id || null);
+  const currentChapter = computed(
+    () => currentBook.value?.chapters.find((c) => c.id === currentChapterId.value) || null
+  );
+  const currentVolume = computed(() => {
+    const ch = currentChapter.value;
+    if (!ch || !currentBook.value) return null;
+    return currentBook.value.volumes.find((v) => v.id === ch.volumeId) || null;
+  });
+  const currentVolumeWords = computed(() => {
+    if (!currentBook.value || !currentChapter.value) return 0;
+    const vid = currentChapter.value.volumeId;
+    return currentBook.value.chapters.filter((c) => c.volumeId === vid).reduce((s, c) => s + (c.wordCount || 0), 0);
+  });
+  const bookWords = computed(() => {
+    if (!currentBook.value) return 0;
+    return currentBook.value.chapters.reduce((s, c) => s + (c.wordCount || 0), 0);
+  });
+
+  function clearSaveTimer() {
+    if (saveTimer !== null) {
+      window.clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+  }
+
+  function updateChapterInBook(chapterId: string, patch: Partial<{ wordCount: number; title: string; updatedAt: string }>) {
+    const ch = currentBook.value?.chapters.find((c) => c.id === chapterId);
+    if (ch) Object.assign(ch, patch);
+  }
+
+  async function bootstrap() {
+    booting.value = true;
+    bootError.value = '';
+    try {
+      const data = await api.bootstrap();
+      books.value = data.books;
+      settings.value = data.settings;
+      paths.value = data.paths;
+      version.value = data.version;
+      bootstrapped.value = true;
+    } catch (err) {
+      bootError.value = err instanceof Error ? err.message : String(err);
+    } finally {
+      booting.value = false;
+    }
+  }
+
+  async function refreshAll() {
+    try {
+      const data = await api.bootstrap();
+      books.value = data.books;
+      settings.value = data.settings;
+      paths.value = data.paths;
+      version.value = data.version;
+      bootstrapped.value = true;
+    } catch (err) {
+      toast.error(`刷新数据失败：${err instanceof Error ? err.message : String(err)}`);
+      throw err;
+    }
+  }
+
+  async function refreshBooks() {
+    try {
+      books.value = await api.listBooks();
+    } catch (err) {
+      toast.error(`刷新书架失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async function updateSettings(partial: Partial<AppSettings>): Promise<AppSettings> {
+    const next = await api.updateSettings(partial);
+    settings.value = next;
+    return next;
+  }
+
+  async function setShelfView(mode: 'card' | 'list') {
+    if (settings.value.shelfView === mode) return;
+    try {
+      settings.value = await api.updateSettings({ shelfView: mode });
+    } catch (err) {
+      toast.error(`视图切换失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  function clearCurrentBook() {
+    currentBook.value = null;
+    currentChapterId.value = null;
+    chapterContent.value = '';
+    pendingMarkdown.value = null;
+    contentRevision.value += 1;
+    currentWordCount.value = 0;
+    cards.value = [];
+    inspirations.value = [];
+    saveState.value = 'saved';
+  }
+
+  async function closeBook() {
+    const ok = await flushSave();
+    if (!ok) return;
+    if (focusMode.value) {
+      focusMode.value = false;
+      try {
+        await api.setFullscreen(false);
+      } catch (_) {
+        // ignore
+      }
+    }
+    clearCurrentBook();
+    view.value = 'shelf';
+    await refreshBooks();
+  }
+
+  async function loadCurrentChapter() {
+    const bookId = currentBookId.value;
+    const chapterId = currentChapterId.value;
+    if (!bookId || !chapterId) {
+      chapterContent.value = '';
+      contentRevision.value += 1;
+      currentWordCount.value = 0;
+      pendingMarkdown.value = null;
+      saveState.value = 'saved';
+      return;
+    }
+    const res = await api.readChapter(bookId, chapterId);
+    if (currentChapterId.value !== chapterId || currentBookId.value !== bookId) return;
+    chapterContent.value = res.content;
+    contentRevision.value += 1;
+    pendingMarkdown.value = null;
+    currentWordCount.value = res.wordCount;
+    updateChapterInBook(chapterId, { wordCount: res.wordCount });
+    saveState.value = 'saved';
+    lastSavedAt.value = res.wordCount >= 0 ? new Date().toISOString() : lastSavedAt.value;
+  }
+
+  async function selectChapter(chapterId: string | null) {
+    if (chapterId === currentChapterId.value) return;
+    const ok = await flushSave();
+    if (!ok) return;
+    currentChapterId.value = chapterId;
+    pendingMarkdown.value = null;
+    await loadCurrentChapter();
+  }
+
+  async function openBookById(bookId: string) {
+    const ok = await flushSave();
+    if (!ok) return;
+    try {
+      const state = await api.openBook(bookId);
+      currentBook.value = state;
+      settings.value = { ...settings.value, lastOpenedBookId: bookId };
+      const first = state.chapters[0]?.id || null;
+      currentChapterId.value = first;
+      pendingMarkdown.value = null;
+      currentWordCount.value = 0;
+      editorMode.value = 'preview';
+      focusMode.value = false;
+      leftOpen.value = true;
+      rightOpen.value = true;
+      saveState.value = 'saved';
+      await loadCurrentChapter();
+      cards.value = await api.listCards(bookId);
+      inspirations.value = await api.listInspirations(bookId);
+      view.value = 'writer';
+    } catch (err) {
+      toast.error(`打开书稿失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  function applyBookState(state: BookState) {
+    const editingId = currentChapterId.value;
+    currentBook.value = state;
+    if (editingId && state.chapters.some((c) => c.id === editingId)) {
+      currentChapterId.value = editingId;
+    } else {
+      const fallback = state.chapters[0]?.id || null;
+      if (fallback !== editingId) {
+        currentChapterId.value = fallback;
+        void loadCurrentChapter();
+      }
+    }
+  }
+
+  async function applyBookStateEnsureChapter(state: BookState) {
+    currentBook.value = state;
+    if (!currentChapterId.value || !state.chapters.some((c) => c.id === currentChapterId.value)) {
+      currentChapterId.value = state.chapters[0]?.id || null;
+      await loadCurrentChapter();
+    }
+  }
+
+  function queueSave(markdown: string, wordCount?: number) {
+    if (!currentChapterId.value || !currentBook.value) return;
+    const wc = typeof wordCount === 'number' ? wordCount : countWords(markdown);
+    chapterContent.value = markdown;
+    pendingMarkdown.value = markdown;
+    currentWordCount.value = wc;
+    updateChapterInBook(currentChapterId.value, { wordCount: wc });
+    saveState.value = 'dirty';
+    clearSaveTimer();
+    saveTimer = window.setTimeout(() => {
+      void flushSave();
+    }, AUTOSAVE_DELAY);
+  }
+
+  async function flushSave(): Promise<boolean> {
+    clearSaveTimer();
+    while (savingPromise) {
+      const ok = await savingPromise;
+      if (!ok) return false;
+      clearSaveTimer();
+    }
+    while (pendingMarkdown.value !== null && currentBook.value && currentChapterId.value) {
+      const bookId = currentBook.value.info.id;
+      const chapterId = currentChapterId.value;
+      const md = pendingMarkdown.value;
+      const wc = countWords(md);
+      pendingMarkdown.value = null;
+      saveState.value = 'saving';
+      const task = (async (): Promise<boolean> => {
+        try {
+          const res = await api.saveChapter(bookId, chapterId, md, wc);
+          const book = currentBook.value;
+          if (book && book.info.id === bookId) {
+            const ch = book.chapters.find((c) => c.id === chapterId);
+            if (ch) {
+              ch.wordCount = res.wordCount;
+              ch.updatedAt = res.savedAt;
+            }
+            book.info.lastEditedAt = res.savedAt;
+            book.info.updatedAt = res.savedAt;
+            book.info.savedAt = res.savedAt;
+            if (currentChapterId.value === chapterId) {
+              currentWordCount.value = res.wordCount;
+              lastSavedAt.value = res.savedAt;
+              saveState.value = pendingMarkdown.value === null ? 'saved' : 'dirty';
+            }
+          }
+          return true;
+        } catch (err) {
+          if (pendingMarkdown.value === null) pendingMarkdown.value = md;
+          saveState.value = 'error';
+          toast.error(`自动保存失败：${err instanceof Error ? err.message : String(err)}`);
+          return false;
+        }
+      })();
+      savingPromise = task;
+      const ok = await task;
+      savingPromise = null;
+      if (!ok) return false;
+    }
+    if (currentBook.value && currentChapterId.value && pendingMarkdown.value === null && saveState.value !== 'error') {
+      saveState.value = 'saved';
+    }
+    return true;
+  }
+
+  async function saveNow() {
+    const ok = await flushSave();
+    if (ok) toast.success('已保存到本地 Markdown 文件');
+  }
+
+  function markExternalContent(content: string, state: BookState) {
+    currentBook.value = state;
+    if (currentChapterId.value && !state.chapters.some((c) => c.id === currentChapterId.value)) {
+      currentChapterId.value = state.chapters[0]?.id || null;
+    }
+    chapterContent.value = content;
+    pendingMarkdown.value = null;
+    contentRevision.value += 1;
+    currentWordCount.value = countWords(content);
+    if (currentChapterId.value) {
+      updateChapterInBook(currentChapterId.value, { wordCount: currentWordCount.value, updatedAt: new Date().toISOString() });
+    }
+    saveState.value = 'saved';
+    lastSavedAt.value = new Date().toISOString();
+  }
+
+  async function reloadCurrentChapter() {
+    const ok = await flushSave();
+    if (!ok) return;
+    await loadCurrentChapter();
+  }
+
+  async function setEditorMode(mode: EditorMode) {
+    if (editorMode.value === mode) return;
+    const ok = await flushSave();
+    if (!ok) return;
+    editorMode.value = mode;
+  }
+
+  async function toggleEditorMode() {
+    await setEditorMode(editorMode.value === 'preview' ? 'source' : 'preview');
+  }
+
+  async function setFocusMode(flag: boolean) {
+    if (focusMode.value === flag) return;
+    focusMode.value = flag;
+    try {
+      await api.setFullscreen(flag);
+    } catch (_) {
+      // ignore; 页面内隐藏 chrome 仍然生效
+    }
+  }
+
+  async function toggleFocusMode() {
+    await setFocusMode(!focusMode.value);
+  }
+
+  async function refreshCards() {
+    if (!currentBookId.value) return;
+    cards.value = await api.listCards(currentBookId.value);
+  }
+
+  async function refreshInspirations() {
+    if (!currentBookId.value) return;
+    inspirations.value = await api.listInspirations(currentBookId.value);
+  }
+
+  async function addChapter(volumeId: string) {
+    if (!currentBookId.value) return null;
+    const ok = await flushSave();
+    if (!ok) return null;
+    const res = await api.createChapter(currentBookId.value, volumeId);
+    currentBook.value = res.state;
+    currentChapterId.value = res.chapterId;
+    await loadCurrentChapter();
+    return res.chapterId;
+  }
+
+  async function addVolume() {
+    if (!currentBookId.value) return null;
+    const ok = await flushSave();
+    if (!ok) return null;
+    const res = await api.createVolume(currentBookId.value);
+    currentBook.value = res.state;
+    currentChapterId.value = res.chapterId;
+    await loadCurrentChapter();
+    return { volumeId: res.volumeId, chapterId: res.chapterId };
+  }
+
+  async function updateBookMetaRemote(patch: { title?: string; status?: BookStatus; tags?: string[]; archived?: boolean }) {
+    if (!currentBookId.value) return;
+    const state = await api.updateBook(currentBookId.value, patch);
+    currentBook.value = state;
+    await refreshBooks();
+  }
+
+  function markAllSavedState() {
+    saveState.value = 'saved';
+  }
+
+  return {
+    booting,
+    bootError,
+    bootstrapped,
+    version,
+    books,
+    settings,
+    paths,
+    view,
+    currentBook,
+    currentBookId,
+    currentChapterId,
+    currentChapter,
+    currentVolume,
+    chapterContent,
+    contentRevision,
+    editorMode,
+    focusMode,
+    leftOpen,
+    rightOpen,
+    rightTab,
+    saveState,
+    lastSavedAt,
+    pendingMarkdown,
+    currentWordCount,
+    currentVolumeWords,
+    bookWords,
+    cards,
+    inspirations,
+    bootstrap,
+    refreshAll,
+    refreshBooks,
+    updateSettings,
+    setShelfView,
+    closeBook,
+    clearCurrentBook,
+    selectChapter,
+    openBookById,
+    applyBookState,
+    applyBookStateEnsureChapter,
+    queueSave,
+    flushSave,
+    saveNow,
+    markExternalContent,
+    reloadCurrentChapter,
+    loadCurrentChapter,
+    setEditorMode,
+    toggleEditorMode,
+    setFocusMode,
+    toggleFocusMode,
+    refreshCards,
+    refreshInspirations,
+    addChapter,
+    addVolume,
+    updateBookMetaRemote,
+    markAllSavedState,
+  };
+});

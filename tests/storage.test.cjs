@@ -1,0 +1,441 @@
+/**
+ * 后端存储与业务服务测试（不启动 Electron）
+ * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、快照回滚、
+ * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化。
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049（存储层回归）
+ */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const AdmZip = require('adm-zip');
+const { Library } = require('../electron/services/library.cjs');
+const { countWords, decodeBuffer, txtToMarkdown } = require('../electron/services/text.cjs');
+
+function copyDirSync(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const from = path.join(src, entry.name);
+    const to = path.join(dst, entry.name);
+    if (entry.isDirectory()) copyDirSync(from, to);
+    else fs.copyFileSync(from, to);
+  }
+}
+
+async function makeLibrary() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wenhuo-test-'));
+  const lib = new Library({
+    userDataDir: path.join(root, 'appdata'),
+    defaultBooksDir: path.join(root, 'books'),
+  });
+  await lib.init();
+  return { lib, root };
+}
+
+test('书稿目录、DDL 与开新书：正文 Markdown 与 sqlite 元数据分离', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '', template: 'long', parentDir: path.join(root, 'books') });
+    assert.equal(state.info.title, '');
+    assert.equal(state.volumes.length, 3);
+    assert.equal(state.chapters.length, 3);
+    const bookDir = path.join(root, 'books', '未命名书稿');
+    assert.ok(fs.existsSync(path.join(bookDir, '01_正文')));
+    assert.ok(fs.existsSync(path.join(bookDir, '02_设定资料')));
+    assert.ok(fs.existsSync(path.join(bookDir, '03_灵感碎片池')));
+    assert.ok(fs.existsSync(path.join(bookDir, '04_导出备份')));
+    assert.ok(fs.existsSync(path.join(bookDir, '.meta', 'book.sqlite')));
+    for (const ch of state.chapters) {
+      const abs = path.join(bookDir, ...ch.contentPath.split('/'));
+      assert.ok(fs.existsSync(abs), `章节文件应存在：${ch.contentPath}`);
+      assert.equal(fs.readFileSync(abs, 'utf8'), '');
+    }
+    const { getSql } = require('../electron/services/db.cjs');
+    const SQL = await getSql();
+    const db = new SQL.Database(fs.readFileSync(path.join(bookDir, '.meta', 'book.sqlite')));
+    const res = db.exec('SELECT schema_version FROM schema_meta WHERE id = 1');
+    assert.equal(res[0].values[0][0], 1);
+    const cols = db.exec('PRAGMA table_info(chapters)')[0].values.map((r) => r[1]);
+    assert.ok(!cols.includes('content') && !cols.includes('markdown') && !cols.includes('body'));
+    db.close();
+
+    const shortState = await lib.createBook({ title: '短篇测试', template: 'short', parentDir: path.join(root, 'books') });
+    assert.equal(shortState.volumes.length, 1);
+    assert.equal(shortState.chapters.length, 1);
+  } finally {
+    lib.close();
+  }
+});
+
+test('保存、快照、回滚与字数统计', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '快照测试', template: 'short', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const ch = state.chapters[0];
+    const text1 = '第一段落。\n\nHello world 2026。\n';
+    const r1 = await lib.saveChapter(bookId, ch.id, text1, countWords(text1));
+    assert.equal(r1.wordCount, 7); // 第一段落(4) + Hello/world/2026(3)
+    const snap = await lib.createSnapshot(bookId, ch.id, text1, 'manual');
+    assert.ok(snap && snap.id);
+    const text2 = '第二版正文，内容更长。\n';
+    await lib.saveChapter(bookId, ch.id, text2, countWords(text2));
+    const list = await lib.listSnapshots(bookId, ch.id);
+    assert.ok(list.length >= 1);
+    const restored = await lib.restoreSnapshot(bookId, snap.id);
+    assert.equal(restored.content, text1);
+    const after = await lib.readChapter(bookId, ch.id);
+    assert.equal(after.content, text1);
+    const listAfter = await lib.listSnapshots(bookId, ch.id);
+    assert.ok(listAfter.some((s) => s.reason === 'before-rollback'));
+    assert.equal(countWords('你好，world！'), 3);
+    assert.equal(countWords('# 标题\n\n- 列表项 **加粗**'), 7);
+  } finally {
+    lib.close();
+  }
+});
+
+test('卷章拖拽移动、复制、删除与本书回收站', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '结构调整', template: 'long', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const [v1, v2, v3] = state.volumes;
+    let s = await lib.updateVolume(bookId, v1.id, { title: '' });
+    assert.equal(s.volumes[0].title, '');
+    s = await lib.moveVolume(bookId, v3.id, 0);
+    assert.equal(s.volumes[0].id, v3.id);
+
+    const v1Chapters = s.chapters.filter((c) => c.volumeId === v1.id);
+    const v2Chapters = s.chapters.filter((c) => c.volumeId === v2.id);
+    // 把 v1 第一章移动到 v2 末尾
+    s = await lib.moveChapter(bookId, v1Chapters[0].id, v2.id, v2Chapters.length);
+    assert.equal(s.chapters.filter((c) => c.volumeId === v2.id).length, 2);
+    assert.equal(s.chapters.filter((c) => c.volumeId === v1.id).length, 0);
+
+    const dupCh = await lib.duplicateChapter(bookId, s.chapters.find((c) => c.volumeId === v2.id).id);
+    assert.equal(dupCh.state.chapters.filter((c) => c.volumeId === v2.id).length, 3);
+    const dupVol = await lib.duplicateVolume(bookId, v2.id);
+    assert.equal(dupVol.state.volumes.length, 4);
+
+    // 删除某一章 → 进入回收站 → 恢复 → 再删除并彻底删除
+    const target = dupCh.chapterId;
+    s = await lib.deleteChapter(bookId, target);
+    assert.ok(!s.chapters.some((c) => c.id === target));
+    assert.ok(s.trash.chapters.some((c) => c.id === target));
+    const restored = await lib.restoreChapter(bookId, target);
+    assert.ok(restored.state.chapters.some((c) => c.id === target));
+    s = await lib.deleteChapter(bookId, target);
+    s = await lib.purgeChapter(bookId, target);
+    assert.ok(!s.trash.chapters.some((c) => c.id === target));
+
+    // 删除卷（软删除）→ 恢复
+    const targetVol = s.volumes.find((v) => v.id === dupVol.volumeId);
+    s = await lib.deleteVolume(bookId, targetVol.id);
+    assert.ok(s.trash.volumes.some((v) => v.id === targetVol.id));
+    const volRestored = await lib.restoreVolume(bookId, targetVol.id);
+    assert.ok(volRestored.state.volumes.some((v) => v.id === targetVol.id));
+  } finally {
+    lib.close();
+  }
+});
+
+test('全书检索与正则替换（保留快照）', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '检索测试', template: 'short', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const ch = state.chapters[0];
+    await lib.saveChapter(bookId, ch.id, '张三去找李四。\n\n张三说：李四在家。\n', 0);
+    const res = await lib.searchBook(bookId, '张三', { isRegex: false });
+    assert.equal(res.total, 2);
+    assert.equal(res.matches.length, 2);
+    const res2 = await lib.searchBook(bookId, '李[四五六]', { isRegex: true });
+    assert.equal(res2.total, 2);
+    const replaced = await lib.replaceBook(bookId, '张三', '王五', { isRegex: false });
+    assert.equal(replaced.replaced, 2);
+    assert.match((await lib.readChapter(bookId, ch.id)).content, /王五去找李四/);
+    const snaps = await lib.listSnapshots(bookId, ch.id);
+    assert.ok(snaps.some((s) => s.reason === 'before-replace'));
+    const replaced2 = await lib.replaceBook(bookId, '(王五|李四)', '【$1】', { isRegex: true });
+    assert.equal(replaced2.replaced, 4);
+    assert.match((await lib.readChapter(bookId, ch.id)).content, /【王五】/);
+    await assert.rejects(() => lib.searchBook(bookId, '(', { isRegex: true }));
+  } finally {
+    lib.close();
+  }
+});
+
+test('导出、备份 ZIP、设定卡片、灵感碎片与 txt 导入', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '导出测试', template: 'short', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const ch = state.chapters[0];
+    await lib.updateChapter(bookId, ch.id, { title: '开端' });
+    await lib.saveChapter(bookId, ch.id, '正文第一段。\n\n**加粗**内容。\n', 0);
+
+    const secondChapter = await lib.createChapter(bookId, state.volumes[0].id);
+    await lib.updateChapter(bookId, secondChapter.chapterId, { title: '第二程' });
+    await lib.saveChapter(bookId, secondChapter.chapterId, '第二段独有正文。\n', 0);
+
+    const secondVolume = await lib.createVolume(bookId);
+    await lib.updateVolume(bookId, secondVolume.volumeId, { title: '风起' });
+    await lib.updateChapter(bookId, secondVolume.chapterId, { title: '卷开篇' });
+    await lib.saveChapter(bookId, secondVolume.chapterId, '第二卷正文。\n', 0);
+
+    const exp = await lib.buildExport(bookId, { scope: 'book', format: 'md' });
+    assert.match(exp.content, /^# 第1卷/);
+    assert.match(exp.content, /## 第1章 开端/);
+    assert.match(exp.content, /# 第2卷 风起/);
+    assert.match(exp.content, /## 第2章 第二程/);
+    assert.match(exp.content, /正文第一段/);
+    assert.equal(exp.suggestedName, '导出测试-全书.md');
+    const expTxt = await lib.buildExport(bookId, { scope: 'book', format: 'txt' });
+    assert.match(expTxt.content, /第1卷/);
+    assert.match(expTxt.content, /第1章 开端/);
+    assert.match(expTxt.content, /加粗内容/);
+    assert.ok(!expTxt.content.includes('**'), 'TXT 导出不应残留 Markdown 加粗标记');
+
+    const expVolume = await lib.buildExport(bookId, { scope: 'volume', volumeIds: [secondVolume.volumeId], format: 'md' });
+    assert.match(expVolume.content, /^# 第2卷 风起/);
+    assert.match(expVolume.content, /第二卷正文/);
+    assert.ok(!expVolume.content.includes('正文第一段'), '按卷导出不应包含未选卷的正文');
+    assert.equal(expVolume.suggestedName, '导出测试-第2卷 风起.md');
+
+    const expChapter = await lib.buildExport(bookId, {
+      scope: 'chapter',
+      chapterIds: [ch.id, secondChapter.chapterId],
+      format: 'md',
+    });
+    assert.match(expChapter.content, /## 第1章 开端/);
+    assert.match(expChapter.content, /## 第2章 第二程/);
+    assert.ok(!expChapter.content.includes('第二卷正文'), '按章导出不应包含未选章节');
+    assert.equal(expChapter.suggestedName, '导出测试-选章2章.md');
+
+    const expHtml = await lib.buildExport(bookId, { scope: 'book', format: 'html' });
+    assert.match(expHtml.content, /^<!DOCTYPE html>/);
+    assert.match(expHtml.content, /<h1>第2卷 风起<\/h1>/);
+    assert.match(expHtml.content, /<h2>第1章 开端<\/h2>/);
+    assert.match(expHtml.content, /<strong>加粗<\/strong>/);
+    assert.match(expHtml.suggestedName, /\.html$/);
+
+    const expEpub = await lib.buildExport(bookId, { scope: 'book', format: 'epub' });
+    assert.ok(Buffer.isBuffer(expEpub.content), 'EPUB 导出内容应为二进制 Buffer');
+    assert.match(expEpub.suggestedName, /\.epub$/);
+    const epubPath = path.join(root, 'export.epub');
+    fs.writeFileSync(epubPath, expEpub.content);
+    const epubRaw = fs.readFileSync(epubPath);
+    assert.equal(epubRaw.indexOf(Buffer.from('application/epub+zip')), 38, 'EPUB mimetype 应紧跟本地文件头且未压缩');
+    const epubZip = new AdmZip(epubPath);
+    const epubEntries = epubZip.getEntries();
+    assert.equal(epubEntries[0].entryName, 'mimetype');
+    assert.equal(epubEntries[0].header.method, 0);
+    assert.equal(epubEntries[0].getData().toString('utf8'), 'application/epub+zip');
+    const epubNames = epubEntries.map((e) => e.entryName);
+    assert.ok(epubNames.includes('META-INF/container.xml'));
+    assert.ok(epubNames.includes('OEBPS/content.opf'));
+    assert.ok(epubNames.includes('OEBPS/nav.xhtml'));
+    assert.ok(epubNames.includes('OEBPS/chap-001.xhtml'));
+    assert.ok(epubNames.includes('OEBPS/chap-003.xhtml'));
+    const opf = epubZip.readAsText('OEBPS/content.opf');
+    assert.match(opf, /version="3\.0"/);
+    assert.match(opf, /<dc:title>导出测试<\/dc:title>/);
+    assert.match(opf, /properties="nav"/);
+    const nav = epubZip.readAsText('OEBPS/nav.xhtml');
+    assert.match(nav, /第2卷 风起/);
+    assert.match(nav, /第1章 开端/);
+    const firstXhtml = epubZip.readAsText('OEBPS/chap-001.xhtml');
+    assert.match(firstXhtml, /<h1 class="chapter-title">第1章 开端<\/h1>/);
+    assert.match(firstXhtml, /<strong>加粗<\/strong>/);
+    await assert.rejects(() => lib.buildExport(bookId, { scope: 'chapter', chapterIds: [], format: 'md' }), /至少选择一章/);
+    await assert.rejects(() => lib.buildExport(bookId, { scope: 'volume', volumeIds: [], format: 'md' }), /至少选择一卷/);
+
+    const backupPath = path.join(root, 'backup.zip');
+    await lib.backupBookTo(bookId, backupPath);
+    assert.ok(fs.existsSync(backupPath));
+    const zip = new AdmZip(backupPath);
+    const names = zip.getEntries().map((e) => e.entryName);
+    assert.ok(names.some((n) => n.endsWith('.meta/book.sqlite')));
+    assert.ok(names.some((n) => n.startsWith('01_正文/') && n.endsWith('.md')));
+
+    let cards = await lib.listCards(bookId);
+    assert.equal(cards.length, 0);
+    cards = await lib.saveCard(bookId, { kind: '人物', title: '林青', fields: [{ key: '身份', value: '捕快' }] });
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].fields[0].key, '身份');
+    cards = await lib.saveCard(bookId, { ...cards[0], fields: [...cards[0].fields, { key: '弱点', value: '恐高' }] });
+    assert.equal(cards[0].fields.length, 2);
+    cards = await lib.deleteCard(bookId, cards[0].id);
+    assert.equal(cards.length, 0);
+
+    let insps = await lib.saveInspiration(bookId, { text: '雨夜，旧书店的灯忽明忽暗。' });
+    assert.equal(insps.length, 1);
+    insps = await lib.deleteInspiration(bookId, insps[0].id);
+    assert.equal(insps.length, 0);
+
+    const gbk = Buffer.from([0xc4, 0xe3, 0xba, 0xc3, 0x0a, 0xb5, 0xda, 0xb6, 0xfe, 0xb6, 0xce]);
+    assert.equal(decodeBuffer(gbk), '你好\n第二段');
+    assert.equal(txtToMarkdown('# 不是标题\n普通一行'), '\\# 不是标题\n\n普通一行\n');
+    const imported = await lib.importDroppedFiles(bookId, state.volumes[0].id, [
+      { name: '番外.txt', bytes: gbk },
+      { name: '手写稿.md', bytes: Buffer.from('# 小标题\n\n正文。\n', 'utf8') },
+      { name: '忽略.pdf', bytes: Buffer.from('x') },
+    ]);
+    assert.equal(imported.createdChapterIds.length, 2);
+    assert.deepEqual(imported.skipped, ['忽略.pdf']);
+    const newCh = imported.state.chapters.find((c) => c.id === imported.createdChapterIds[0]);
+    assert.equal(newCh.title, '番外');
+    assert.match((await lib.readChapter(bookId, newCh.id)).content, /你好/);
+  } finally {
+    lib.close();
+  }
+});
+
+test('目录迁移、设置持久化与重新打开', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    assert.equal(lib.getSettings().theme, 'ember'); // 默认暖色炉火主题
+    const settings = lib.updateSettings({ theme: 'parchment', lineHeight: 2.0, autoBackup: { enabled: false, retention: 5 } });
+    assert.equal(settings.theme, 'parchment');
+    assert.equal(lib.updateSettings({ theme: 'paper' }).theme, 'parchment'); // 旧版宣纸键自动迁移为暖纸
+    assert.equal(settings.autoBackup.intervalMinutes, 30);
+    const state = await lib.createBook({ title: '迁移测试', template: 'short', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    await lib.saveChapter(bookId, state.chapters[0].id, '迁移正文。\n', 0);
+    await lib.updateBook(bookId, { status: 'completed', tags: ['群像', '悬疑'] });
+    lib.close();
+
+    // 模拟拷贝整个书稿文件夹到另一台电脑/另一个目录
+    const copied = path.join(root, 'copied', '迁移测试');
+    fs.mkdirSync(path.dirname(copied), { recursive: true });
+    copyDirSync(path.join(root, 'books', '迁移测试'), copied);
+    const lib2 = new Library({ userDataDir: path.join(root, 'appdata2'), defaultBooksDir: path.join(root, 'books2') });
+    await lib2.init();
+    assert.equal(lib2.getSettings().theme, 'ember'); // 新电脑没有旧的全局设置，但书稿自身信息必须完整
+    const opened = await lib2.importBookFolder(copied);
+    assert.equal(opened.info.title, '迁移测试');
+    assert.equal(opened.info.status, 'completed');
+    assert.deepEqual(opened.info.tags, ['群像', '悬疑']);
+    assert.equal((await lib2.readChapter(opened.info.id, opened.chapters[0].id)).content, '迁移正文。\n');
+    assert.ok(lib2.getSettings().lastOpenedBookId === opened.info.id);
+    lib2.close();
+  } finally {
+    lib.close();
+  }
+});
+test('完整数据导出与导入：ZIP/文件夹、设置恢复、冲突跳过与路径安全', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wenhuo-transfer-'));
+  const lib1 = new Library({
+    userDataDir: path.join(root, 'appdata1'),
+    defaultBooksDir: path.join(root, 'books1'),
+  });
+  let lib2 = null;
+  let lib3 = null;
+  try {
+    await lib1.init();
+    lib1.updateSettings({
+      theme: 'parchment',
+      lineHeight: 2.1,
+      shelfView: 'list',
+      shortcuts: { 'new-book': 'Ctrl+Shift+N' },
+    });
+    const bookA = await lib1.createBook({ title: '甲书', template: 'short', parentDir: path.join(root, 'books1') });
+    await lib1.saveChapter(bookA.info.id, bookA.chapters[0].id, '甲书正文第一段。\n', 0);
+    await lib1.createSnapshot(bookA.info.id, bookA.chapters[0].id, '甲书旧稿。\n', 'manual');
+    await lib1.saveInspiration(bookA.info.id, { text: '灵感一闪' });
+    const bookB = await lib1.createBook({ title: '乙书', template: 'long', parentDir: path.join(root, 'books1') });
+    await lib1.saveChapter(bookB.info.id, bookB.chapters[0].id, '乙书正文。\n', 0);
+    await lib1.updateBook(bookB.info.id, { status: 'completed', tags: ['群像'] });
+
+    const zipPath = path.join(root, 'transfer', '文火完整数据.zip');
+    const exported = await lib1.exportAllData(zipPath, { appVersion: '1.3.0' });
+    assert.equal(exported.bookCount, 2);
+    assert.equal(exported.skippedCount, 0);
+    assert.ok(fs.existsSync(zipPath));
+
+    const zip = new AdmZip(zipPath);
+    const manifest = JSON.parse(zip.readAsText('manifest.json'));
+    assert.equal(manifest.kind, 'wenhuo-full-backup');
+    assert.equal(manifest.schemaVersion, 1);
+    assert.equal(manifest.books.length, 2);
+    const names = zip.getEntries().map((e) => e.entryName);
+    assert.ok(names.includes('settings.json'));
+    assert.ok(names.some((n) => n.startsWith('books/甲书/') && n.endsWith('.meta/book.sqlite')));
+    assert.ok(names.some((n) => n.startsWith('books/甲书/') && n.includes('01_正文/') && n.endsWith('.md')));
+    assert.ok(names.some((n) => n.startsWith('books/甲书/') && n.includes('03_灵感碎片池/')));
+    assert.ok(!names.some((n) => n.toLowerCase().endsWith('.zip')));
+
+    // 新电脑：先设置自己的书稿目录，再导入 ZIP
+    lib2 = new Library({
+      userDataDir: path.join(root, 'appdata2'),
+      defaultBooksDir: path.join(root, 'books2'),
+    });
+    await lib2.init();
+    const customDir = path.join(root, 'custom-library');
+    lib2.updateSettings({ defaultSaveDir: customDir });
+    const restored = await lib2.importAllData(zipPath);
+    assert.equal(restored.sourceType, 'zip');
+    assert.equal(restored.booksImported, 2);
+    assert.equal(restored.booksSkipped, 0);
+    assert.equal(restored.settingsRestored, true);
+    assert.equal(restored.targetDir, customDir);
+    assert.equal(lib2.getSettings().theme, 'parchment');
+    assert.equal(lib2.getSettings().lineHeight, 2.1);
+    assert.equal(lib2.getSettings().shelfView, 'list');
+    assert.equal(lib2.getSettings().shortcuts['new-book'], 'Ctrl+Shift+N');
+    assert.equal(lib2.getSettings().defaultSaveDir, customDir);
+    assert.equal(lib2.getSettings().lastOpenedBookId, bookB.info.id);
+    assert.equal((await lib2.listBooks()).length, 2);
+    assert.deepEqual((await lib2.listInspirations(bookA.info.id)).map((i) => i.text), ['灵感一闪']);
+    assert.equal((await lib2.listSnapshots(bookA.info.id, bookA.chapters[0].id)).length, 1);
+    const openedA = await lib2.openBook(bookA.info.id);
+    assert.equal((await lib2.readChapter(bookA.info.id, openedA.chapters[0].id)).content, '甲书正文第一段。\n');
+    const openedB = await lib2.openBook(bookB.info.id);
+    assert.equal(openedB.info.status, 'completed');
+    assert.deepEqual(openedB.info.tags, ['群像']);
+
+    // 重复导入：同编号书稿跳过，不覆盖
+    const again = await lib2.importAllData(zipPath);
+    assert.equal(again.booksImported, 0);
+    assert.equal(again.booksSkipped, 2);
+    assert.equal((await lib2.listBooks()).length, 2);
+
+    // 文件夹导入：解压后可带一层外层目录
+    const extracted = path.join(root, 'unzipped', '文火完整数据');
+    fs.mkdirSync(extracted, { recursive: true });
+    new AdmZip(zipPath).extractAllTo(extracted, true);
+    lib3 = new Library({
+      userDataDir: path.join(root, 'appdata3'),
+      defaultBooksDir: path.join(root, 'books3'),
+    });
+    await lib3.init();
+    const fromFolder = await lib3.importAllData(path.join(root, 'unzipped'));
+    assert.equal(fromFolder.sourceType, 'folder');
+    assert.equal(fromFolder.booksImported, 2);
+    assert.equal((await lib3.listBooks()).length, 2);
+
+    // 恶意 ZIP：路径穿越必须被拒绝，且不落盘
+    const evilZip = path.join(root, 'evil.zip');
+    const bad = new AdmZip();
+    bad.addFile('manifest.json', Buffer.from(JSON.stringify({ kind: 'wenhuo-full-backup', schemaVersion: 1, books: [] })));
+    bad.addFile('payload.txt', Buffer.from('x'));
+    const evilEntry = bad.getEntry('payload.txt');
+    evilEntry.entryName = '../evil.txt';
+    bad.writeZip(evilZip);
+    await assert.rejects(() => lib3.importAllData(evilZip), /不安全|越出/);
+    assert.ok(!fs.existsSync(path.join(root, 'appdata3', 'evil.txt')));
+
+    // 普通文件夹（没有 manifest）给出明确提示
+    const plainFolder = path.join(root, 'plain-folder');
+    fs.mkdirSync(plainFolder, { recursive: true });
+    await assert.rejects(() => lib3.importAllData(plainFolder), /manifest\.json/);
+  } finally {
+    lib1.close();
+    if (lib2) lib2.close();
+    if (lib3) lib3.close();
+  }
+});

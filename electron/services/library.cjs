@@ -1,0 +1,1410 @@
+/**
+ * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
+ * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049；依据：ADR-0005、ADR-0006
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const AdmZip = require('adm-zip');
+const {
+  GLOBAL_SCHEMA_VERSION,
+  nowIso,
+  createId,
+  queryAll,
+  queryOne,
+  run,
+  readSchemaVersion,
+  runMigrations,
+  loadDatabaseFile,
+  createEmptyDatabase,
+  persistDatabase,
+  atomicWriteFile,
+} = require('./db.cjs');
+const { countWords, decodeBuffer, txtToMarkdown, normalizeTags, escapeHtml, markdownToPlainText, markdownToHtml } = require('./text.cjs');
+const { BookStore, pad } = require('./bookStore.cjs');
+
+const DEFAULT_SHORTCUTS = {
+  'new-book': 'Ctrl+N',
+  'open-replace': 'Ctrl+Shift+F',
+  'toggle-source': 'Ctrl+Shift+M',
+  'toggle-focus': 'Ctrl+Alt+F',
+  'toggle-left': 'Ctrl+Alt+L',
+  'toggle-right': 'Ctrl+Alt+R',
+  'manual-snapshot': 'Ctrl+Alt+S',
+  'open-export': 'Ctrl+Alt+E',
+  'open-settings': 'Ctrl+,',
+  'next-chapter': 'Alt+ArrowDown',
+  'prev-chapter': 'Alt+ArrowUp',
+  'new-chapter': 'Ctrl+Alt+N',
+  'new-volume': 'Ctrl+Alt+Shift+N',
+  'back-shelf': 'Ctrl+Alt+Q',
+  'save-now': 'Ctrl+S',
+};
+
+const DEFAULT_SETTINGS = {
+  theme: 'ember',
+  fontFamily: '"Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", SimSun, serif',
+  fontFamilyPreset: 'serif',
+  fontSize: 19,
+  fontWeight: 400,
+  lineHeight: 1.9,
+  pageMargin: 72,
+  editorWidth: 760,
+  defaultSaveDir: '',
+  shelfView: 'card',
+  lastOpenedBookId: '',
+  shortcuts: DEFAULT_SHORTCUTS,
+  autoBackup: {
+    enabled: false,
+    intervalMinutes: 30,
+    retention: 7,
+  },
+};
+
+const THEMES = new Set(['ember', 'parchment', 'ink', 'mist']);
+const FULL_BACKUP_KIND = 'wenhuo-full-backup';
+const FULL_BACKUP_SCHEMA = 1;
+const MAX_ARCHIVE_ENTRIES = 100000;
+const MAX_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024;
+
+function isPlainObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function safeZipEntryPath(destDir, entryName) {
+  const normalized = String(entryName || '').replace(/\\/g, '/').replace(/\/+$/g, '');
+  if (!normalized) return '';
+  if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
+    throw new Error(`数据包含有不安全的绝对路径：${entryName}`);
+  }
+  const parts = normalized.split('/');
+  if (parts.some((part) => !part || part === '.' || part === '..')) {
+    throw new Error(`数据包含有不安全的相对路径：${entryName}`);
+  }
+  const abs = path.resolve(destDir, normalized);
+  const base = path.resolve(destDir);
+  if (abs !== base && !abs.startsWith(base + path.sep)) {
+    throw new Error(`数据包路径越出解压目录：${entryName}`);
+  }
+  return abs;
+}
+
+function extractZipSafely(zipFile, destDir) {
+  const zip = new AdmZip(zipFile);
+  const entries = zip.getEntries();
+  if (entries.length > MAX_ARCHIVE_ENTRIES) throw new Error('数据包文件数量过多，已拒绝导入');
+  let totalBytes = 0;
+  for (const entry of entries) {
+    const size = Number(entry.header && entry.header.size) || 0;
+    totalBytes += size;
+    if (totalBytes > MAX_ARCHIVE_BYTES) throw new Error('数据包解压后体积过大，已拒绝导入');
+    safeZipEntryPath(destDir, entry.entryName);
+  }
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of entries) {
+    const target = safeZipEntryPath(destDir, entry.entryName);
+    if (!target) continue;
+    if (entry.isDirectory) {
+      fs.mkdirSync(target, { recursive: true });
+    } else {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, entry.getData());
+    }
+  }
+}
+
+function locateBackupRoot(dir) {
+  if (fs.existsSync(path.join(dir, 'manifest.json'))) return dir;
+  const subDirs = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(dir, entry.name));
+  for (const sub of subDirs) {
+    if (fs.existsSync(path.join(sub, 'manifest.json'))) return sub;
+  }
+  return dir;
+}
+
+function copyDirRecursive(srcDir, dstDir) {
+  fs.mkdirSync(dstDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const from = path.join(srcDir, entry.name);
+    const to = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) copyDirRecursive(from, to);
+    else if (entry.isFile()) fs.copyFileSync(from, to);
+  }
+}
+
+function toPosix(rel) {
+  return String(rel).split(path.sep).join('/');
+}
+
+function deepMerge(base, patch) {
+  if (!isPlainObject(patch)) return base;
+  const out = Array.isArray(base) ? [...base] : { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    if (isPlainObject(value) && isPlainObject(base[key])) out[key] = deepMerge(base[key], value);
+    else out[key] = value;
+  }
+  return out;
+}
+
+function sanitizeFileName(name, fallback = '未命名书稿') {
+  const value = String(name == null ? '' : name)
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/[. ]+$/g, '')
+    .trim()
+    .slice(0, 60);
+  return value || fallback;
+}
+
+function uniqueFolderPath(parentDir, baseName) {
+  fs.mkdirSync(parentDir, { recursive: true });
+  let candidate = path.join(parentDir, baseName);
+  let n = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(parentDir, `${baseName} (${n})`);
+    n += 1;
+  }
+  return candidate;
+}
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildRegex(query, options = {}) {
+  const raw = String(query == null ? '' : query);
+  if (!raw) throw new Error('检索内容不能为空');
+  const source = options.isRegex ? raw : escapeRegExp(raw);
+  try {
+    return new RegExp(source, options.caseSensitive ? 'g' : 'gi');
+  } catch (err) {
+    throw new Error(`正则表达式无效：${err.message}`);
+  }
+}
+
+function safeJsonRead(filePath, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (_) {
+    return fallback;
+  }
+}
+
+class Library {
+  constructor({ userDataDir, defaultBooksDir }) {
+    if (!userDataDir) throw new Error('缺少 userDataDir');
+    this.userDataDir = userDataDir;
+    this.defaultBooksDir = defaultBooksDir || path.join(userDataDir, '书稿');
+    this.globalDbFile = path.join(userDataDir, 'library.sqlite');
+    this.db = null;
+    this.settings = null;
+    this.cache = new Map(); // bookId -> { folderPath, store }
+    this.autoBackupTimer = null;
+    this.autoBackupErrorHandler = null;
+  }
+
+  async init() {
+    fs.mkdirSync(this.userDataDir, { recursive: true });
+    let db;
+    let needsPersist = false;
+    if (fs.existsSync(this.globalDbFile)) {
+      db = await loadDatabaseFile(this.globalDbFile);
+    } else {
+      db = await createEmptyDatabase('global');
+      needsPersist = true;
+    }
+    const version = readSchemaVersion(db);
+    if (version > GLOBAL_SCHEMA_VERSION) {
+      db.close();
+      const err = new Error(`全局书库数据库版本 ${version} 高于当前软件支持版本 ${GLOBAL_SCHEMA_VERSION}`);
+      err.code = 'SCHEMA_TOO_NEW';
+      throw err;
+    }
+    runMigrations(db, 'global', {
+      beforeUpgrade: (fromVersion) => {
+        const backupDir = path.join(this.userDataDir, 'database-backups');
+        fs.mkdirSync(backupDir, { recursive: true });
+        fs.copyFileSync(
+          this.globalDbFile,
+          path.join(backupDir, `library-v${fromVersion}-${new Date().toISOString().replace(/[:.]/g, '-')}.sqlite`)
+        );
+      },
+    });
+    if (version !== GLOBAL_SCHEMA_VERSION) needsPersist = true;
+    this.db = db;
+    if (needsPersist) this._persistGlobal();
+    this.settings = this._loadSettings();
+    return this;
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.stopAutoBackup();
+    for (const item of this.cache.values()) {
+      try {
+        item.store.close();
+      } catch (_) {
+        // ignore
+      }
+    }
+    this.cache.clear();
+    try {
+      if (this.db) this.db.close();
+    } catch (_) {
+      // ignore
+    }
+    this.db = null;
+  }
+
+  _persistGlobal() {
+    persistDatabase(this.db, this.globalDbFile);
+  }
+
+  _loadSettings() {
+    const row = queryOne(this.db, "SELECT value FROM app_settings WHERE key = 'settings'");
+    let stored = {};
+    if (row) {
+      try {
+        stored = JSON.parse(row.value) || {};
+      } catch (_) {
+        stored = {};
+      }
+    }
+    return this._normalizeSettings(deepMerge(DEFAULT_SETTINGS, stored));
+  }
+
+  _normalizeSettings(raw) {
+    const settings = deepMerge(DEFAULT_SETTINGS, raw || {});
+    if (settings.theme === 'paper') settings.theme = 'parchment';
+    if (!THEMES.has(settings.theme)) settings.theme = DEFAULT_SETTINGS.theme;
+    if (!['card', 'list'].includes(settings.shelfView)) settings.shelfView = 'card';
+    settings.fontSize = Math.min(30, Math.max(12, Number(settings.fontSize) || DEFAULT_SETTINGS.fontSize));
+    settings.fontWeight = [300, 400, 500, 600, 700].includes(Number(settings.fontWeight))
+      ? Number(settings.fontWeight)
+      : DEFAULT_SETTINGS.fontWeight;
+    settings.lineHeight = Math.min(2.6, Math.max(1.4, Number(settings.lineHeight) || DEFAULT_SETTINGS.lineHeight));
+    settings.pageMargin = Math.min(180, Math.max(16, Number(settings.pageMargin) || DEFAULT_SETTINGS.pageMargin));
+    settings.editorWidth = Math.min(1000, Math.max(520, Number(settings.editorWidth) || DEFAULT_SETTINGS.editorWidth));
+    const shortcuts = { ...DEFAULT_SHORTCUTS };
+    if (isPlainObject(raw && raw.shortcuts)) {
+      for (const key of Object.keys(DEFAULT_SHORTCUTS)) {
+        if (typeof raw.shortcuts[key] === 'string' && raw.shortcuts[key].trim()) shortcuts[key] = raw.shortcuts[key].trim();
+        else if (raw.shortcuts[key] === '') shortcuts[key] = '';
+      }
+    }
+    settings.shortcuts = shortcuts;
+    settings.autoBackup = {
+      enabled: !!(settings.autoBackup && settings.autoBackup.enabled),
+      intervalMinutes: [15, 30, 60, 120, 240].includes(Number(settings.autoBackup && settings.autoBackup.intervalMinutes))
+        ? Number(settings.autoBackup.intervalMinutes)
+        : 30,
+      retention: Math.min(50, Math.max(1, Number(settings.autoBackup && settings.autoBackup.retention) || 7)),
+    };
+    settings.defaultSaveDir = String(settings.defaultSaveDir || '');
+    settings.lastOpenedBookId = String(settings.lastOpenedBookId || '');
+    settings.fontFamily = String(settings.fontFamily || DEFAULT_SETTINGS.fontFamily);
+    settings.fontFamilyPreset = ['serif', 'sans', 'kai', 'custom'].includes(settings.fontFamilyPreset)
+      ? settings.fontFamilyPreset
+      : 'serif';
+    return settings;
+  }
+
+  _saveSettings() {
+    run(
+      this.db,
+      "INSERT INTO app_settings (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [JSON.stringify(this.settings)]
+    );
+    this._persistGlobal();
+  }
+
+  getSettings() {
+    return JSON.parse(JSON.stringify(this.settings));
+  }
+
+  updateSettings(partial) {
+    const merged = deepMerge(this.settings, partial || {});
+    this.settings = this._normalizeSettings(merged);
+    this._saveSettings();
+    this._scheduleAutoBackup();
+    return this.getSettings();
+  }
+
+  // ---------- 书稿注册表与缓存 ----------
+
+  _registryRows() {
+    return queryAll(this.db, 'SELECT * FROM book_registry ORDER BY added_at ASC, book_id ASC');
+  }
+
+  _registryRow(bookId) {
+    return queryOne(this.db, 'SELECT * FROM book_registry WHERE book_id = ?', [bookId]);
+  }
+
+  _register(bookId, folderPath) {
+    const now = nowIso();
+    const existing = this._registryRow(bookId);
+    if (existing) {
+      run(this.db, 'UPDATE book_registry SET folder_path = ? WHERE book_id = ?', [folderPath, bookId]);
+    } else {
+      run(this.db, 'INSERT INTO book_registry (book_id, folder_path, added_at, last_opened_at) VALUES (?, ?, ?, ?)', [
+        bookId,
+        folderPath,
+        now,
+        null,
+      ]);
+    }
+    this._persistGlobal();
+  }
+
+  _closeCache(bookId) {
+    const item = this.cache.get(bookId);
+    if (item) {
+      try {
+        item.store.close();
+      } catch (_) {
+        // ignore
+      }
+      this.cache.delete(bookId);
+    }
+  }
+
+  unregisterBook(bookId) {
+    this._closeCache(bookId);
+    run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [bookId]);
+    if (this.settings.lastOpenedBookId === bookId) {
+      this.settings.lastOpenedBookId = '';
+      this._saveSettings();
+    }
+    this._persistGlobal();
+  }
+
+  async getBook(bookId) {
+    const row = this._registryRow(bookId);
+    if (!row) throw new Error('书稿不在书库中，可能已被移除');
+    const cached = this.cache.get(bookId);
+    if (cached && cached.folderPath === row.folder_path && fs.existsSync(path.join(row.folder_path, '.meta', 'book.sqlite'))) {
+      return cached.store;
+    }
+    if (cached) this._closeCache(bookId);
+    if (!fs.existsSync(row.folder_path)) throw new Error('书稿文件夹不存在，可能已被移动或删除');
+    const store = await BookStore.open(row.folder_path);
+    this.cache.set(bookId, { folderPath: row.folder_path, store });
+    return store;
+  }
+
+  async listBooks() {
+    const result = [];
+    for (const row of this._registryRows()) {
+      try {
+        if (!fs.existsSync(path.join(row.folder_path, '.meta', 'book.sqlite'))) continue;
+        const store = await this.getBook(row.book_id);
+        result.push(store.getSummary());
+      } catch (err) {
+        // 单本损坏不影响书架其余书稿显示；该条目保留在注册表中，等待用户修复或移除
+        console.warn('[library] 跳过无法读取的书稿：', row.folder_path, err.message);
+      }
+    }
+    return result;
+  }
+
+  // ---------- 书稿生命周期 ----------
+
+  async createBook(options = {}) {
+    const title = String(options.title == null ? '' : options.title).trim();
+    const baseDir = String(options.parentDir || this.settings.defaultSaveDir || this.defaultBooksDir);
+    const parentDir = path.resolve(baseDir);
+    let stat = null;
+    try {
+      stat = fs.statSync(parentDir);
+    } catch (_) {
+      stat = null;
+    }
+    if (stat && !stat.isDirectory()) throw new Error('保存路径不是文件夹');
+    fs.mkdirSync(parentDir, { recursive: true });
+    const folderName = sanitizeFileName(title || '未命名书稿');
+    const folderPath = uniqueFolderPath(parentDir, folderName);
+    const bookId = createId('b');
+    const store = await BookStore.create({
+      folderPath,
+      bookId,
+      title,
+      template: options.template === 'short' ? 'short' : 'long',
+      coverSourcePath: options.coverSourcePath || null,
+    });
+    this.cache.set(bookId, { folderPath, store });
+    this._register(bookId, folderPath);
+    const opened = this.openBook(bookId);
+    return opened;
+  }
+
+  openBook(bookId) {
+    const row = this._registryRow(bookId);
+    if (!row) throw new Error('书稿不在书库中');
+    return this.getBook(bookId).then((store) => {
+      const state = store.getState();
+      this.settings.lastOpenedBookId = bookId;
+      this._saveSettings();
+      run(this.db, 'UPDATE book_registry SET last_opened_at = ? WHERE book_id = ?', [nowIso(), bookId]);
+      this._persistGlobal();
+      return state;
+    });
+  }
+
+  async updateBook(bookId, patch) {
+    const store = await this.getBook(bookId);
+    return store.updateInfo(patch || {});
+  }
+
+  async setBookCover(bookId, sourcePath) {
+    const store = await this.getBook(bookId);
+    return store.setCoverFromPath(sourcePath);
+  }
+
+  async importBookFolder(folderPath) {
+    const abs = path.resolve(folderPath);
+    const dbFile = path.join(abs, '.meta', 'book.sqlite');
+    if (!fs.existsSync(dbFile)) throw new Error('所选文件夹不是文火书稿：缺少 .meta/book.sqlite');
+    const store = await BookStore.open(abs);
+    const state = store.getState();
+    const bookId = state.info.id;
+    const byPath = queryOne(this.db, 'SELECT book_id FROM book_registry WHERE folder_path = ?', [abs]);
+    if (byPath && byPath.book_id !== bookId) {
+      store.close();
+      throw new Error('该文件夹已登记为另一本书稿，无法重复导入');
+    }
+    const byId = this._registryRow(bookId);
+    if (byId) {
+      this._closeCache(bookId);
+      run(this.db, 'UPDATE book_registry SET folder_path = ? WHERE book_id = ?', [abs, bookId]);
+    } else {
+      run(this.db, 'INSERT INTO book_registry (book_id, folder_path, added_at, last_opened_at) VALUES (?, ?, ?, ?)', [
+        bookId,
+        abs,
+        nowIso(),
+        null,
+      ]);
+    }
+    this.cache.set(bookId, { folderPath: abs, store });
+    this._persistGlobal();
+    return this.openBook(bookId);
+  }
+
+  // ---------- 章节、卷、快照转发 ----------
+
+  async createVolume(bookId) {
+    return (await this.getBook(bookId)).createVolume();
+  }
+
+  async updateVolume(bookId, volumeId, patch) {
+    return (await this.getBook(bookId)).updateVolume(volumeId, patch);
+  }
+
+  async moveVolume(bookId, volumeId, targetIndex) {
+    return (await this.getBook(bookId)).moveVolume(volumeId, targetIndex);
+  }
+
+  async duplicateVolume(bookId, volumeId) {
+    return (await this.getBook(bookId)).duplicateVolume(volumeId);
+  }
+
+  async deleteVolume(bookId, volumeId) {
+    return (await this.getBook(bookId)).deleteVolume(volumeId);
+  }
+
+  async restoreVolume(bookId, volumeId) {
+    return (await this.getBook(bookId)).restoreVolume(volumeId);
+  }
+
+  async purgeVolume(bookId, volumeId) {
+    return (await this.getBook(bookId)).purgeVolume(volumeId);
+  }
+
+  async createChapter(bookId, volumeId) {
+    return (await this.getBook(bookId)).createChapter(volumeId);
+  }
+
+  async updateChapter(bookId, chapterId, patch) {
+    return (await this.getBook(bookId)).updateChapter(chapterId, patch);
+  }
+
+  async moveChapter(bookId, chapterId, targetVolumeId, targetIndex) {
+    return (await this.getBook(bookId)).moveChapter(chapterId, targetVolumeId, targetIndex);
+  }
+
+  async duplicateChapter(bookId, chapterId) {
+    return (await this.getBook(bookId)).duplicateChapter(chapterId);
+  }
+
+  async deleteChapter(bookId, chapterId) {
+    return (await this.getBook(bookId)).deleteChapter(chapterId);
+  }
+
+  async restoreChapter(bookId, chapterId) {
+    return (await this.getBook(bookId)).restoreChapter(chapterId);
+  }
+
+  async purgeChapter(bookId, chapterId) {
+    return (await this.getBook(bookId)).purgeChapter(chapterId);
+  }
+
+  async readChapter(bookId, chapterId) {
+    return (await this.getBook(bookId)).readChapter(chapterId);
+  }
+
+  async saveChapter(bookId, chapterId, markdown, wordCount) {
+    return (await this.getBook(bookId)).saveChapter(chapterId, markdown, wordCount);
+  }
+
+  async createSnapshot(bookId, chapterId, markdown, reason = 'manual') {
+    const store = await this.getBook(bookId);
+    const snap = store.createSnapshot(chapterId, markdown, reason);
+    persistDatabase(store.db, store.dbFile);
+    return snap;
+  }
+
+  async listSnapshots(bookId, chapterId) {
+    return (await this.getBook(bookId)).listSnapshots(chapterId);
+  }
+
+  async readSnapshot(bookId, snapshotId) {
+    return (await this.getBook(bookId)).readSnapshot(snapshotId);
+  }
+
+  async restoreSnapshot(bookId, snapshotId) {
+    return (await this.getBook(bookId)).restoreSnapshot(snapshotId);
+  }
+
+  async deleteSnapshot(bookId, snapshotId) {
+    return (await this.getBook(bookId)).deleteSnapshot(snapshotId);
+  }
+
+  // ---------- 全书检索与替换 ----------
+
+  async searchBook(bookId, query, options = {}) {
+    const store = await this.getBook(bookId);
+    const state = store.getState();
+    const regex = buildRegex(query, options);
+    const matches = [];
+    let total = 0;
+    const volumeMap = new Map(state.volumes.map((v, idx) => [v.id, { ...v, index: idx }]));
+    const chaptersByVolume = new Map();
+    for (const c of state.chapters) {
+      if (!chaptersByVolume.has(c.volumeId)) chaptersByVolume.set(c.volumeId, []);
+      chaptersByVolume.get(c.volumeId).push(c);
+    }
+
+    for (const chapter of state.chapters) {
+      const raw = store.readRelative(chapter.contentPath);
+      const lines = raw.split(/\r?\n/);
+      const vol = volumeMap.get(chapter.volumeId);
+      const volIdx = vol ? vol.index : 0;
+      const siblings = chaptersByVolume.get(chapter.volumeId) || [];
+      const chIdx = siblings.findIndex((c) => c.id === chapter.id);
+      const volumeLabel = vol && vol.title ? vol.title : `第${volIdx + 1}卷`;
+      const chapterLabel = chapter.title ? chapter.title : `第${chIdx + 1}章`;
+      for (let lineNo = 0; lineNo < lines.length; lineNo += 1) {
+        const line = lines[lineNo];
+        regex.lastIndex = 0;
+        let m;
+        while ((m = regex.exec(line)) !== null) {
+          if (m[0].length === 0) {
+            regex.lastIndex += 1;
+            if (regex.lastIndex > line.length) break;
+            continue;
+          }
+          total += 1;
+          if (matches.length < 400) {
+            const start = m.index;
+            const end = start + m[0].length;
+            matches.push({
+              chapterId: chapter.id,
+              volumeId: chapter.volumeId,
+              volumeLabel,
+              chapterLabel,
+              lineNumber: lineNo + 1,
+              before: line.slice(Math.max(0, start - 28), start),
+              matched: m[0],
+              after: line.slice(end, end + 28),
+              matchStart: start,
+              matchEnd: end,
+              lineText: line,
+            });
+          }
+          if (total > 100000) break;
+        }
+      }
+    }
+    return { total, matches, truncated: total > matches.length };
+  }
+
+  async replaceBook(bookId, query, replacement, options = {}) {
+    const store = await this.getBook(bookId);
+    const regex = buildRegex(query, options);
+    const replaceValue = String(replacement == null ? '' : replacement);
+    const state = store.getState();
+    let totalReplaced = 0;
+    let changedChapters = 0;
+    for (const chapter of state.chapters) {
+      const oldContent = store.readRelative(chapter.contentPath);
+      regex.lastIndex = 0;
+      const count = (oldContent.match(regex) || []).length;
+      if (!count) continue;
+      const newContent = oldContent.replace(regex, options.isRegex ? replaceValue : () => replaceValue);
+      if (newContent === oldContent) continue;
+      if (oldContent.trim()) store.createSnapshot(chapter.id, oldContent, 'before-replace');
+      store.saveChapter(chapter.id, newContent, countWords(newContent));
+      totalReplaced += count;
+      changedChapters += 1;
+    }
+    return { replaced: totalReplaced, changedChapters, state: store.getState() };
+  }
+
+  // ---------- 导出与备份 ----------
+
+  async buildExport(bookId, options = {}) {
+    const store = await this.getBook(bookId);
+    const state = store.getState();
+    const fmt = ['md', 'txt', 'epub', 'html'].includes(options.format) ? options.format : 'md';
+    const scope = options.scope === 'volume' || options.scope === 'chapter' ? options.scope : 'book';
+    const chaptersByVolume = new Map();
+    state.chapters.forEach((c) => {
+      if (!chaptersByVolume.has(c.volumeId)) chaptersByVolume.set(c.volumeId, []);
+      chaptersByVolume.get(c.volumeId).push(c);
+    });
+    const volumeLabelOf = (volume, idx) => (volume.title ? `第${idx + 1}卷 ${volume.title}` : `第${idx + 1}卷`);
+    const chapterLabelOf = (chapter, idx) => (chapter.title ? `第${idx + 1}章 ${chapter.title}` : `第${idx + 1}章`);
+
+    const volumeIds = Array.isArray(options.volumeIds) ? options.volumeIds.map(String).filter(Boolean) : [];
+    if (scope === 'volume' && !volumeIds.length && options.volumeId) volumeIds.push(String(options.volumeId));
+    const chapterIds = Array.isArray(options.chapterIds) ? options.chapterIds.map(String).filter(Boolean) : [];
+    if (scope === 'volume' && !volumeIds.length) throw new Error('请至少选择一卷');
+    if (scope === 'chapter' && !chapterIds.length) throw new Error('请至少选择一章');
+    const selectedVolumeSet = new Set(volumeIds);
+    const selectedChapterSet = new Set(chapterIds);
+
+    const sections = [];
+    state.volumes.forEach((volume, vIdx) => {
+      if (scope === 'volume' && !selectedVolumeSet.has(volume.id)) return;
+      const allChs = chaptersByVolume.get(volume.id) || [];
+      const picked = [];
+      allChs.forEach((chapter, cIdx) => {
+        if (scope === 'chapter' && !selectedChapterSet.has(chapter.id)) return;
+        picked.push({
+          chapter,
+          label: chapterLabelOf(chapter, cIdx),
+          body: store.readRelative(chapter.contentPath).replace(/\r\n?/g, '\n').trim(),
+        });
+      });
+      if (scope === 'chapter' && !picked.length) return;
+      sections.push({
+        volume,
+        label: volumeLabelOf(volume, vIdx),
+        chapters: picked,
+      });
+    });
+    if (scope === 'volume' && !sections.length) throw new Error('所选卷不存在');
+    if (scope === 'chapter' && !sections.length) throw new Error('所选章节不存在');
+
+    const totalChapters = sections.reduce((n, s) => n + s.chapters.length, 0);
+    const bookName = state.info.title || '未命名书稿';
+    const scopeSuffix =
+      scope === 'book'
+        ? '全书'
+        : scope === 'volume'
+          ? sections.length === 1
+            ? sections[0].label
+            : `选卷${sections.length}卷`
+          : totalChapters === 1
+            ? sections[0].chapters[0].label
+            : `选章${totalChapters}章`;
+    const baseName = sanitizeFileName(`${bookName}-${scopeSuffix}`, '导出');
+    const defaultDir = path.join(store.folderPath, '04_导出备份', '导出');
+
+    if (fmt === 'md') {
+      const parts = sections.map((section) => {
+        const lines = [`# ${section.label}`];
+        section.chapters.forEach((c) => {
+          lines.push(`## ${c.label}`);
+          if (c.body) lines.push(c.body);
+        });
+        return lines.join('\n\n');
+      });
+      return {
+        content: parts.join('\n\n\n') + '\n',
+        suggestedName: `${baseName}.md`,
+        defaultDir,
+      };
+    }
+
+    if (fmt === 'txt') {
+      const parts = sections.map((section) => {
+        const lines = [section.label];
+        section.chapters.forEach((c) => {
+          lines.push(c.label);
+          const plain = markdownToPlainText(c.body);
+          if (plain) lines.push(plain);
+        });
+        return lines.join('\n\n');
+      });
+      return {
+        content: parts.join('\n\n\n') + '\n',
+        suggestedName: `${baseName}.txt`,
+        defaultDir,
+      };
+    }
+
+    if (fmt === 'html') {
+      const css = `
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #efe6d6; color: #3a2c20; font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, serif; font-size: 18px; line-height: 1.95; }
+main { max-width: 760px; margin: 0 auto; padding: 48px 32px 80px; background: #fffaf0; box-shadow: 0 12px 40px rgba(70, 45, 20, 0.12); }
+h1 { margin: 1.7em 0 0.8em; padding-bottom: 0.35em; border-bottom: 1px solid #d9c8ae; font-size: 1.65em; letter-spacing: 0.04em; }
+h1:first-child { margin-top: 0; }
+h2 { margin: 1.4em 0 0.7em; font-size: 1.3em; letter-spacing: 0.03em; }
+h3, h4 { margin: 1.3em 0 0.6em; font-size: 1.12em; }
+p { margin: 0 0 0.9em; text-indent: 2em; }
+blockquote { margin: 1em 0; padding: 0.2em 0 0.2em 1em; border-left: 3px solid #c89b68; color: #6b5642; }
+blockquote p { text-indent: 0; }
+pre { padding: 14px 16px; overflow-x: auto; background: #f4ead9; border-radius: 8px; line-height: 1.65; text-indent: 0; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 0.88em; }
+a { color: #a45a2a; }
+hr { width: 36%; margin: 2em auto; border: none; border-top: 1px solid #cbb89c; }
+.empty { color: #8a7a67; }
+`;
+      const body = sections
+        .map((section) => {
+          const chapters = section.chapters
+            .map((c) => {
+              const inner = c.body ? markdownToHtml(c.body) : '<p class="empty">（本章暂无正文）</p>';
+              return `<article class="chapter">\n<h2>${escapeHtml(c.label)}</h2>\n${inner}\n</article>`;
+            })
+            .join('\n');
+          return `<section class="volume">\n<h1>${escapeHtml(section.label)}</h1>\n${chapters}\n</section>`;
+        })
+        .join('\n');
+      const doc = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(bookName)}</title>
+<style>${css}</style>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+      return { content: doc, suggestedName: `${baseName}.html`, defaultDir };
+    }
+
+    // EPUB 3
+    const epubSections = sections.filter((s) => s.chapters.length);
+    if (!epubSections.length) throw new Error('书稿还没有章节，无法导出 EPUB');
+    const chapterFiles = [];
+    const navGroups = [];
+    let seq = 0;
+    for (const section of epubSections) {
+      const navItems = [];
+      for (const c of section.chapters) {
+        seq += 1;
+        const fileBase = `chap-${String(seq).padStart(3, '0')}`;
+        const fileName = `${fileBase}.xhtml`;
+        const inner = c.body ? markdownToHtml(c.body) : '<p class="empty">（本章暂无正文）</p>';
+        const xhtml = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(c.label)}</title>
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<p class="volume-label">${escapeHtml(section.label)}</p>
+<h1 class="chapter-title">${escapeHtml(c.label)}</h1>
+<div class="chapter-body">
+${inner}
+</div>
+</body>
+</html>
+`;
+        chapterFiles.push({ id: fileBase, fileName, xhtml });
+        navItems.push(`<li><a href="${fileName}">${escapeHtml(c.label)}</a></li>`);
+      }
+      navGroups.push(`<li><span>${escapeHtml(section.label)}</span><ol>${navItems.join('')}</ol></li>`);
+    }
+    const navXhtml = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh-CN" lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>目录</title>
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<nav epub:type="toc" id="toc">
+<h1>目录</h1>
+<ol>${navGroups.join('')}</ol>
+</nav>
+</body>
+</html>
+`;
+    const modified = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const identifier = `urn:wenhuo:${state.info.id}`;
+    const manifestItems = [
+      '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
+      '<item id="css" href="style.css" media-type="text/css"/>',
+      ...chapterFiles.map((f) => `<item id="${f.id}" href="${f.fileName}" media-type="application/xhtml+xml"/>`),
+    ].join('\n    ');
+    const spineItems = chapterFiles.map((f) => `<itemref idref="${f.id}"/>`).join('\n    ');
+    const contentOpf = `<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="zh-CN">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="pub-id">${escapeHtml(identifier)}</dc:identifier>
+    <dc:title>${escapeHtml(bookName)}</dc:title>
+    <dc:language>zh-CN</dc:language>
+    <meta property="dcterms:modified">${modified}</meta>
+  </metadata>
+  <manifest>
+    ${manifestItems}
+  </manifest>
+  <spine>
+    ${spineItems}
+  </spine>
+</package>
+`;
+    const containerXml = `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+`;
+    const styleCss = `body { margin: 0; padding: 0; font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, serif; line-height: 1.95; color: #33261b; }
+.volume-label { margin: 0 0 0.4em; font-size: 0.82em; letter-spacing: 0.08em; color: #8a7460; }
+.chapter-title { margin: 0 0 1.1em; padding-bottom: 0.4em; border-bottom: 1px solid #d9c8ae; font-size: 1.5em; line-height: 1.4; letter-spacing: 0.03em; }
+.chapter-body p { margin: 0 0 0.85em; text-indent: 2em; }
+.chapter-body h1, .chapter-body h2, .chapter-body h3, .chapter-body h4 { line-height: 1.45; margin: 1.3em 0 0.6em; text-indent: 0; }
+.chapter-body blockquote { margin: 1em 0; padding: 0.2em 0 0.2em 1em; border-left: 2px solid #c89b68; color: #6b5642; }
+.chapter-body blockquote p { text-indent: 0; }
+.chapter-body pre { padding: 12px 14px; background: #f4ead9; border-radius: 6px; overflow-x: auto; text-indent: 0; }
+.chapter-body code { font-family: monospace; font-size: 0.88em; }
+.chapter-body a { color: #a45a2a; }
+.chapter-body hr { width: 36%; margin: 1.8em auto; border: none; border-top: 1px solid #cbb89c; }
+.chapter-body ul, .chapter-body ol { padding-left: 1.6em; }
+.chapter-body li p { text-indent: 0; }
+.empty { color: #8a7a67; text-indent: 0; }
+`;
+    const zip = new AdmZip(null, { noSort: true });
+    zip.addFile('mimetype', Buffer.from('application/epub+zip', 'utf8'));
+    const mimeEntry = zip.getEntry('mimetype');
+    if (mimeEntry) mimeEntry.header.method = 0;
+    zip.addFile('META-INF/container.xml', Buffer.from(containerXml, 'utf8'));
+    zip.addFile('OEBPS/content.opf', Buffer.from(contentOpf, 'utf8'));
+    zip.addFile('OEBPS/nav.xhtml', Buffer.from(navXhtml, 'utf8'));
+    zip.addFile('OEBPS/style.css', Buffer.from(styleCss, 'utf8'));
+    chapterFiles.forEach((f) => zip.addFile(`OEBPS/${f.fileName}`, Buffer.from(f.xhtml, 'utf8')));
+    return { content: zip.toBuffer(), suggestedName: `${baseName}.epub`, defaultDir };
+  }
+
+  async createBackupArchive(bookId, destPath) {
+    const store = await this.getBook(bookId);
+    const state = store.getState();
+    const absDest = path.resolve(destPath);
+    fs.mkdirSync(path.dirname(absDest), { recursive: true });
+    const zip = new AdmZip();
+    const root = store.folderPath;
+    const skipPrefixes = [toPosix(path.join('04_导出备份', '自动备份'))];
+    const walk = (dirAbs, relDir) => {
+      const entries = fs.readdirSync(dirAbs, { withFileTypes: true });
+      for (const entry of entries) {
+        const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+        const abs = path.join(dirAbs, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === '自动备份' && rel.startsWith('04_导出备份')) continue;
+          if (skipPrefixes.some((p) => rel === p || rel.startsWith(`${p}/`))) continue;
+          walk(abs, rel);
+        } else if (entry.isFile()) {
+          if (entry.name.toLowerCase().endsWith('.zip')) continue;
+          if (entry.name.endsWith('.tmp')) continue;
+          if (path.resolve(abs) === absDest) continue;
+          const dirPart = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+          zip.addLocalFile(abs, dirPart, entry.name);
+        }
+      }
+    };
+    walk(root, '');
+    const tmp = `${absDest}.${process.pid}.${Date.now()}.tmp`;
+    zip.writeZip(tmp);
+    fs.renameSync(tmp, absDest);
+    return { path: absDest, title: state.info.title || '未命名书稿' };
+  }
+
+  async backupBookTo(bookId, destPath) {
+    return this.createBackupArchive(bookId, destPath);
+  }
+
+  async exportAllData(destPath, options = {}) {
+    const absDest = path.resolve(String(destPath || ''));
+    if (!destPath) throw new Error('缺少导出文件路径');
+    fs.mkdirSync(path.dirname(absDest), { recursive: true });
+    const zip = new AdmZip();
+    const books = [];
+    const usedNames = new Set();
+    let skippedCount = 0;
+
+    const addFolder = (root, zipPrefix) => {
+      const walk = (dirAbs, relDir) => {
+        const entries = fs.readdirSync(dirAbs, { withFileTypes: true });
+        for (const entry of entries) {
+          const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
+          const abs = path.join(dirAbs, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name === '自动备份' && rel.startsWith('04_导出备份')) continue;
+            if (rel.startsWith('04_导出备份/自动备份')) continue;
+            walk(abs, rel);
+          } else if (entry.isFile()) {
+            if (entry.name.toLowerCase().endsWith('.zip')) continue;
+            if (entry.name.endsWith('.tmp')) continue;
+            if (path.resolve(abs) === absDest) continue;
+            if (path.resolve(abs).startsWith(`${absDest}.`)) continue;
+            const dirPart = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+            zip.addLocalFile(abs, dirPart ? `${zipPrefix}/${dirPart}` : zipPrefix, entry.name);
+          }
+        }
+      };
+      walk(root, '');
+    };
+
+    for (const row of this._registryRows()) {
+      try {
+        const store = await this.getBook(row.book_id);
+        const state = store.getState();
+        const baseName = sanitizeFileName(path.basename(row.folder_path) || state.info.title, `book-${row.book_id}`);
+        let folderName = baseName;
+        let n = 2;
+        while (usedNames.has(folderName.toLowerCase())) {
+          folderName = `${baseName} (${n})`;
+          n += 1;
+        }
+        usedNames.add(folderName.toLowerCase());
+        addFolder(store.folderPath, `books/${folderName}`);
+        books.push({
+          id: row.book_id,
+          title: state.info.title || '',
+          folderName,
+        });
+      } catch (err) {
+        skippedCount += 1;
+        console.warn('[library] 完整数据导出跳过无法读取的书稿：', row.folder_path, err.message);
+      }
+    }
+
+    const manifest = {
+      kind: FULL_BACKUP_KIND,
+      schemaVersion: FULL_BACKUP_SCHEMA,
+      appVersion: String(options.appVersion || ''),
+      exportedAt: nowIso(),
+      books,
+      skippedCount,
+      note: '完整数据包包含全部书稿文件夹（正文、卷章元数据、设定资料、灵感碎片、版本快照、封面与书稿元数据）和软件设置；不重复打包旧 ZIP 与自动备份目录。',
+    };
+    zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'));
+    zip.addFile('settings.json', Buffer.from(JSON.stringify(this.getSettings(), null, 2), 'utf8'));
+
+    const tmp = `${absDest}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      zip.writeZip(tmp);
+      fs.renameSync(tmp, absDest);
+    } catch (err) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch (_) {
+        // ignore
+      }
+      throw err;
+    }
+    return {
+      path: absDest,
+      bookCount: books.length,
+      skippedCount,
+      totalBytes: fs.statSync(absDest).size,
+    };
+  }
+
+  async importAllData(sourcePath, options = {}) {
+    if (!sourcePath) throw new Error('缺少导入数据路径');
+    const absSource = path.resolve(String(sourcePath));
+    if (!fs.existsSync(absSource)) throw new Error('所选数据源不存在，可能已被移动或删除');
+    const stat = fs.statSync(absSource);
+    let root = absSource;
+    let tempDir = '';
+    let sourceType = stat.isDirectory() ? 'folder' : 'zip';
+    try {
+      if (stat.isFile()) {
+        if (path.extname(absSource).toLowerCase() !== '.zip') {
+          throw new Error('导入数据只支持 .zip 压缩包或解压后的数据文件夹');
+        }
+        sourceType = 'zip';
+        tempDir = path.join(this.userDataDir, `restore-${process.pid}-${Date.now()}`);
+        if (fs.existsSync(tempDir)) fs.rmSync(tempDir, { recursive: true, force: true });
+        extractZipSafely(absSource, tempDir);
+        root = tempDir;
+      } else if (!stat.isDirectory()) {
+        throw new Error('所选数据源既不是压缩包也不是文件夹');
+      }
+
+      root = locateBackupRoot(root);
+      const manifestFile = path.join(root, 'manifest.json');
+      if (!fs.existsSync(manifestFile)) {
+        throw new Error('所选文件夹不是文火完整数据包：缺少 manifest.json。若只想导入单本书稿，请使用书架上的「导入书稿」');
+      }
+      let manifest;
+      try {
+        manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+      } catch (err) {
+        throw new Error(`数据包 manifest.json 无法解析：${err.message}`);
+      }
+      if (!manifest || manifest.kind !== FULL_BACKUP_KIND) {
+        throw new Error('所选数据不是文火完整数据包，无法导入');
+      }
+      if (Number(manifest.schemaVersion) > FULL_BACKUP_SCHEMA) {
+        throw new Error(`数据包版本较新（schemaVersion ${manifest.schemaVersion}），请先升级文火后再导入`);
+      }
+
+      let importedSettings = null;
+      const settingsFile = path.join(root, 'settings.json');
+      if (fs.existsSync(settingsFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+          if (isPlainObject(parsed)) importedSettings = parsed;
+        } catch (_) {
+          importedSettings = null;
+        }
+      }
+
+      const targetDir = path.resolve(String(this.settings.defaultSaveDir || this.defaultBooksDir));
+      fs.mkdirSync(targetDir, { recursive: true });
+      const booksRoot = path.join(root, 'books');
+      const entries = Array.isArray(manifest.books) ? manifest.books : [];
+      const imported = [];
+      const skipped = [];
+      const seenIds = new Set();
+
+      for (const entry of entries) {
+        const folderName = String(entry && entry.folderName ? entry.folderName : '');
+        const label = String(entry && entry.title ? entry.title : folderName || '未命名书稿');
+        if (
+          !folderName ||
+          folderName !== path.basename(folderName) ||
+          folderName === '.' ||
+          folderName === '..' ||
+          /[\\/]/.test(folderName)
+        ) {
+          skipped.push({ title: label, reason: '数据包中的书稿目录名无效' });
+          continue;
+        }
+        const srcFolder = path.join(booksRoot, folderName);
+        if (!fs.existsSync(path.join(srcFolder, '.meta', 'book.sqlite'))) {
+          skipped.push({ title: label, reason: '书稿缺少 .meta/book.sqlite' });
+          continue;
+        }
+        const declaredId = String(entry && entry.id ? entry.id : '');
+        if (declaredId) {
+          if (seenIds.has(declaredId)) {
+            skipped.push({ title: label, reason: '数据包内存在重复书稿' });
+            continue;
+          }
+          const existing = this._registryRow(declaredId);
+          if (existing && fs.existsSync(path.join(existing.folder_path, '.meta', 'book.sqlite'))) {
+            seenIds.add(declaredId);
+            skipped.push({ title: label, reason: '本机已存在同编号书稿，未覆盖' });
+            continue;
+          }
+        }
+
+        const safeName = sanitizeFileName(folderName, '书稿');
+        const destFolder = uniqueFolderPath(targetDir, safeName);
+        try {
+          copyDirRecursive(srcFolder, destFolder);
+          const state = await this.importBookFolder(destFolder);
+          const actualId = state.info.id;
+          if (seenIds.has(actualId)) {
+            try {
+              fs.rmSync(destFolder, { recursive: true, force: true });
+            } catch (_) {
+              // ignore
+            }
+            skipped.push({ title: label, reason: '数据包内存在重复书稿' });
+            continue;
+          }
+          seenIds.add(actualId);
+          imported.push({ id: actualId, title: state.info.title || '未命名书稿' });
+        } catch (err) {
+          try {
+            fs.rmSync(destFolder, { recursive: true, force: true });
+          } catch (_) {
+            // ignore
+          }
+          skipped.push({ title: label, reason: err.message });
+        }
+      }
+
+      let settingsRestored = false;
+      if (importedSettings) {
+        const currentDefaultSaveDir = this.settings.defaultSaveDir;
+        const patch = { ...importedSettings };
+        delete patch.defaultSaveDir;
+        const merged = deepMerge(this.settings, patch);
+        merged.defaultSaveDir = currentDefaultSaveDir;
+        const importedLast = String(importedSettings.lastOpenedBookId || '');
+        if (importedLast) {
+          const row = this._registryRow(importedLast);
+          merged.lastOpenedBookId =
+            row && fs.existsSync(path.join(row.folder_path, '.meta', 'book.sqlite')) ? importedLast : '';
+        } else {
+          merged.lastOpenedBookId = '';
+        }
+        this.settings = this._normalizeSettings(merged);
+        this._saveSettings();
+        this._scheduleAutoBackup();
+        settingsRestored = true;
+      }
+
+      return {
+        sourceType,
+        booksImported: imported.length,
+        booksSkipped: skipped.length,
+        importedBooks: imported,
+        skippedBooks: skipped,
+        settingsRestored,
+        targetDir,
+      };
+    } finally {
+      if (tempDir) {
+        try {
+          fs.rmSync(tempDir, { recursive: true, force: true });
+        } catch (_) {
+          // ignore
+        }
+      }
+    }
+  }
+
+  async autoBackupBook(bookId) {
+    const store = await this.getBook(bookId);
+    const state = store.getState();
+    const dir = path.join(store.folderPath, '04_导出备份', '自动备份');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
+    const bookSlug = sanitizeFileName(state.info.title || '未命名书稿', '未命名书稿').slice(0, 24);
+    const dest = path.join(dir, `auto-${bookSlug}-${stamp}.zip`);
+    await this.createBackupArchive(bookId, dest);
+    const retention = this.settings.autoBackup.retention;
+    const files = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isFile() && /^auto-.*\.zip$/.test(d.name))
+      .map((d) => ({ name: d.name, mtime: fs.statSync(path.join(dir, d.name)).mtimeMs }))
+      .sort((a, b) => b.mtime - a.mtime);
+    for (const extra of files.slice(retention)) {
+      try {
+        fs.unlinkSync(path.join(dir, extra.name));
+      } catch (_) {
+        // ignore
+      }
+    }
+    return dest;
+  }
+
+  async runAutoBackup() {
+    if (!this.settings.autoBackup.enabled) return;
+    const intervalMs = this.settings.autoBackup.intervalMinutes * 60 * 1000;
+    const rows = this._registryRows();
+    for (const row of rows) {
+      try {
+        if (!fs.existsSync(row.folder_path)) continue;
+        const dir = path.join(row.folder_path, '04_导出备份', '自动备份');
+        let last = 0;
+        if (fs.existsSync(dir)) {
+          for (const name of fs.readdirSync(dir)) {
+            if (!/^auto-.*\.zip$/.test(name)) continue;
+            try {
+              last = Math.max(last, fs.statSync(path.join(dir, name)).mtimeMs);
+            } catch (_) {
+              // ignore
+            }
+          }
+        }
+        if (!last || Date.now() - last >= intervalMs) await this.autoBackupBook(row.book_id);
+      } catch (err) {
+        if (typeof this.autoBackupErrorHandler === 'function') this.autoBackupErrorHandler(err);
+      }
+    }
+  }
+
+  startAutoBackup(onError) {
+    this.autoBackupErrorHandler = onError || null;
+    this._scheduleAutoBackup();
+  }
+
+  stopAutoBackup() {
+    if (this.autoBackupTimer) {
+      clearInterval(this.autoBackupTimer);
+      this.autoBackupTimer = null;
+    }
+  }
+
+  _scheduleAutoBackup() {
+    this.stopAutoBackup();
+    if (!this.settings || !this.settings.autoBackup.enabled) return;
+    this.autoBackupTimer = setInterval(() => {
+      this.runAutoBackup().catch(() => {});
+    }, 60 * 1000);
+    setTimeout(() => {
+      if (this.settings.autoBackup.enabled) this.runAutoBackup().catch(() => {});
+    }, 2500);
+  }
+
+  // ---------- 设定卡片与灵感碎片（书稿目录内的 JSON 文件） ----------
+
+  async _auxDir(bookId, sub) {
+    const store = await this.getBook(bookId);
+    const dir = path.join(store.folderPath, sub);
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  async listCards(bookId) {
+    const dir = await this._auxDir(bookId, '02_设定资料');
+    const cards = [];
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue;
+      const card = safeJsonRead(path.join(dir, name), null);
+      if (card && typeof card === 'object' && card.id) cards.push(card);
+    }
+    cards.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    return cards;
+  }
+
+  async saveCard(bookId, input) {
+    const dir = await this._auxDir(bookId, '02_设定资料');
+    const now = nowIso();
+    const id = /^[a-zA-Z0-9_-]+$/.test(String(input.id || '')) ? input.id : createId('card');
+    const existing = safeJsonRead(path.join(dir, `${id}.json`), null);
+    const fields = Array.isArray(input.fields)
+      ? input.fields
+          .map((f) => ({ key: String((f && f.key) || '').trim().slice(0, 40), value: String((f && f.value) || '').trim().slice(0, 4000) }))
+          .filter((f) => f.key || f.value)
+      : [];
+    const card = {
+      id,
+      kind: String(input.kind || '人物').trim().slice(0, 20) || '人物',
+      title: String(input.title || '').trim().slice(0, 80),
+      fields,
+      createdAt: existing && existing.createdAt ? existing.createdAt : now,
+      updatedAt: now,
+    };
+    atomicWriteFile(path.join(dir, `${id}.json`), JSON.stringify(card, null, 2));
+    return this.listCards(bookId);
+  }
+
+  async deleteCard(bookId, cardId) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(String(cardId || ''))) throw new Error('无效的卡片编号');
+    const dir = await this._auxDir(bookId, '02_设定资料');
+    const file = path.join(dir, `${cardId}.json`);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    return this.listCards(bookId);
+  }
+
+  async listInspirations(bookId) {
+    const dir = await this._auxDir(bookId, '03_灵感碎片池');
+    const items = [];
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue;
+      const item = safeJsonRead(path.join(dir, name), null);
+      if (item && typeof item === 'object' && item.id) items.push(item);
+    }
+    items.sort((a, b) => {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+    });
+    return items;
+  }
+
+  async saveInspiration(bookId, input) {
+    const dir = await this._auxDir(bookId, '03_灵感碎片池');
+    const now = nowIso();
+    const id = /^[a-zA-Z0-9_-]+$/.test(String(input.id || '')) ? input.id : createId('insp');
+    const existing = safeJsonRead(path.join(dir, `${id}.json`), null);
+    const item = {
+      id,
+      text: String(input.text || '').trim().slice(0, 8000),
+      pinned: !!input.pinned,
+      createdAt: existing && existing.createdAt ? existing.createdAt : now,
+      updatedAt: now,
+    };
+    if (!item.text) throw new Error('灵感内容不能为空');
+    atomicWriteFile(path.join(dir, `${id}.json`), JSON.stringify(item, null, 2));
+    return this.listInspirations(bookId);
+  }
+
+  async deleteInspiration(bookId, itemId) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(String(itemId || ''))) throw new Error('无效的灵感编号');
+    const dir = await this._auxDir(bookId, '03_灵感碎片池');
+    const file = path.join(dir, `${itemId}.json`);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    return this.listInspirations(bookId);
+  }
+
+  // ---------- 外部 txt / md 导入为章节 ----------
+
+  async importDroppedFiles(bookId, volumeId, files) {
+    const store = await this.getBook(bookId);
+    if (!Array.isArray(files) || !files.length) throw new Error('没有可导入的文件');
+    let state = store.getState();
+    let targetVolumeId = volumeId;
+    if (!targetVolumeId || !state.volumes.some((v) => v.id === targetVolumeId)) {
+      targetVolumeId = state.volumes[0] ? state.volumes[0].id : null;
+    }
+    if (!targetVolumeId) {
+      const created = store.createVolume();
+      targetVolumeId = created.volumeId;
+    }
+    const createdIds = [];
+    const skipped = [];
+    for (const file of files) {
+      const name = String(file && file.name ? file.name : '未命名.txt');
+      const ext = path.extname(name).toLowerCase();
+      if (!['.txt', '.md', '.markdown'].includes(ext)) {
+        skipped.push(name);
+        continue;
+      }
+      const text = decodeBuffer(file.bytes);
+      const content = ext === '.txt' ? txtToMarkdown(text) : text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+      const title = path.basename(name, ext).trim().slice(0, 100);
+      const created = store.createChapter(targetVolumeId);
+      store.updateChapter(created.chapterId, { title });
+      store.saveChapter(created.chapterId, content, countWords(content));
+      createdIds.push(created.chapterId);
+    }
+    state = store.getState();
+    return { state, createdChapterIds: createdIds, skipped, volumeId: targetVolumeId };
+  }
+}
+
+module.exports = {
+  Library,
+  DEFAULT_SETTINGS,
+  DEFAULT_SHORTCUTS,
+  sanitizeFileName,
+  buildRegex,
+};
