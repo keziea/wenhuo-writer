@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-Setup-1.4.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.0 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-1.4.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-Setup-1.4.1.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.1 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-1.4.1-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-Setup-1.4.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-Setup-1.4.1.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-1.4.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.1/Wenhuo-1.4.1-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.4.0</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.4.1</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录（选 `E:\` 或 `E:\Apps` 时自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录）并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录（选 `E:\` 或 `E:\Apps` 时自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录）并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.1-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.4.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.4.1](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.1)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -63,8 +63,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.4.0.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.4.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.4.1.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.4.1-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.1-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -78,14 +78,25 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.4.0.exe` | `5cb72afcf0a0a2268dc8a1560ede50aea1e28c2dce2ec4e77a08909f825b893e` |
-| `Wenhuo-1.4.0-Portable.7z` | `8b838a2b95b95bd68a3766e1812ab4bc46ae202008d192c042d821db613f9716` |
+| `Wenhuo-Setup-1.4.1.exe` | `2ac761e08e19f0b66f45c97c76f322f740d4c20765864caafcd27e9628027c25` |
+| `Wenhuo-1.4.1-Portable.7z` | `e47c38deae8a411a3793262b24c4b4db4c9e9f3bfdbf9e5c541a9c227e1b0c7b` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.4.1 · 2026-12-16
+
+**修复**
+- 修复专注模式下光标位于正文编辑区时按 `Esc` 无法退出的问题：ProseMirror 会拦截并阻止自身失焦前的 `Esc` 事件，现在改为在窗口捕获阶段优先处理退出专注，正文、章节名、源码视图与工具栏焦点下都能一次退出。
+- 专注模式退出时同步退出原生全屏；修复在专注模式中通过 `Ctrl+N` 开新书 / 切换书稿后界面已退出专注但窗口仍停留在全屏的问题。
+- 专注模式下若先打开了设置、快照等弹窗或右键菜单，按 `Esc` 会先关闭最上层弹窗 / 菜单，再按一次才退出专注，不会连关两层。
+- 「开新书」弹窗在创建书稿过程中按 `Esc` 不会再消失，避免书稿创建到一半界面被关掉。
+
+**优化**
+- 端到端回归加强专注模式断言：覆盖「光标在正文内按 `Esc`」「快捷键进入专注后按 `Esc`」以及原生全屏状态同步退出；安装版与绿色便携版同步升级到 V1.4.1 并更新校验值。
 
 ### V1.4.0 · 2026-12-16
 
@@ -205,7 +216,7 @@ node tests\e2e.cjs             # Electron 端到端冒烟（21 阶段，隔离 .
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.0.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.1.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 

@@ -236,6 +236,8 @@ export const useAppStore = defineStore('app', () => {
   async function openBookById(bookId: string) {
     const ok = await flushSave();
     if (!ok) return;
+    // 从专注模式里开新书 / 切换书稿时，同步退出原生全屏，避免界面已退出专注但窗口仍全屏
+    if (focusMode.value) await setFocusMode(false);
     try {
       const state = await api.openBook(bookId);
       currentBook.value = state;

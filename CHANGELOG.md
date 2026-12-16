@@ -2,6 +2,27 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.4.1] — 2026-12-16
+
+专注模式与弹出层键盘逻辑修复。修复 ProseMirror 拦截 `Esc` 导致正文内无法退出专注、专注中开新书后原生全屏未退出，以及开新书创建过程中 `Esc` 误关弹窗的问题；不改动数据结构，不新增联网或 AI 能力。
+
+### 修复
+
+- **正文内 `Esc` 无法退出专注**：`EditorPane.vue` 的 ProseMirror 会在自身 keydown 中对 `Esc` 调用 `preventDefault()`，原 `WriterView.vue` 的冒泡阶段监听因 `e.defaultPrevented` 直接跳过。现改为 `onFocusEscape` 在 `window` 捕获阶段先于编辑器处理，`preventDefault + stopPropagation` 后退出专注；正文、章节名输入框、源码视图与工具栏焦点下均可一次退出。
+- **专注模式与弹窗 / 右键菜单的 `Esc` 层级**：捕获监听先检查输入法组合态、快捷键录制态、`anyModalOpen`、`modalStack` 与 `.context-menu`；有弹窗或菜单时让它们先响应 `Esc`，关闭后再按一次才退出专注。
+- **专注模式开新书后窗口仍全屏**：`stores/app.ts` 的 `openBookById` 在退出专注前先调用 `setFocusMode(false)`，同步发送 `setFullscreen(false)`，避免界面已退出专注但原生窗口仍停留在全屏。
+- **创建书稿中误关弹窗**：`NewBookModal.vue` 增加 `:close-on-escape="!creating"`，与「数据迁移」「设置」弹窗的忙碌态保护保持一致。
+
+### 验证
+
+- `npm run build:renderer` 成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.1）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.1` 两个附件匿名直链 HTTP 200。
+- `tests/e2e.cjs` 的 13b 步骤升级为：进入专注后点击 `.pm-editor` 再按 `Esc`、校验 `BrowserWindow.isFullScreen()` 为 true→false；随后以 `Ctrl+Alt+F` 从正文焦点进入专注并再次按 `Esc` 退出。
+
+### 变更
+
+- 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.1`；`Wenhuo-Setup-1.4.1.exe`（95,799,486 B，SHA-256 `2ac761e08e19f0b66f45c97c76f322f740d4c20765864caafcd27e9628027c25`）、`Wenhuo-1.4.1-Portable.7z`（78,758,100 B，顶层 `Wenhuo-1.4.1-Portable/`，SHA-256 `e47c38deae8a411a3793262b24c4b4db4c9e9f3bfdbf9e5c541a9c227e1b0c7b`）；`release\win-unpacked` 目录版 312,171,407 B。
+- README 下载卡片重渲染为 V1.4.1，下载直链、校验值与「更新与修复记录」同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改；公开仓库仍只含软件源码、文档与虚构演示素材。
+
 ## [1.4.0] — 2026-12-16
 
 全面细节扫描与体验打磨（REQ-063 / FEAT-050）。修复多个交互死角与弹窗、输入法、提示条问题，不改动任何数据结构、不新增联网或 AI 能力。

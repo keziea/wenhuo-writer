@@ -8,6 +8,7 @@ import { useAppStore } from '../stores/app';
 import { useToastStore } from '../stores/toast';
 import { countWords } from '../utils/wordCount';
 import { formatShortcut, normalizeShortcutEvent, shortcutCaptureState, DEFAULT_SHORTCUT_MAP } from '../utils/shortcuts';
+import { modalStack } from '../utils/modalStack';
 import { statusLabel } from '../utils/format';
 import SidebarTree from './SidebarTree.vue';
 import EditorPane from './EditorPane.vue';
@@ -230,13 +231,19 @@ function runAction(action: string) {
   }
 }
 
+function onFocusEscape(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !store.focusMode) return;
+  if (shortcutCaptureState.active || e.isComposing || e.keyCode === 229) return;
+  // 弹窗与右键菜单先处理自己的 Esc；它们关闭后再按一次才退出专注
+  if (anyModalOpen.value || modalStack.length > 0 || document.querySelector('.context-menu')) return;
+  // ProseMirror 会在自身 keydown 中 preventDefault 掉 Esc，必须在捕获阶段先接住
+  e.preventDefault();
+  e.stopPropagation();
+  void store.setFocusMode(false);
+}
+
 function onGlobalKeydown(e: KeyboardEvent) {
   if (shortcutCaptureState.active || e.isComposing || e.keyCode === 229) return;
-  if (e.key === 'Escape' && store.focusMode && !anyModalOpen.value && !e.defaultPrevented) {
-    e.preventDefault();
-    void store.setFocusMode(false);
-    return;
-  }
   if (anyModalOpen.value) return;
   const combo = normalizeShortcutEvent(e);
   if (!combo) return;
@@ -327,11 +334,13 @@ function onBeforeUnload() {
 }
 
 onMounted(() => {
+  window.addEventListener('keydown', onFocusEscape, true);
   window.addEventListener('keydown', onGlobalKeydown);
   window.addEventListener('beforeunload', onBeforeUnload);
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onFocusEscape, true);
   window.removeEventListener('keydown', onGlobalKeydown);
   window.removeEventListener('beforeunload', onBeforeUnload);
   if (store.pendingMarkdown !== null) void store.flushSave();

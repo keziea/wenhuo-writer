@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.4.0');
+    assert.strictEqual(boot.version, '1.4.1');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -380,17 +380,32 @@ async function waitWriter(page) {
     assert.strictEqual(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'ink');
     log('13. 暖色主题默认生效，四主题切换并持久化');
 
-    // 专注模式：隐藏顶栏与两侧栏，Esc 退出
+    // 专注模式：隐藏顶栏与两侧栏；焦点在 ProseMirror 正文里时 Esc 也必须能退出
+    const isFullScreen = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen());
     await page.click('.top-center button:has-text("专注")');
     await sleep(600);
     assert(await page.locator('.writer.is-focus').count() === 1, '专注模式应给写作页加上 is-focus');
     assert.strictEqual(await page.locator('.writer-top').count(), 0, '专注模式应隐藏顶栏');
     assert(await page.locator('.focus-exit').isVisible(), '专注模式应提供退出按钮');
+    await waitFor(async () => (await isFullScreen()) === true, 5000);
+    await page.click('.pm-editor');
     await page.keyboard.press('Escape');
     await page.waitForSelector('.writer-top');
     await sleep(500);
-    assert.strictEqual(await page.locator('.writer.is-focus').count(), 0, 'Esc 应退出专注模式');
-    log('13b. 专注模式进入与 Esc 退出正常');
+    assert.strictEqual(await page.locator('.writer.is-focus').count(), 0, '正文内按 Esc 应退出专注模式');
+    await waitFor(async () => (await isFullScreen()) === false, 5000);
+
+    // 快捷键进入专注（焦点仍在正文），Esc 同样退出
+    await page.click('.pm-editor');
+    await page.keyboard.press('Control+Alt+F');
+    await page.waitForSelector('.writer.is-focus');
+    await waitFor(async () => (await isFullScreen()) === true, 5000);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.writer-top');
+    await sleep(400);
+    assert.strictEqual(await page.locator('.writer.is-focus').count(), 0, '快捷键进入专注后正文内按 Esc 应退出');
+    await waitFor(async () => (await isFullScreen()) === false, 5000);
+    log('13b. 专注模式（正文内 Esc / 快捷键进入）与原生全屏退出正常');
 
     // 返回书架
     await page.click('.writer-top button[aria-label="返回书架"]');

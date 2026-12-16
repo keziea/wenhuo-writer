@@ -83,7 +83,7 @@ async function submit() {
 </script>
 
 <template>
-  <Modal title="开新书" subtitle="所有输入项均可跳过。书名留空时，界面显示「未命名书稿」。" size="wide" :close-on-backdrop="!creating" @close="emit('close')">
+  <Modal title="开新书" subtitle="所有输入项均可跳过。书名留空时，界面显示「未命名书稿」。" size="wide" :close-on-backdrop="!creating" :close-on-escape="!creating" @close="emit('close')">
     <div class="new-book-grid">
       <div class="cover-picker">
         <div class="cover-preview" :class="{ has: !!coverDataUrl }">
