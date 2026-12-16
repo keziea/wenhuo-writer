@@ -10,7 +10,7 @@ export interface ShortcutDef {
 }
 
 export const SHORTCUT_DEFS: ShortcutDef[] = [
-  { id: 'new-book', label: '开新书', group: '书架', defaultKey: 'Ctrl+N' },
+  { id: 'new-book', label: '开新书', group: '全局', defaultKey: 'Ctrl+N' },
   { id: 'open-replace', label: '全书检索替换', group: '写作', defaultKey: 'Ctrl+Shift+F' },
   { id: 'toggle-source', label: '切换源码 / 轻预览', group: '写作', defaultKey: 'Ctrl+Shift+M' },
   { id: 'toggle-focus', label: '切换专注模式', group: '写作', defaultKey: 'Ctrl+Alt+F' },
@@ -37,6 +37,7 @@ const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'OS']);
 
 /** 把键盘事件归一化为持久化字符串，例如 Ctrl+Shift+F */
 export function normalizeShortcutEvent(e: KeyboardEvent): string {
+  if (e.isComposing || e.keyCode === 229) return '';
   if (MODIFIER_KEYS.has(e.key)) return '';
   const parts: string[] = [];
   if (e.ctrlKey) parts.push('Ctrl');

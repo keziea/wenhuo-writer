@@ -11,12 +11,18 @@ const toast = useToastStore();
 <template>
   <Teleport to="body">
     <div class="toast-stack" aria-live="polite">
-      <TransitionGroup name="toast">
-        <div v-for="item in toast.items" :key="item.id" class="toast" :class="item.kind" @click="toast.dismiss(item.id)">
-          <Icon :name="item.kind === 'success' ? 'check' : item.kind === 'error' ? 'warning' : 'info'" :size="15" />
-          <span>{{ item.message }}</span>
-        </div>
-      </TransitionGroup>
+      <div
+        v-for="item in toast.items"
+        :key="item.id"
+        class="toast"
+        :class="item.kind"
+        role="status"
+        title="点击关闭"
+        @click="toast.dismiss(item.id)"
+      >
+        <Icon :name="item.kind === 'success' ? 'check' : item.kind === 'error' ? 'warning' : 'info'" :size="15" />
+        <span>{{ item.message }}</span>
+      </div>
     </div>
   </Teleport>
 </template>
@@ -24,7 +30,7 @@ const toast = useToastStore();
 <style scoped>
 .toast-stack {
   position: fixed;
-  top: 16px;
+  bottom: 16px;
   left: 50%;
   z-index: 2000;
   transform: translateX(-50%);
@@ -44,12 +50,24 @@ const toast = useToastStore();
   border-radius: 10px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-3);
   color: var(--text-strong);
   font-size: var(--fs-13);
   pointer-events: auto;
   cursor: pointer;
   user-select: none;
+  animation: toast-in 0.16s var(--ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .toast.success :deep(.icon) {
@@ -62,18 +80,5 @@ const toast = useToastStore();
 
 .toast.info :deep(.icon) {
   color: var(--accent);
-}
-
-.toast-enter-active,
-.toast-leave-active {
-  transition:
-    opacity var(--dur-base) var(--ease-out),
-    transform var(--dur-base) var(--ease-out);
-}
-
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translateY(-8px) scale(0.97);
 }
 </style>

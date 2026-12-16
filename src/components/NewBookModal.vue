@@ -53,6 +53,12 @@ async function pickDir() {
   }
 }
 
+function onTitleEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  void submit();
+}
+
 async function submit() {
   if (creating.value) return;
   creating.value = true;
@@ -99,7 +105,7 @@ async function submit() {
       <div class="form-col">
         <label class="field">
           <span class="field-label">书名 <span class="optional">可留空</span></span>
-          <input v-model="title" class="input" type="text" maxlength="120" placeholder="未命名书稿" autofocus />
+          <input v-model="title" class="input" type="text" maxlength="120" placeholder="未命名书稿" autofocus @keydown.enter="onTitleEnter" />
         </label>
 
         <div class="field">

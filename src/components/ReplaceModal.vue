@@ -53,6 +53,12 @@ watch([query, replacement], () => {
   doneMessage.value = '';
 });
 
+function onInputEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  void runPreview();
+}
+
 async function runPreview() {
   const bookId = store.currentBookId;
   if (!bookId) return;
@@ -132,7 +138,7 @@ onMounted(() => {
             class="input"
             type="text"
             placeholder="要查找的文字或正则表达式"
-            @keydown.enter.prevent="runPreview"
+            @keydown.enter="onInputEnter"
           />
         </label>
         <label class="field">
@@ -142,7 +148,7 @@ onMounted(() => {
             class="input"
             type="text"
             placeholder="留空表示删除；正则模式支持 $1 引用分组"
-            @keydown.enter.prevent="runPreview"
+            @keydown.enter="onInputEnter"
           />
         </label>
         <div class="option-row">

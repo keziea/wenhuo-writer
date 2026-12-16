@@ -192,7 +192,7 @@ async function runExport() {
 </script>
 
 <template>
-  <Modal title="导出书稿" subtitle="支持 Markdown、TXT、EPUB、HTML；可导出整书、按卷勾选或按章勾选，原始分章文件不受影响" @close="emit('close')">
+  <Modal title="导出书稿" subtitle="支持 Markdown、TXT、EPUB、HTML；可导出整书、按卷勾选或按章勾选，原始分章文件不受影响" size="wide" @close="emit('close')">
     <div class="export-form">
       <section class="export-block">
         <div class="block-label">导出范围</div>

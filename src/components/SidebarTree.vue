@@ -296,6 +296,18 @@ function cancelEdit() {
   editingKey.value = null;
 }
 
+function onEditEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  (e.target as HTMLInputElement).blur();
+}
+
+function onEditEsc(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  cancelEdit();
+}
+
 async function addChapter(volumeId: string) {
   try {
     expanded.add(volumeId);
@@ -535,8 +547,8 @@ onBeforeUnmount(() => {
                     draggable="false"
                     @click.stop
                     @blur="commitEdit(row)"
-                    @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-                    @keydown.esc.prevent="cancelEdit"
+                    @keydown.enter="onEditEnter"
+                    @keydown.esc="onEditEsc"
                   />
                 </template>
                 <template v-else>
@@ -583,8 +595,8 @@ onBeforeUnmount(() => {
                     draggable="false"
                     @click.stop
                     @blur="commitEdit(row)"
-                    @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-                    @keydown.esc.prevent="cancelEdit"
+                    @keydown.enter="onEditEnter"
+                    @keydown.esc="onEditEsc"
                   />
                 </template>
                 <template v-else>

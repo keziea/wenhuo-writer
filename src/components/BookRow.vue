@@ -29,7 +29,8 @@ function openMenu(e: MouseEvent) {
     role="button"
     :aria-label="`打开书稿 ${title}`"
     @click="emit('open', props.book)"
-    @keydown.enter="emit('open', props.book)"
+    @keydown.enter.self="emit('open', props.book)"
+    @keydown.space.self.prevent="emit('open', props.book)"
     @contextmenu.prevent="emit('menu', { book: props.book, x: $event.clientX, y: $event.clientY })"
   >
     <div class="mini-cover" :style="props.book.coverDataUrl ? undefined : gradient">

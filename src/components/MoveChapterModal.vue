@@ -27,12 +27,22 @@ const volumeChoices = computed(() =>
   })
 );
 
+const originalPosition = computed(() => {
+  const list = (store.currentBook?.chapters || []).filter((c) => c.volumeId === props.chapter.volumeId);
+  const idx = list.findIndex((c) => c.id === props.chapter.id);
+  return Math.max(0, idx);
+});
+
 const targetSiblings = computed(() => {
   const all = (store.currentBook?.chapters || []).filter((c) => c.volumeId === targetVolumeId.value);
   return all.filter((c) => c.id !== props.chapter.id);
 });
 
-const position = ref(targetSiblings.value.length + 1);
+// 默认停在该章当前所在的位置：同卷内打开后不会误选成「末尾」
+const position = ref(Math.max(1, originalPosition.value + 1));
+const isNoop = computed(
+  () => targetVolumeId.value === props.chapter.volumeId && Math.max(0, position.value - 1) === originalPosition.value
+);
 
 const positionChoices = computed(() => {
   const list = targetSiblings.value;
@@ -61,12 +71,15 @@ const sourceLabel = computed(() => {
 const targetVolume = computed(() => volumes.value.find((v) => v.id === targetVolumeId.value));
 
 function onVolumeChange() {
-  position.value = targetSiblings.value.length + 1;
+  position.value =
+    targetVolumeId.value === props.chapter.volumeId
+      ? originalPosition.value + 1
+      : targetSiblings.value.length + 1;
 }
 
 async function submit() {
   const bookId = store.currentBookId;
-  if (!bookId || moving.value) return;
+  if (!bookId || moving.value || isNoop.value) return;
   if (!volumes.value.some((v) => v.id === targetVolumeId.value)) {
     error.value = '目标卷不存在，请重新选择。';
     return;
@@ -115,7 +128,13 @@ async function submit() {
     </div>
     <template #footer>
       <button class="btn" type="button" @click="emit('close')">取消</button>
-      <button class="btn btn-primary" type="button" :disabled="moving" @click="submit">
+      <button
+        class="btn btn-primary"
+        type="button"
+        :disabled="moving || isNoop"
+        :title="isNoop ? '请选择不同的目标卷或位置' : ''"
+        @click="submit"
+      >
         <Icon name="move" :size="14" />
         {{ moving ? '移动中…' : '确认移动' }}
       </button>

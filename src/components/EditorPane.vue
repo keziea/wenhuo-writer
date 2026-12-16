@@ -7,7 +7,7 @@ import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
 import { EditorView, Decoration, DecorationSet } from 'prosemirror-view';
 import { keymap } from 'prosemirror-keymap';
 import { history, undo, redo } from 'prosemirror-history';
-import { baseKeymap, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
+import { baseKeymap, lift, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
 import { defaultMarkdownParser, defaultMarkdownSerializer, schema } from 'prosemirror-markdown';
 import { api } from '../api';
 import { useAppStore } from '../stores/app';
@@ -201,6 +201,20 @@ async function commitTitle() {
   }
 }
 
+function onTitleEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  (e.target as HTMLInputElement).blur();
+}
+
+function inBlockquote(state: EditorState) {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    if ($from.node(depth).type === schema.nodes.blockquote) return true;
+  }
+  return false;
+}
+
 function format(kind: 'bold' | 'italic' | 'h2' | 'paragraph' | 'quote') {
   if (!view || store.editorMode !== 'preview') return;
   const command =
@@ -212,7 +226,9 @@ function format(kind: 'bold' | 'italic' | 'h2' | 'paragraph' | 'quote') {
           ? setBlockType(schema.nodes.heading, { level: 2 })
           : kind === 'paragraph'
             ? setBlockType(schema.nodes.paragraph)
-            : wrapIn(schema.nodes.blockquote);
+            : inBlockquote(view.state)
+              ? lift
+              : wrapIn(schema.nodes.blockquote);
   command(view.state, view.dispatch, view);
   view.focus();
 }
@@ -307,7 +323,7 @@ onBeforeUnmount(() => {
               aria-label="章节名，可留空"
               @focus="onTitleFocus"
               @blur="commitTitle"
-              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+              @keydown.enter="onTitleEnter"
             />
             <div class="heading-side">
               <span class="chapter-volume" :title="volumeLabel">{{ volumeLabel }}</span>
@@ -317,7 +333,7 @@ onBeforeUnmount(() => {
                 <span class="fmt-sep" aria-hidden="true" />
                 <button class="fmt-btn text" type="button" title="二级标题" @mousedown.prevent @click="format('h2')">标题</button>
                 <button class="fmt-btn text" type="button" title="正文段落" @mousedown.prevent @click="format('paragraph')">正文</button>
-                <button class="fmt-btn text" type="button" title="引用块" @mousedown.prevent @click="format('quote')">引用</button>
+                <button class="fmt-btn text" type="button" title="引用块（再点一次取消引用）" @mousedown.prevent @click="format('quote')">引用</button>
               </div>
             </div>
           </header>

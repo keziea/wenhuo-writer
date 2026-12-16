@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.3.2');
+    assert.strictEqual(boot.version, '1.4.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -166,6 +166,14 @@ async function waitWriter(page) {
     assert(treeIndent.delta >= 8 && treeIndent.delta <= 20, `章行相对卷行缩进不合理：${treeIndent.delta}px`);
     assert(treeIndent.railGap >= 8, `章行文字与层级导轨间距过小：${treeIndent.railGap}px`);
     log(`3b2. 目录层级清晰：章行相对卷行缩进 ${treeIndent.delta}px，并带左侧层级导轨`);
+
+    // 全局快捷键：写作页内也能用 Ctrl+N 直接开新书（Esc 取消，不丢当前书稿）
+    await page.keyboard.press('Control+n');
+    await page.waitForSelector('.modal:has-text("开新书")');
+    await page.keyboard.press('Escape');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    assert((await page.textContent('.chapter-ordinal')).trim() === '第1章', '取消开新书后应仍停留在当前书稿');
+    log('3b3. 写作页全局快捷键 Ctrl+N 可打开开新书弹窗并安全取消');
 
     // 目录卷名：第N卷 + 自定义卷名，可显式编辑
     const firstVolSeq = (await page.textContent('.volume-row .row-seq')).trim();
@@ -266,6 +274,12 @@ async function waitWriter(page) {
     await page.waitForSelector('.preview-content');
     await page.click('.snap-preview .btn-primary');
     await page.waitForSelector('.modal:has-text("确认回滚")');
+    assert.strictEqual(await page.locator('.modal').count(), 2, '快照弹窗上应叠加确认弹窗');
+    await page.keyboard.press('Escape');
+    await waitFor(async () => (await page.locator('.modal').count()) === 1);
+    assert.strictEqual(await page.locator('.modal:has-text("版本快照")').count(), 1, 'Esc 只应关闭最上层的确认弹窗');
+    await page.click('.snap-preview .btn-primary');
+    await page.waitForSelector('.modal:has-text("确认回滚")');
     await page.click('button:has-text("确认回滚")');
     await waitFor(async () => (await page.locator('.modal').count()) === 0);
     await sleep(700);
@@ -274,7 +288,7 @@ async function waitWriter(page) {
     log('8. 快照预览与回滚成功');
 
     // 全书检索替换
-    await page.click('.writer-top button[title="全书检索与替换"]');
+    await page.click('.writer-top button[aria-label="全书检索与替换"]');
     await page.waitForSelector('.modal:has-text("全书检索与替换")');
     await page.fill('.replace-inputs input >> nth=0', '测试');
     await page.click('button:has-text("预览命中")');
@@ -348,7 +362,7 @@ async function waitWriter(page) {
     // 主题切换（默认炉火 → 暖纸 → 玄墨）
     assert.strictEqual(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'ember', '默认主题应为暖色炉火');
     await page.screenshot({ path: path.join(E2E_DIR, '03-writer-ember.png') });
-    await page.click('.writer-top button[title="设置"]');
+    await page.click('.writer-top button[aria-label="设置"]');
     await page.waitForSelector('.modal:has-text("设置")');
     assert.strictEqual(await page.locator('.theme-card').count(), 4, '设置中应提供四套主题');
     await page.click('.theme-card:has-text("暖纸")');
@@ -357,7 +371,7 @@ async function waitWriter(page) {
     await sleep(400);
     assert.strictEqual(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'parchment');
     await page.screenshot({ path: path.join(E2E_DIR, '03b-writer-parchment.png') });
-    await page.click('.writer-top button[title="设置"]');
+    await page.click('.writer-top button[aria-label="设置"]');
     await page.waitForSelector('.modal:has-text("设置")');
     await page.click('.theme-card:has-text("玄墨")');
     await page.click('.modal-foot .btn-primary:has-text("保存设置")');
@@ -428,19 +442,20 @@ async function waitWriter(page) {
     await page.click('.resume-chip');
     await waitWriter(page);
     await sleep(500);
+    // V1.4.0：重新打开书稿时回到上次停留的章节（关窗前停留在「拖入测试」）
+    const activeChapterText = await page.textContent('.chapter-row.active');
+    assert(activeChapterText.includes('拖入测试'), `重启后应回到上次章节，实际为：${activeChapterText}`);
     const bodyText = await page.textContent('.ProseMirror');
-    assert(bodyText.includes('第一段验证文字'), '重启后正文应保留替换后的内容');
-    assert(bodyText.includes('源码视图追加一行'), '重启后正文应保留源码视图输入');
-    assert(bodyText.includes('灵感句：雨夜旧码头有人提着灯。'), '重启后正文应保留插入的灵感句');
+    assert(bodyText.includes('拖入章节第一行'), '重启后正文应保留上次章节内容');
     assert.strictEqual(await page.locator('.setting-card').count(), 1, '设定卡片应持久化');
-    log('17. 重启后书稿、正文、当前章与设定卡片均持久化');
+    log('17. 重启后书稿、正文、上次章节与设定卡片均持久化');
 
     // 导出（stub 保存对话框）：整书 Markdown、按章 TXT、整书 EPUB
     const exportPath = path.join(E2E_DIR, 'export-book.md');
     await app.evaluate(({ dialog }, p) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
     }, exportPath);
-    await page.click('.writer-top button[title="导出书稿"]');
+    await page.click('.writer-top button[aria-label="导出书稿"]');
     await page.waitForSelector('.modal:has-text("导出书稿")');
     await page.click('.choice-card:has-text("整书")');
     await page.click('.modal-foot .btn-primary');
@@ -457,7 +472,7 @@ async function waitWriter(page) {
     await app.evaluate(({ dialog }, p) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
     }, chapterTxtPath);
-    await page.click('.writer-top button[title="导出书稿"]');
+    await page.click('.writer-top button[aria-label="导出书稿"]');
     await page.waitForSelector('.modal:has-text("导出书稿")');
     await page.click('.modal .choice-card:has-text("按章")');
     await page.waitForSelector('.modal .picker');
@@ -478,7 +493,7 @@ async function waitWriter(page) {
     await app.evaluate(({ dialog }, p) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
     }, epubPath);
-    await page.click('.writer-top button[title="导出书稿"]');
+    await page.click('.writer-top button[aria-label="导出书稿"]');
     await page.waitForSelector('.modal:has-text("导出书稿")');
     await page.click('.modal .choice-card:has-text("按卷")');
     await page.waitForSelector('.modal .picker .pick-row');

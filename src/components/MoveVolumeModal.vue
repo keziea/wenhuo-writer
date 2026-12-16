@@ -18,6 +18,7 @@ const volumes = computed(() => store.currentBook?.volumes || []);
 const others = computed(() => volumes.value.filter((v) => v.id !== props.volume.id));
 const originalIndex = computed(() => Math.max(0, volumes.value.findIndex((v) => v.id === props.volume.id)));
 const position = ref(Math.min(originalIndex.value + 1, others.value.length + 1));
+const isNoop = computed(() => Math.max(0, position.value - 1) === Math.min(originalIndex.value, others.value.length));
 const moving = ref(false);
 const error = ref('');
 
@@ -36,7 +37,7 @@ const positionChoices = computed(() => {
 
 async function submit() {
   const bookId = store.currentBookId;
-  if (!bookId || moving.value) return;
+  if (!bookId || moving.value || isNoop.value) return;
   const idx = Math.max(0, Math.min(position.value - 1, others.value.length));
   moving.value = true;
   error.value = '';
@@ -75,7 +76,13 @@ async function submit() {
     </div>
     <template #footer>
       <button class="btn" type="button" @click="emit('close')">取消</button>
-      <button class="btn btn-primary" type="button" :disabled="moving" @click="submit">
+      <button
+        class="btn btn-primary"
+        type="button"
+        :disabled="moving || isNoop"
+        :title="isNoop ? (others.length ? '请选择新的位置' : '只有一卷时无需移动') : ''"
+        @click="submit"
+      >
         <Icon name="move" :size="14" />
         {{ moving ? '移动中…' : '确认移动' }}
       </button>

@@ -37,6 +37,11 @@ const chapterLabel = computed(() => {
 });
 
 const canCreateSnapshot = computed(() => !!chapterId.value && !!store.chapterContent.trim() && !creating.value);
+const createDisabledReason = computed(() => {
+  if (!chapterId.value) return '请先选择一章';
+  if (!store.chapterContent.trim()) return '当前章节还没有正文';
+  return creating.value ? '正在创建快照' : '为当前内容存一份快照';
+});
 
 function reasonLabel(reason: string) {
   if (reason === 'manual') return '手动';
@@ -172,7 +177,7 @@ onMounted(() => {
   <Modal title="版本快照" :subtitle="`当前章节：${chapterLabel}`" size="xwide" @close="emit('close')">
     <div class="snap-toolbar">
       <p class="snap-hint">自动快照在连续写作约 5 分钟后生成，每章最多保留 60 份；回滚与全书替换前也会自动留底。</p>
-      <button class="btn btn-primary" type="button" :disabled="!canCreateSnapshot" @click="createSnapshot">
+      <button class="btn btn-primary" type="button" :disabled="!canCreateSnapshot" :title="createDisabledReason" @click="createSnapshot">
         <Icon name="save" :size="14" />
         {{ creating ? '创建中…' : '为当前内容存一份快照' }}
       </button>
@@ -185,16 +190,20 @@ onMounted(() => {
         <div v-if="loading" class="snap-empty">正在读取快照…</div>
         <div v-else-if="!snapshots.length" class="snap-empty">
           <Icon name="history" :size="22" />
-          <p>本章还没有快照。写一段后点右上角手动存一份。</p>
+          <p>本章还没有快照。写一段正文后，点上方「为当前内容存一份快照」即可留底。</p>
         </div>
         <div v-else class="snap-list">
-          <button
+          <div
             v-for="s in snapshots"
             :key="s.id"
             class="snap-item"
             :class="{ active: preview?.id === s.id }"
-            type="button"
+            role="button"
+            tabindex="0"
+            :aria-label="`查看 ${formatFullDateTime(s.createdAt)} 的快照`"
             @click="openPreview(s)"
+            @keydown.enter.self="openPreview(s)"
+            @keydown.space.self.prevent="openPreview(s)"
           >
             <span class="snap-reason" :class="s.reason">{{ reasonLabel(s.reason) }}</span>
             <span class="snap-meta">
@@ -202,28 +211,14 @@ onMounted(() => {
               <small>{{ formatWords(s.wordCount) }}</small>
             </span>
             <span class="snap-item-actions">
-              <span
-                class="mini-btn"
-                role="button"
-                tabindex="0"
-                title="回滚到此快照"
-                @click.stop="askRestore(s)"
-                @keydown.enter.stop="askRestore(s)"
-              >
+              <button class="mini-btn" type="button" title="回滚到此快照" @click.stop="askRestore(s)">
                 <Icon name="restore" :size="13" />
-              </span>
-              <span
-                class="mini-btn danger"
-                role="button"
-                tabindex="0"
-                title="删除快照"
-                @click.stop="confirmDelete = s"
-                @keydown.enter.stop="confirmDelete = s"
-              >
+              </button>
+              <button class="mini-btn danger" type="button" title="删除快照" @click.stop="confirmDelete = s">
                 <Icon name="trash" :size="13" />
-              </span>
+              </button>
             </span>
-          </button>
+          </div>
         </div>
       </div>
 
@@ -336,10 +331,13 @@ onMounted(() => {
   padding: 9px 9px;
   border-radius: 8px;
   border: 1px solid transparent;
+  cursor: pointer;
+  outline: none;
   transition: background-color var(--dur-fast) linear, border-color var(--dur-fast) linear;
 }
 
-.snap-item:hover {
+.snap-item:hover,
+.snap-item:focus-visible {
   background: var(--bg-hover);
 }
 
@@ -409,6 +407,9 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
   border-radius: 6px;
   color: var(--text-muted);
   cursor: pointer;

@@ -19,6 +19,7 @@ const emit = defineEmits<{ (e: 'select', id: string): void; (e: 'close'): void }
 
 const el = ref<HTMLElement | null>(null);
 const pos = ref({ left: props.x, top: props.y });
+let disposed = false;
 
 function onDocPointerDown(e: MouseEvent) {
   if (el.value && !el.value.contains(e.target as Node)) emit('close');
@@ -34,6 +35,7 @@ function closeOnViewportChange() {
 
 onMounted(async () => {
   await nextTick();
+  if (disposed) return;
   const rect = el.value?.getBoundingClientRect();
   if (rect) {
     const pad = 10;
@@ -43,15 +45,15 @@ onMounted(async () => {
     if (top + rect.height > window.innerHeight - pad) top = Math.max(pad, window.innerHeight - rect.height - pad);
     pos.value = { left, top };
   }
-  setTimeout(() => {
-    window.addEventListener('mousedown', onDocPointerDown, true);
-    window.addEventListener('keydown', onDocKey, true);
-    window.addEventListener('resize', closeOnViewportChange);
-    window.addEventListener('wheel', closeOnViewportChange, { passive: true });
-  }, 0);
+  // 打开菜单的按下事件已经结束，直接挂监听即可；避免延时挂载在快速关闭时泄漏全局监听
+  window.addEventListener('mousedown', onDocPointerDown, true);
+  window.addEventListener('keydown', onDocKey, true);
+  window.addEventListener('resize', closeOnViewportChange);
+  window.addEventListener('wheel', closeOnViewportChange, { passive: true });
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   window.removeEventListener('mousedown', onDocPointerDown, true);
   window.removeEventListener('keydown', onDocKey, true);
   window.removeEventListener('resize', closeOnViewportChange);

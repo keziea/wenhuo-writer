@@ -35,6 +35,25 @@ const FALLBACK_SETTINGS: AppSettings = {
 };
 
 const AUTOSAVE_DELAY = 700;
+const LAST_CHAPTER_PREFIX = 'wenhuo:last-chapter:';
+
+/** 每本书上次停留的章节只记在本机界面存储里，不进书稿数据，也不随导出迁移。 */
+function readLastChapter(bookId: string): string {
+  try {
+    return window.localStorage.getItem(`${LAST_CHAPTER_PREFIX}${bookId}`) || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function writeLastChapter(bookId: string, chapterId: string) {
+  try {
+    if (chapterId) window.localStorage.setItem(`${LAST_CHAPTER_PREFIX}${bookId}`, chapterId);
+    else window.localStorage.removeItem(`${LAST_CHAPTER_PREFIX}${bookId}`);
+  } catch (_) {
+    // 忽略浏览器存储不可用的情况；仅作为恢复上次章节的便利，不影响书稿保存
+  }
+}
 
 export const useAppStore = defineStore('app', () => {
   const toast = useToastStore();
@@ -201,6 +220,7 @@ export const useAppStore = defineStore('app', () => {
     currentWordCount.value = res.wordCount;
     updateChapterInBook(chapterId, { wordCount: res.wordCount });
     saveState.value = 'saved';
+    writeLastChapter(bookId, chapterId);
     lastSavedAt.value = res.wordCount >= 0 ? new Date().toISOString() : lastSavedAt.value;
   }
 
@@ -220,7 +240,10 @@ export const useAppStore = defineStore('app', () => {
       const state = await api.openBook(bookId);
       currentBook.value = state;
       settings.value = { ...settings.value, lastOpenedBookId: bookId };
-      const first = state.chapters[0]?.id || null;
+      const remembered = readLastChapter(bookId);
+      const first = state.chapters.some((c) => c.id === remembered)
+        ? remembered
+        : state.chapters[0]?.id || null;
       currentChapterId.value = first;
       pendingMarkdown.value = null;
       currentWordCount.value = 0;

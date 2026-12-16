@@ -46,6 +46,12 @@ function parsedTags(): string[] {
     .slice(0, 20);
 }
 
+function onTitleEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  void save();
+}
+
 async function save() {
   if (saving.value) return;
   saving.value = true;
@@ -75,7 +81,7 @@ async function save() {
     <div class="meta-form">
       <label v-if="props.focus === 'all' || props.focus === 'title'" class="field">
         <span class="field-label">书名</span>
-        <input ref="titleInput" v-model="title" class="input" type="text" maxlength="120" placeholder="未命名书稿" />
+        <input ref="titleInput" v-model="title" class="input" type="text" maxlength="120" placeholder="未命名书稿" @keydown.enter="onTitleEnter" />
       </label>
 
       <div v-if="props.focus === 'all' || props.focus === 'status'" class="field">

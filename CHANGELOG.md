@@ -2,6 +2,46 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.4.0] — 2026-12-16
+
+全面细节扫描与体验打磨（REQ-063 / FEAT-050）。修复多个交互死角与弹窗、输入法、提示条问题，不改动任何数据结构、不新增联网或 AI 能力。
+
+### 新增
+
+- **写作页全局开新书**：`WriterView.vue` 接管 `new-book` 快捷键并挂载 `NewBookModal`，在写作页按 `Ctrl+N` 可直接开新书，取消或 Esc 不丢当前书稿；`shortcuts.ts` 将「开新书」归入「全局」分组。
+- **记住每本书上次章节**：`stores/app.ts` 用本机 `localStorage`（键前缀 `wenhuo:last-chapter:`，每书独立）记住最后成功载入的章节，`openBookById` 优先回到该章；不存在时回退第一章。仅用于界面恢复，不写入书稿数据与导出包（`21_数据结构与文件规范.md` 未改）。
+- **默认书稿目录可恢复**：`SettingsModal.vue` 通用页新增「恢复默认」按钮，一键清除自定义默认目录，留空沿用系统目录。
+
+### 修复
+
+- **多层弹窗 Esc 连关**：新增 `src/utils/modalStack.ts` 全局弹窗栈；`Modal.vue` 只让栈顶响应 `Esc`、遮罩点击与 Tab 焦点陷阱，并自动聚焦弹窗面板、关闭时归还焦点。快照弹窗叠加确认框时按一次 `Esc` 仅关闭确认框。
+- **中文输入法误触发**：章节名 / 卷名 / 书稿名 / 书稿信息 / 设定卡标题 / 检索输入等所有回车提交逻辑均判断 `isComposing` 与 `keyCode === 229`，选词回车不再误提交；`normalizeShortcutEvent` 与全局键盘监听在输入法组合期间直接忽略组合键。
+- **收尾提示缺失与死代码**：`ShelfView.vue` 修正 `BookMetaModal` 保存事件绑定为 `onMetaSaved`，书稿信息保存后恢复「书稿信息已更新」提示并删除死函数 `onMetaChanged`；移除 `SettingsModal.vue` 无意义的 `onKeydownWhileOpen` 空监听。
+- **卡片/列表嵌套按钮键盘冲突**：`BookCard.vue` / `BookRow.vue` 书稿打开快捷键改为 `.self`，焦点在「更多」按钮上按回车或空格不再同时打开书稿。
+- **右键菜单监听泄漏**：`ContextMenu.vue` 去掉延时挂载，改为 `nextTick` 后挂载并用 `disposed` 守卫，快速卸载不再残留全局 `mousedown/keydown` 监听。
+- **移动弹窗误提交**：`MoveChapterModal.vue` 默认停在章节当前位置（同卷时不再默认跳到末尾）、`MoveVolumeModal.vue` 与章节移动在位置未改变时禁用确认按钮并给出原因提示。
+
+### 优化
+
+- **提示条不堆叠、不挡标题**：`stores/toast.ts` 改为同一时刻只显示最新一条并清除旧计时器；`ToastStack.vue` 固定底部居中、缩短进入位移，点击可关闭，连续导出不再遮住弹窗标题、结果区与按钮。
+- **弹窗与排版**：导出弹窗改为 `wide` 尺寸，三范围卡片与四格式卡片更舒展；快照空态指引改为指向弹窗上方实际按钮；无法创建快照时按钮带原因提示；快照条目由嵌套按钮改为可键盘操作的 `div[role=button]` 加独立按钮。
+- **编辑细节**：`EditorPane.vue` 的「引用」支持再次点击取消引用（`lift`）；章节 / 卷 / 书稿信息 / 开新书输入框支持输入法安全的回车提交；写作页工具栏按钮悬停提示统一按当前自定义快捷键生成。
+
+### 变更
+
+- 版本与测试：`package.json` / `package-lock.json` 升至 `1.4.0`；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 版本断言与 `tests/storage.test.cjs` 的 `appVersion` 夹具升至 `1.4.0`；`tests/e2e.cjs` 新增 3b3（写作页 Ctrl+N 开新书并取消）、8 步骤（双层弹窗 Esc 只关最上层）、17 步骤（重启回到上次章节）断言。
+- 双形态产物：`release\Wenhuo-Setup-1.4.0.exe`（95,799,196 B，SHA-256 `5cb72afcf0a0a2268dc8a1560ede50aea1e28c2dce2ec4e77a08909f825b893e`）；`release\Wenhuo-1.4.0-Portable.7z`（78,757,640 B，顶层目录 `Wenhuo-1.4.0-Portable/`，SHA-256 `8b838a2b95b95bd68a3766e1812ab4bc46ae202008d192c042d821db613f9716`）；`release\win-unpacked` 目录版 312,171,158 B（约 297.7MB）。
+- README 与文档：重新渲染 V1.4.0 下载卡片（`docs/assets/readme/download-setup.png`、`download-portable.png`）；README 更新全部下载直链、文件名、大小、SHA-256 与「更新与修复记录」V1.4.0 条目；新增 REQ-063 / FEAT-050 并同步 AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX、10/11/12/22/23/30/31 文档；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+- 发布：公开 Gitee 仓库创建发行版 `v1.4.0` 并上传 `Wenhuo-Setup-1.4.0.exe` 与 `Wenhuo-1.4.0-Portable.7z`，保留历史发行版；`npm run check:repo` 通过，仓库只含软件源码、文档与虚构演示素材。
+
+### 验证
+
+- `npm run build:renderer`（`vite build`）成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误，含 3b3 / 双层弹窗 Esc / 17 上次章节断言）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.0）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.0` 两个附件匿名直链 HTTP 200。
+
+### 安全
+
+- 不新增 AI、联网、遥测或自动更新能力；不修改数据库表结构、书稿目录规范与 `schema_version`；上次章节仅存本机 renderer `localStorage`，不进入书稿数据或完整数据 ZIP；公开仓库仍只含软件源码、文档与虚构演示素材。
+
 ## [1.3.2] — 2026-12-16
 
 左侧目录树卷 / 章层级优化。章行相对卷行向右缩进 13px，并配左侧层级导轨，让「章属于哪一卷」一眼可辨。

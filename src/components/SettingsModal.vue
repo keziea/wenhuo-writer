@@ -2,7 +2,7 @@
 /**
  * 服务需求：REQ-043、REQ-046 → REQ-049；对应功能：FEAT-034、FEAT-037、FEAT-038、FEAT-039
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import Modal from './Modal.vue';
 import Icon from './Icon.vue';
 import { api, type AppSettings, type ThemeName } from '../api';
@@ -93,6 +93,7 @@ function onCaptureKeydown(e: KeyboardEvent) {
   if (recordingId.value === null) return;
   e.preventDefault();
   e.stopPropagation();
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Escape') {
     stopRecording();
     return;
@@ -156,16 +157,8 @@ async function save() {
   }
 }
 
-function onKeydownWhileOpen(e: KeyboardEvent) {
-  if (e.key === 'Escape' && recordingId.value === null) {
-    // Modal 自身处理 Esc；这里不重复
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydownWhileOpen));
 onBeforeUnmount(() => {
   stopRecording();
-  window.removeEventListener('keydown', onKeydownWhileOpen);
 });
 </script>
 
@@ -375,8 +368,17 @@ onBeforeUnmount(() => {
             <div class="path-row">
               <div class="path-box">{{ draft.defaultSaveDir || store.paths.defaultBooksDir }}</div>
               <button class="btn" type="button" @click="pickDefaultDir"><Icon name="folder" :size="15" />选择目录</button>
+              <button
+                class="btn"
+                type="button"
+                :disabled="!draft.defaultSaveDir"
+                title="清除自定义目录，改用系统默认书稿目录"
+                @click="draft.defaultSaveDir = ''"
+              >
+                恢复默认
+              </button>
             </div>
-            <span class="field-hint">留空时使用系统默认：{{ store.paths.defaultBooksDir }}</span>
+            <span class="field-hint">留空时使用系统默认：{{ store.paths.defaultBooksDir }}。已创建的书稿仍保留在原位置。</span>
           </div>
           <div class="divider" />
           <div class="about-grid">

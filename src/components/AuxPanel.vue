@@ -181,7 +181,14 @@ async function confirmDeleteInspiration() {
   }
 }
 
+function onCardTitleEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  void saveCard();
+}
+
 function onInspirationKeydown(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault();
     void addInspiration();
@@ -283,7 +290,7 @@ function onInspirationKeydown(e: KeyboardEvent) {
           </label>
           <label class="field-label">
             <span>名称</span>
-            <input v-model="draftTitle" class="input" maxlength="80" placeholder="例如：沈青梧" @keydown.enter.prevent="saveCard" />
+            <input v-model="draftTitle" class="input" maxlength="80" placeholder="例如：沈青梧" @keydown.enter="onCardTitleEnter" />
           </label>
           <div class="fields-head">
             <span>自定义字段</span>

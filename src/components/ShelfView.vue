@@ -202,10 +202,6 @@ function emptyDesc(): string {
   if (hasActiveFilters.value) return '换一个关键词，或清空筛选条件再看看。';
   return '点击「开新书」建立一本新的书稿。';
 }
-
-async function onMetaChanged() {
-  await store.refreshBooks();
-}
 </script>
 
 <template>
@@ -357,7 +353,7 @@ async function onMetaChanged() {
       :book="metaModal.book"
       :focus="metaModal.focus"
       @close="metaModal = null"
-      @saved="onMetaChanged"
+      @saved="onMetaSaved"
     />
     <ContextMenu v-if="menu" :x="menu.x" :y="menu.y" :items="menu.items" @select="handleMenu" @close="menu = null" />
   </div>

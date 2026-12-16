@@ -18,6 +18,7 @@ import ExportModal from './ExportModal.vue';
 import MoveChapterModal from './MoveChapterModal.vue';
 import MoveVolumeModal from './MoveVolumeModal.vue';
 import SettingsModal from './SettingsModal.vue';
+import NewBookModal from './NewBookModal.vue';
 import Icon from './Icon.vue';
 
 const store = useAppStore();
@@ -28,6 +29,7 @@ const replaceOpen = ref(false);
 const snapshotOpen = ref(false);
 const exportOpen = ref(false);
 const settingsOpen = ref(false);
+const newBookOpen = ref(false);
 const moveChapterTarget = ref<Chapter | null>(null);
 const moveVolumeTarget = ref<Volume | null>(null);
 const titleDraft = ref('');
@@ -38,8 +40,27 @@ let leaving = false;
 
 const book = computed(() => store.currentBook);
 const anyModalOpen = computed(
-  () => replaceOpen.value || snapshotOpen.value || exportOpen.value || settingsOpen.value || !!moveChapterTarget.value || !!moveVolumeTarget.value
+  () =>
+    replaceOpen.value ||
+    snapshotOpen.value ||
+    exportOpen.value ||
+    settingsOpen.value ||
+    newBookOpen.value ||
+    !!moveChapterTarget.value ||
+    !!moveVolumeTarget.value
 );
+
+function shortcutTitle(label: string, id: string) {
+  const combo = store.settings.shortcuts?.[id] ?? DEFAULT_SHORTCUT_MAP[id] ?? '';
+  const text = formatShortcut(combo);
+  return combo ? `${label}（${text}）` : label;
+}
+
+function onBookTitleEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  (e.target as HTMLInputElement).blur();
+}
 
 watch(
   () => store.currentBook?.info.title,
@@ -198,6 +219,9 @@ function runAction(action: string) {
     case 'back-shelf':
       void goBack();
       break;
+    case 'new-book':
+      newBookOpen.value = true;
+      break;
     case 'open-settings':
       settingsOpen.value = true;
       break;
@@ -207,7 +231,7 @@ function runAction(action: string) {
 }
 
 function onGlobalKeydown(e: KeyboardEvent) {
-  if (shortcutCaptureState.active) return;
+  if (shortcutCaptureState.active || e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Escape' && store.focusMode && !anyModalOpen.value && !e.defaultPrevented) {
     e.preventDefault();
     void store.setFocusMode(false);
@@ -326,7 +350,7 @@ onBeforeUnmount(() => {
     <!-- 顶栏（专注模式下隐藏） -->
     <header v-if="!store.focusMode" class="writer-top">
       <div class="top-left">
-        <button class="icon-btn" type="button" title="返回书架（Ctrl+Alt+Q）" aria-label="返回书架" @click="goBack">
+        <button class="icon-btn" type="button" :title="shortcutTitle('返回书架', 'back-shelf')" aria-label="返回书架" @click="goBack">
           <Icon name="arrow-left" :size="17" />
         </button>
         <div class="book-id">
@@ -339,7 +363,7 @@ onBeforeUnmount(() => {
             aria-label="书名，可留空"
             @focus="onTitleFocus"
             @blur="commitTitle"
-            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+            @keydown.enter="onBookTitleEnter"
           />
           <div class="book-sub">
             <label class="badge status-pick" :class="book?.info.status">
@@ -366,7 +390,7 @@ onBeforeUnmount(() => {
             class="seg-btn"
             :class="{ active: store.editorMode === 'preview' }"
             type="button"
-            :title="`轻预览（${formatShortcut(store.settings.shortcuts?.['toggle-source'] || '')}）`"
+            :title="shortcutTitle('轻预览', 'toggle-source')"
             @click="store.setEditorMode('preview')"
           >
             <Icon name="eye" :size="14" />
@@ -376,7 +400,7 @@ onBeforeUnmount(() => {
             class="seg-btn"
             :class="{ active: store.editorMode === 'source' }"
             type="button"
-            title="Markdown 源码视图"
+            :title="shortcutTitle('Markdown 源码视图', 'toggle-source')"
             @click="store.setEditorMode('source')"
           >
             <Icon name="code" :size="14" />
@@ -387,7 +411,7 @@ onBeforeUnmount(() => {
           class="btn btn-ghost top-btn"
           type="button"
           :class="{ active: store.focusMode }"
-          :title="`专注全屏（${formatShortcut(store.settings.shortcuts?.['toggle-focus'] || '')}）`"
+          :title="shortcutTitle('专注全屏', 'toggle-focus')"
           @click="store.toggleFocusMode()"
         >
           <Icon name="focus" :size="15" />
@@ -396,13 +420,13 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="top-right">
-        <button class="icon-btn" type="button" title="全书检索与替换" aria-label="全书检索与替换" @click="openReplace">
+        <button class="icon-btn" type="button" :title="shortcutTitle('全书检索与替换', 'open-replace')" aria-label="全书检索与替换" @click="openReplace">
           <Icon name="replace" :size="16" />
         </button>
         <button class="icon-btn" type="button" title="版本快照" aria-label="版本快照" @click="openSnapshotModal">
           <Icon name="history" :size="16" />
         </button>
-        <button class="icon-btn" type="button" title="导出书稿" aria-label="导出书稿" @click="openExport">
+        <button class="icon-btn" type="button" :title="shortcutTitle('导出书稿', 'open-export')" aria-label="导出书稿" @click="openExport">
           <Icon name="export" :size="16" />
         </button>
         <span class="top-sep" aria-hidden="true" />
@@ -410,7 +434,7 @@ onBeforeUnmount(() => {
           class="icon-btn"
           :class="{ active: store.leftOpen }"
           type="button"
-          title="显示 / 收起左侧目录"
+          :title="shortcutTitle('显示 / 收起左侧目录', 'toggle-left')"
           aria-label="显示或收起左侧目录"
           @click="store.leftOpen = !store.leftOpen"
         >
@@ -420,13 +444,13 @@ onBeforeUnmount(() => {
           class="icon-btn"
           :class="{ active: store.rightOpen }"
           type="button"
-          title="显示 / 收起右侧辅助面板"
+          :title="shortcutTitle('显示 / 收起右侧辅助面板', 'toggle-right')"
           aria-label="显示或收起右侧辅助面板"
           @click="store.rightOpen = !store.rightOpen"
         >
           <Icon name="panel-right" :size="16" />
         </button>
-        <button class="icon-btn" type="button" title="设置" aria-label="设置" @click="settingsOpen = true">
+        <button class="icon-btn" type="button" :title="shortcutTitle('设置', 'open-settings')" aria-label="设置" @click="settingsOpen = true">
           <Icon name="settings" :size="16" />
         </button>
       </div>
@@ -461,6 +485,7 @@ onBeforeUnmount(() => {
     <SnapshotModal v-if="snapshotOpen" @close="snapshotOpen = false" />
     <ExportModal v-if="exportOpen" @close="exportOpen = false" />
     <SettingsModal v-if="settingsOpen" @close="settingsOpen = false" />
+    <NewBookModal v-if="newBookOpen" @close="newBookOpen = false" />
     <MoveChapterModal v-if="moveChapterTarget" :chapter="moveChapterTarget" @close="moveChapterTarget = null" />
     <MoveVolumeModal v-if="moveVolumeTarget" :volume="moveVolumeTarget" @close="moveVolumeTarget = null" />
   </div>

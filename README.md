@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-Setup-1.3.2.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.3.2 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-1.3.2-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-Setup-1.4.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.0 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-1.4.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-Setup-1.3.2.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-Setup-1.4.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.3.2/Wenhuo-1.3.2-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.0/Wenhuo-1.4.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.3.2</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.4.0</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录（选 `E:\` 或 `E:\Apps` 时自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录）并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录（选 `E:\` 或 `E:\Apps` 时自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录）并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.3.2](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.3.2)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.4.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -50,7 +50,8 @@
 - **紧凑章节头**：写作区顶部不再留一大块空白——「第1章」、可选章节名、当前卷标签和格式按钮排成一行，下一行直接开写；正文无首行缩进，左边缘与章节头对齐。
 - **卷和卷名由你定**：想写几卷就点「新增一卷」；每卷行常显铅笔，双击或右键也能设置卷名，留空也可以。卷名会同步写入章节头与导出文件。
 - **状态只是标签**：连载 / 搁置 / 完结随时切换，任何状态都不锁稿；完结之后照样可以改字、加章、移动。归档是独立字段，可随时恢复。
-- **自动保存不掉字**：停笔 700ms 静默保存，关闭窗口时同步落盘当前章；本章 / 本卷 / 全书三档字数实时显示；支持专注模式与 Markdown 源码视图。
+- **自动保存不掉字**：停笔 700ms 静默保存，关闭窗口时同步落盘当前章；本章 / 本卷 / 全书三档字数实时显示；支持专注模式与 Markdown 源码视图；每本书自动记住上次停留的章节，重启后接着写。
+- **输入细节打磨**：中文输入法选词回车不会误触发章节名提交或保存；多层弹窗按 Esc 只关闭最上层；连续操作提示只在底部显示最新一条，不遮挡标题与按钮；「引用」块再点一次即可取消。
 - **版本与检索**：自动 / 手动快照（每章最多 60 份，可预览回滚，回滚前自动留档）；跨卷全文检索与正则替换，替换前自动备份快照。
 - **设定与灵感**：右侧辅助面板可建人物 / 势力 / 地点 / 道具设定卡（自定义字段），也可随手记灵感碎片并一键插入当前章末尾。
 - **多格式、按范围导出**：支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）；范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号会原样写入。
@@ -62,8 +63,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.3.2.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.3.2-Portable.7z` | 78.8 MB | 免安装，解压即用；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.4.0.exe` | 95.8 MB | 双击安装，可自选安装目录；选定目录后自动在其中创建 `wenhuo-writer` 子文件夹并安装到该目录，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.4.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -77,14 +78,34 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.3.2.exe` | `76ca6ab7f87fca2079e333a434dd0aaf038929019e309f8f6cc8107a36df3f76` |
-| `Wenhuo-1.3.2-Portable.7z` | `cf8dc9f47b1daa592238fb9eb4e04a76fc1923d28abaf05eb048838803bc3b49` |
+| `Wenhuo-Setup-1.4.0.exe` | `5cb72afcf0a0a2268dc8a1560ede50aea1e28c2dce2ec4e77a08909f825b893e` |
+| `Wenhuo-1.4.0-Portable.7z` | `8b838a2b95b95bd68a3766e1812ab4bc46ae202008d192c042d821db613f9716` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.4.0 · 2026-12-16
+
+**新增**
+- 写作页也能直接按 `Ctrl+N` 打开「开新书」；关闭或取消不会丢当前书稿，开新书快捷键升级为全局命令。
+- 每本书记住上次停留的章节（保存在本机界面存储，不改动书稿数据结构），重启或从书架再次打开时直接接着上次的章节写。
+- 设置 → 通用 → 默认书稿目录新增「恢复默认」按钮，可一键清除自定义目录，不再只能选不能退。
+
+**修复**
+- 修复快照弹窗上再弹出确认框时，按一次 Esc 会把两层弹窗一起关掉的问题：现在弹窗按打开顺序维护层级栈，Esc 与 Tab 焦点循环只作用于最上层。
+- 修复中文输入法选词时按回车会误提交章节名、卷名、书名、书稿信息或设定卡标题的问题，输入法组合期间不再触发快捷键与弹窗关闭。
+- 修复书架修改书稿信息（书名 / 状态 / 标签）保存后没有「书稿信息已更新」成功提示的问题。
+- 修复书架卡片与列表的「更多」按钮在键盘回车时同时触发打开书稿的问题；修复移动卷/章弹窗默认位置不是当前位置、未改变位置也能提交的问题。
+- 修复右键菜单快速卸载时可能残留全局点击监听的问题；修复删除章节后迁移向导空态文案指向位置不准确的问题。
+
+**优化**
+- 重新调整全局提示条：同一时刻只显示最新一条并固定在底部居中，连续导出或连续保存不再出现一叠提示遮住弹窗标题、按钮与列表。
+- 写作页「引用」按钮支持再点一次取消引用；弹窗打开后自动聚焦面板，Tab 不会跑到背后的窗口；导出弹窗加宽后排版更舒展，减少滚动。
+- 工具栏按钮悬停提示统一显示当前生效的自定义快捷键；章节 / 卷 / 书稿信息 / 开新书等输入框均支持安全的回车操作。
+- 端到端回归新增「写作页 Ctrl+N 开新书」「多层弹窗 Esc 只关最上层」「重启回到上次章节」断言；安装版与绿色便携版同步升级并更新校验值。
 
 ### V1.3.2 · 2026-12-16
 
@@ -184,7 +205,7 @@ node tests\e2e.cjs             # Electron 端到端冒烟（21 阶段，隔离 .
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.3.2.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.0.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 
