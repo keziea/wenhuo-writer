@@ -2,6 +2,25 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.7.0] — 2026-12-17
+
+新增卷纲（每卷独立大纲）与卷纲/章纲合并导出。每一卷除各章章纲外再拥有一份独立的卷纲，用来写卷定位、主线、关键事件、人物走向、伏笔与卷末收束；导出大纲时按「卷 → 卷纲 → 各章章纲」合并分享。依据 ADR-0009 在 `05_章纲/第NN卷/` 新增 `_卷纲.md`，局部库升级到 v3（只新增 `volume_outlines` 索引表，不存卷纲正文）。
+
+### 新增
+
+- **卷纲视图**：编辑器顶栏视图分段新增第 4 项「卷纲」（`volume-outline` 模式），卷纲专用头部显示「第N卷」与可直接编辑的卷名输入框（走 `api.updateVolume`，允许留空）；下方 `.volume-outline-view` 提供「本卷卷纲」徽章与卷定位 / 主线 / 关键事件 / 人物走向 / 伏笔 / 卷末收束六个提示词胶囊，点击在末尾插入 `【卷定位】` 等占位；独立 `textarea.volume-outline-input` 自由输入，按钮与关闭窗口时同步落盘未保存卷纲（`volume:outline-save-sync`）。
+- **侧栏卷纲入口与已写标记**：卷行新增常显卷纲按钮 `.row-outline-btn`（已写卷纲加 `.has-outline` 高亮，当前编辑加 `.active` 且卷行加 `.outline-active`），右键与更多菜单新增「写本卷卷纲」；回收站中的卷项显示卷纲字数；点击卷纲按钮或顶栏「卷纲」进入当前卷（无当前章时取首卷）。
+- **独立存储与局部库 v3**：卷纲写入 `05_章纲/第NN卷/_卷纲.md` 独立 Markdown，清空后删除文件并归零；`book.sqlite` 升到 `BOOK_SCHEMA_VERSION=3` 新增 `volume_outlines(volume_id PK, word_count, updated_at, FK volumes ON DELETE CASCADE)` 与 `idx_volume_outlines_updated`，v1→v2→v3、v2→v3 迁移前自动备份旧库到 `04_导出备份/数据库迁移备份/`，为全部卷（含回收站）补 0 行并保留既有 `chapter_outlines`。
+- **卷生命周期联动**：新建卷补 0 行索引；`getState()` 为卷与回收站卷附加 `outlineWordCount/hasOutline`；复制卷时复制 `_卷纲.md` 并写同字数索引；软删除保留、恢复可读；彻底删除清理 `_卷纲.md` 与索引行；卷纲保存同步更新卷 `updated_at` 与 `book_info.last_edited_at`；备份 ZIP、自动备份、完整数据 ZIP/文件夹导入自动携带。
+- **大纲（卷纲 + 章纲）合并导出**：导出弹窗「导出内容」升级为「书稿正文 / 大纲（卷纲 + 章纲）」，显示已写卷纲数与章纲数，按卷列表显示每卷 `卷纲 N 字` 或 `卷纲未写`；`library.buildExport` 在整书/按卷范围把卷纲合并到卷标题与各章章纲之前（MD `### 卷纲`、TXT 纯文本、HTML `article.volume-outline`、EPUB 独立 XHTML 页与 nav 项并排在章纲前），只有卷纲没有章纲的卷也会输出，按章范围仅输出所选章章纲；说明与空范围校验按卷纲或章纲口径判断。
+- **术语与 ADR**：新增 `docs/L0_宪法/adr/ADR-0009-卷纲独立Markdown与局部库v3.md`；`01_术语表.md` 升 1.4 新增 TERM-41「卷纲」并更新 TERM-35/36 与固定视图文案；`00_项目宪法.md` 未修改。
+
+### 验证
+
+- `node --test tests\storage.test.cjs` 12/12 通过（新增 schema v3 与 `volume_outlines` 断言、v1→v3 与 v2→v3 自动备份迁移、卷纲独立文件与字数索引、不入库、大纲 MD 卷纲在章纲前、按卷只含卷纲、按章不含卷纲、TXT/HTML/EPUB 卷纲输出、复制卷携带、软删保留/恢复/彻底删除清文件、清空归零、备份 ZIP 与完整数据 ZIP 含 `_卷纲.md`）；`node tests\e2e.cjs` 31 个检查点 `ALL PASSED`（0 页面错误，新增 17e 卷纲编辑、侧栏标记、卷名在卷纲头部编辑、切章退出后保留、整书大纲导出与按卷选择器状态）；`npx vite build` 成功（144 modules，主 JS 620.50 kB / gzip 212.99 kB）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`；`npm run check:repo` 输出 `PASS`。
+- 版本与产物：`package.json` / `package-lock.json` 升至 `1.7.0`；`Wenhuo-Setup-1.7.0.exe`（95,815,887 B，SHA-256 `d17ac3a5288dded69d6c1b7dafc9e5c0a9c7c8b6c8d526c87681e18089b46a3a`）、`Wenhuo-1.7.0-Portable.7z`（78,782,541 B，顶层 `Wenhuo-1.7.0-Portable/`，SHA-256 `a25238d627d4769c3d1932aef22e694395fbbf485013c4651d0be56af63812a9`）；`release\win-unpacked` 目录版 312,291,761 B；Gitee 发行版 `v1.7.0` 两个附件匿名直链 HTTP 200。
+- **文档与素材**：重渲染 V1.7.0 下载卡片，新增卷纲演示截图 `docs/assets/readme/volume-outline.png`；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/21/22/23/30/31 同步；`21_数据结构与文件规范.md` 按 ADR-0009 更新 v3 DDL、`_卷纲.md` 与迁移；`00_项目宪法.md` 未修改。
+
 ## [1.6.0] — 2026-12-17
 
 升级设定卡片体系与关系图谱。设定类型不再锁定为人物/势力/地点/道具，可自由新增、改名、删除与排序；支持大弹窗逐项编辑、固定模板复制与粘贴批量建卡（含一键 16 境界模板）、字段值同名自动关联（类 MySQL 思路）、地点「上级地点」多级包含、设定页底部关系图谱与放大双栏弹窗、卡片详情关联跳转并返回。依据 ADR-0008 新增 `02_设定资料/_types.json` 类型元数据，局部库保持 v2、全局库保持 v1，不新增 AI/联网能力。

@@ -1,6 +1,6 @@
 /**
  * 全局应用状态：启动引导、书架、当前书稿、编辑器保存链路
- * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052；依据：ADR-0008
+ * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065、REQ-066；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0008、ADR-0009
  */
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
@@ -91,6 +91,15 @@ export const useAppStore = defineStore('app', () => {
   const lastOutlineSavedAt = ref('');
   const pendingOutline = ref<string | null>(null);
 
+  // 卷纲独立保存链路：每卷 05_章纲/第NN卷/_卷纲.md，独立于正文与章纲
+  const volumeOutlineVolumeId = ref<string | null>(null);
+  const volumeOutlineContent = ref('');
+  const volumeOutlineRevision = ref(0);
+  const volumeOutlineWordCount = ref(0);
+  const volumeOutlineSaveState = ref<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const lastVolumeOutlineSavedAt = ref('');
+  const pendingVolumeOutline = ref<string | null>(null);
+
   const cards = ref<SettingCard[]>([]);
   const cardTypes = ref<CardType[]>([]);
   const inspirations = ref<Inspiration[]>([]);
@@ -99,6 +108,8 @@ export const useAppStore = defineStore('app', () => {
   let savingPromise: Promise<boolean> | null = null;
   let outlineSaveTimer: number | null = null;
   let outlineSavingPromise: Promise<boolean> | null = null;
+  let volumeOutlineSaveTimer: number | null = null;
+  let volumeOutlineSavingPromise: Promise<boolean> | null = null;
 
   const currentBookId = computed(() => currentBook.value?.info.id || null);
   const currentChapter = computed(
@@ -109,6 +120,9 @@ export const useAppStore = defineStore('app', () => {
     if (!ch || !currentBook.value) return null;
     return currentBook.value.volumes.find((v) => v.id === ch.volumeId) || null;
   });
+  const volumeOutlineVolume = computed(
+    () => currentBook.value?.volumes.find((v) => v.id === volumeOutlineVolumeId.value) || null
+  );
   const currentVolumeWords = computed(() => {
     if (!currentBook.value || !currentChapter.value) return 0;
     const vid = currentChapter.value.volumeId;
@@ -133,12 +147,38 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  function clearVolumeOutlineSaveTimer() {
+    if (volumeOutlineSaveTimer !== null) {
+      window.clearTimeout(volumeOutlineSaveTimer);
+      volumeOutlineSaveTimer = null;
+    }
+  }
+
   function updateChapterInBook(
     chapterId: string,
     patch: Partial<{ wordCount: number; outlineWordCount: number; hasOutline: boolean; title: string; updatedAt: string }>
   ) {
     const ch = currentBook.value?.chapters.find((c) => c.id === chapterId);
     if (ch) Object.assign(ch, patch);
+  }
+
+  function updateVolumeInBook(
+    volumeId: string,
+    patch: Partial<{ outlineWordCount: number; hasOutline: boolean; title: string; updatedAt: string }>
+  ) {
+    const vol = currentBook.value?.volumes.find((v) => v.id === volumeId);
+    if (vol) Object.assign(vol, patch);
+  }
+
+  function resetVolumeOutlineState(clearTarget = true) {
+    clearVolumeOutlineSaveTimer();
+    if (clearTarget) volumeOutlineVolumeId.value = null;
+    volumeOutlineContent.value = '';
+    pendingVolumeOutline.value = null;
+    volumeOutlineRevision.value += 1;
+    volumeOutlineWordCount.value = 0;
+    volumeOutlineSaveState.value = 'saved';
+    lastVolumeOutlineSavedAt.value = '';
   }
 
   async function bootstrap() {
@@ -208,6 +248,7 @@ export const useAppStore = defineStore('app', () => {
     outlineWordCount.value = 0;
     outlineSaveState.value = 'saved';
     lastOutlineSavedAt.value = '';
+    resetVolumeOutlineState(true);
     cards.value = [];
     cardTypes.value = [];
     inspirations.value = [];
@@ -270,9 +311,15 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function selectChapter(chapterId: string | null) {
-    if (chapterId === currentChapterId.value) return;
+    const same = chapterId === currentChapterId.value;
+    if (same && editorMode.value !== 'volume-outline') return;
     const ok = await flushSave();
     if (!ok) return;
+    if (editorMode.value === 'volume-outline') {
+      editorMode.value = 'preview';
+      resetVolumeOutlineState(true);
+    }
+    if (same) return;
     currentChapterId.value = chapterId;
     pendingMarkdown.value = null;
     await loadCurrentChapter();
@@ -299,6 +346,7 @@ export const useAppStore = defineStore('app', () => {
       outlineWordCount.value = 0;
       outlineSaveState.value = 'saved';
       lastOutlineSavedAt.value = '';
+      resetVolumeOutlineState(true);
       editorMode.value = 'preview';
       focusMode.value = false;
       leftOpen.value = true;
@@ -322,6 +370,13 @@ export const useAppStore = defineStore('app', () => {
   function applyBookState(state: BookState) {
     const editingId = currentChapterId.value;
     currentBook.value = state;
+    if (
+      editorMode.value === 'volume-outline' &&
+      (!volumeOutlineVolumeId.value || !state.volumes.some((v) => v.id === volumeOutlineVolumeId.value))
+    ) {
+      editorMode.value = 'preview';
+      resetVolumeOutlineState(true);
+    }
     if (editingId && state.chapters.some((c) => c.id === editingId)) {
       currentChapterId.value = editingId;
     } else {
@@ -335,6 +390,13 @@ export const useAppStore = defineStore('app', () => {
 
   async function applyBookStateEnsureChapter(state: BookState) {
     currentBook.value = state;
+    if (
+      editorMode.value === 'volume-outline' &&
+      (!volumeOutlineVolumeId.value || !state.volumes.some((v) => v.id === volumeOutlineVolumeId.value))
+    ) {
+      editorMode.value = 'preview';
+      resetVolumeOutlineState(true);
+    }
     if (!currentChapterId.value || !state.chapters.some((c) => c.id === currentChapterId.value)) {
       currentChapterId.value = state.chapters[0]?.id || null;
       await loadCurrentChapter();
@@ -421,6 +483,105 @@ export const useAppStore = defineStore('app', () => {
     return true;
   }
 
+  function queueVolumeOutlineSave(markdown: string) {
+    if (!volumeOutlineVolumeId.value || !currentBook.value) return;
+    const wc = markdown.trim() ? countWords(markdown) : 0;
+    volumeOutlineContent.value = markdown;
+    pendingVolumeOutline.value = markdown;
+    volumeOutlineWordCount.value = wc;
+    updateVolumeInBook(volumeOutlineVolumeId.value, { outlineWordCount: wc, hasOutline: wc > 0 });
+    volumeOutlineSaveState.value = 'dirty';
+    clearVolumeOutlineSaveTimer();
+    volumeOutlineSaveTimer = window.setTimeout(() => {
+      void flushVolumeOutlineSave();
+    }, AUTOSAVE_DELAY);
+  }
+
+  async function flushVolumeOutlineSave(): Promise<boolean> {
+    clearVolumeOutlineSaveTimer();
+    while (volumeOutlineSavingPromise) {
+      const ok = await volumeOutlineSavingPromise;
+      if (!ok) return false;
+      clearVolumeOutlineSaveTimer();
+    }
+    while (pendingVolumeOutline.value !== null && currentBook.value && volumeOutlineVolumeId.value) {
+      const bookId = currentBook.value.info.id;
+      const volumeId = volumeOutlineVolumeId.value;
+      const md = pendingVolumeOutline.value;
+      pendingVolumeOutline.value = null;
+      volumeOutlineSaveState.value = 'saving';
+      const task = (async (): Promise<boolean> => {
+        try {
+          const res = await api.saveVolumeOutline(bookId, volumeId, md);
+          const book = currentBook.value;
+          if (book && book.info.id === bookId) {
+            updateVolumeInBook(volumeId, {
+              outlineWordCount: res.wordCount,
+              hasOutline: res.hasOutline,
+              updatedAt: res.savedAt,
+            });
+            book.info.lastEditedAt = res.savedAt;
+            book.info.updatedAt = res.savedAt;
+            book.info.savedAt = res.savedAt;
+            if (volumeOutlineVolumeId.value === volumeId) {
+              volumeOutlineWordCount.value = res.wordCount;
+              lastVolumeOutlineSavedAt.value = res.savedAt;
+              volumeOutlineSaveState.value = pendingVolumeOutline.value === null ? 'saved' : 'dirty';
+            }
+          }
+          return true;
+        } catch (err) {
+          if (pendingVolumeOutline.value === null) pendingVolumeOutline.value = md;
+          volumeOutlineSaveState.value = 'error';
+          toast.error(`卷纲保存失败：${err instanceof Error ? err.message : String(err)}`);
+          return false;
+        }
+      })();
+      volumeOutlineSavingPromise = task;
+      const ok = await task;
+      volumeOutlineSavingPromise = null;
+      if (!ok) return false;
+    }
+    if (
+      currentBook.value &&
+      volumeOutlineVolumeId.value &&
+      pendingVolumeOutline.value === null &&
+      volumeOutlineSaveState.value !== 'error'
+    ) {
+      volumeOutlineSaveState.value = 'saved';
+    }
+    return true;
+  }
+
+  async function loadVolumeOutline(volumeId: string) {
+    const bookId = currentBookId.value;
+    if (!bookId) return;
+    try {
+      const res = await api.readVolumeOutline(bookId, volumeId);
+      if (currentBookId.value !== bookId || volumeOutlineVolumeId.value !== volumeId) return;
+      volumeOutlineContent.value = res.content;
+      volumeOutlineRevision.value += 1;
+      pendingVolumeOutline.value = null;
+      volumeOutlineWordCount.value = res.wordCount;
+      volumeOutlineSaveState.value = 'saved';
+      lastVolumeOutlineSavedAt.value = res.updatedAt || new Date().toISOString();
+      updateVolumeInBook(volumeId, { outlineWordCount: res.wordCount, hasOutline: res.hasOutline });
+    } catch (err) {
+      toast.error(`读取卷纲失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async function openVolumeOutline(volumeId: string) {
+    if (!currentBookId.value || !currentBook.value) return;
+    if (!currentBook.value.volumes.some((v) => v.id === volumeId)) return;
+    if (editorMode.value === 'volume-outline' && volumeOutlineVolumeId.value === volumeId) return;
+    const ok = await flushSave();
+    if (!ok) return;
+    editorMode.value = 'volume-outline';
+    volumeOutlineVolumeId.value = volumeId;
+    await loadVolumeOutline(volumeId);
+  }
+
   async function flushSave(): Promise<boolean> {
     clearSaveTimer();
     while (savingPromise) {
@@ -472,6 +633,8 @@ export const useAppStore = defineStore('app', () => {
     }
     const outlineOk = await flushOutlineSave();
     if (!outlineOk) return false;
+    const volumeOutlineOk = await flushVolumeOutlineSave();
+    if (!volumeOutlineOk) return false;
     return true;
   }
 
@@ -506,6 +669,18 @@ export const useAppStore = defineStore('app', () => {
     if (editorMode.value === mode) return;
     const ok = await flushSave();
     if (!ok) return;
+    if (mode === 'volume-outline') {
+      const targetId = currentVolume.value?.id || currentBook.value?.volumes[0]?.id || null;
+      if (!targetId) {
+        toast.info('这本书还没有卷，先新建一卷再写卷纲。');
+        return;
+      }
+      editorMode.value = 'volume-outline';
+      volumeOutlineVolumeId.value = targetId;
+      await loadVolumeOutline(targetId);
+      return;
+    }
+    if (editorMode.value === 'volume-outline') resetVolumeOutlineState(true);
     editorMode.value = mode;
   }
 
@@ -553,6 +728,10 @@ export const useAppStore = defineStore('app', () => {
     if (!ok) return null;
     const res = await api.createChapter(currentBookId.value, volumeId);
     currentBook.value = res.state;
+    if (editorMode.value === 'volume-outline') {
+      editorMode.value = 'preview';
+      resetVolumeOutlineState(true);
+    }
     currentChapterId.value = res.chapterId;
     await loadCurrentChapter();
     return res.chapterId;
@@ -564,6 +743,10 @@ export const useAppStore = defineStore('app', () => {
     if (!ok) return null;
     const res = await api.createVolume(currentBookId.value);
     currentBook.value = res.state;
+    if (editorMode.value === 'volume-outline') {
+      editorMode.value = 'preview';
+      resetVolumeOutlineState(true);
+    }
     currentChapterId.value = res.chapterId;
     await loadCurrentChapter();
     return { volumeId: res.volumeId, chapterId: res.chapterId };
@@ -594,6 +777,14 @@ export const useAppStore = defineStore('app', () => {
     currentChapterId,
     currentChapter,
     currentVolume,
+    volumeOutlineVolumeId,
+    volumeOutlineVolume,
+    volumeOutlineContent,
+    volumeOutlineRevision,
+    volumeOutlineWordCount,
+    volumeOutlineSaveState,
+    lastVolumeOutlineSavedAt,
+    pendingVolumeOutline,
     chapterContent,
     contentRevision,
     editorMode,
@@ -629,8 +820,12 @@ export const useAppStore = defineStore('app', () => {
     applyBookStateEnsureChapter,
     queueSave,
     queueOutlineSave,
+    queueVolumeOutlineSave,
     flushSave,
     flushOutlineSave,
+    flushVolumeOutlineSave,
+    loadVolumeOutline,
+    openVolumeOutline,
     saveNow,
     markExternalContent,
     reloadCurrentChapter,

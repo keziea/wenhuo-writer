@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009
  */
 'use strict';
 
@@ -281,7 +281,7 @@ function registerIpc() {
     };
     const fmt = ['md', 'txt', 'epub', 'html'].includes(format) ? format : 'md';
     const result = await dialog.showSaveDialog(mainWindow, {
-      title: isOutline ? '导出章纲大纲' : '导出书稿',
+      title: isOutline ? '导出大纲（卷纲与章纲）' : '导出书稿',
       defaultPath: path.join(built.defaultDir, built.suggestedName),
       filters: filtersByFormat[fmt],
     });
@@ -346,6 +346,12 @@ function registerIpc() {
   );
   handle('volumes:purge', async ({ bookId, volumeId }) =>
     library.purgeVolume(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'))
+  );
+  handle('volumes:readOutline', async ({ bookId, volumeId }) =>
+    library.readVolumeOutline(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'))
+  );
+  handle('volumes:saveOutline', async ({ bookId, volumeId, markdown }) =>
+    library.saveVolumeOutline(requireString(bookId, '书稿编号'), requireString(volumeId, '卷编号'), markdown)
   );
 
   handle('chapters:create', async ({ bookId, volumeId }) =>
@@ -413,6 +419,22 @@ function registerIpc() {
         return;
       }
       const result = cached.store.saveOutline(chapterId, markdown);
+      event.returnValue = { ok: true, ...result };
+    } catch (err) {
+      event.returnValue = { ok: false, error: err.message };
+    }
+  });
+
+  // 关闭窗口前同步落盘：只允许写当前已缓存书稿的卷纲文件
+  ipcMain.on('volume:outline-save-sync', (event, payload) => {
+    try {
+      const { bookId, volumeId, markdown } = payload || {};
+      const cached = library && library.cache.get(bookId);
+      if (!cached) {
+        event.returnValue = { ok: false, error: '书稿未打开' };
+        return;
+      }
+      const result = cached.store.saveVolumeOutline(volumeId, markdown);
       event.returnValue = { ok: true, ...result };
     } catch (err) {
       event.returnValue = { ok: false, error: err.message };

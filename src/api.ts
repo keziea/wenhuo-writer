@@ -1,11 +1,11 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064、REQ-065；对应功能：FEAT-045、FEAT-051、FEAT-052；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
 export type ThemeName = 'ember' | 'parchment' | 'ink' | 'mist';
-export type EditorMode = 'preview' | 'source' | 'outline';
+export type EditorMode = 'preview' | 'source' | 'outline' | 'volume-outline';
 export type TemplateId = 'long' | 'short';
 export type ShortcutMap = Record<string, string>;
 
@@ -58,6 +58,8 @@ export interface Volume {
   title: string;
   folderName?: string;
   position: number;
+  outlineWordCount?: number;
+  hasOutline?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -89,6 +91,8 @@ export interface TrashVolume {
   id: string;
   title: string;
   position: number;
+  outlineWordCount?: number;
+  hasOutline?: boolean;
   deletedAt: string;
   chapters: Array<{ id: string; title: string; position: number; wordCount: number; deletedAt: string }>;
 }
@@ -114,6 +118,14 @@ export interface ChapterContent {
 }
 
 export interface ChapterOutline {
+  id: string;
+  content: string;
+  wordCount: number;
+  hasOutline: boolean;
+  updatedAt: string;
+}
+
+export interface VolumeOutline {
   id: string;
   content: string;
   wordCount: number;
@@ -307,6 +319,14 @@ export const api = {
   restoreVolume: (bookId: string, volumeId: string) =>
     call<{ state: BookState; volumeId: string }>('volumes:restore', { bookId, volumeId }),
   purgeVolume: (bookId: string, volumeId: string) => call<BookState>('volumes:purge', { bookId, volumeId }),
+  readVolumeOutline: (bookId: string, volumeId: string) =>
+    call<VolumeOutline>('volumes:readOutline', { bookId, volumeId }),
+  saveVolumeOutline: (bookId: string, volumeId: string, markdown: string) =>
+    call<{ savedAt: string; wordCount: number; hasOutline: boolean }>('volumes:saveOutline', {
+      bookId,
+      volumeId,
+      markdown,
+    }),
 
   createChapter: (bookId: string, volumeId: string) =>
     call<{ state: BookState; chapterId: string; volumeId: string }>('chapters:create', { bookId, volumeId }),
@@ -371,4 +391,6 @@ export const api = {
     window.wenhuo.saveChapterSync(payload),
   saveOutlineSync: (payload: { bookId: string; chapterId: string; markdown: string }) =>
     window.wenhuo.saveOutlineSync(payload),
+  saveVolumeOutlineSync: (payload: { bookId: string; volumeId: string; markdown: string }) =>
+    window.wenhuo.saveVolumeOutlineSync(payload),
 };

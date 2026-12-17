@@ -1,7 +1,7 @@
 /**
  * 单本书稿存储：局部 sqlite 元数据 + 书稿目录内的 Markdown 正文
  * 铁律：正文只写入 01_正文/卷/章.md；本文件绝不把正文写入数据库。
- * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055、REQ-064；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044、FEAT-051；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006、ADR-0007
+ * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055、REQ-064、REQ-066；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044、FEAT-051、FEAT-053；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006、ADR-0007、ADR-0009
  */
 'use strict';
 
@@ -197,6 +197,21 @@ class BookStore {
     );
   }
 
+  _volumeOutlineRelFor(folderName) {
+    const folder = String(folderName || '').replace(/\\/g, '/');
+    if (!folder || folder.includes('/') || folder.includes('..')) throw new Error('卷目录名不合法');
+    return `05_章纲/${folder}/_卷纲.md`;
+  }
+
+  _ensureVolumeOutlineRow(volumeId, wordCount = 0, updatedAt = nowIso()) {
+    run(
+      this.db,
+      'INSERT INTO volume_outlines (volume_id, word_count, updated_at) VALUES (?, ?, ?) ' +
+        'ON CONFLICT(volume_id) DO UPDATE SET word_count = excluded.word_count, updated_at = excluded.updated_at',
+      [volumeId, wordCount, updatedAt]
+    );
+  }
+
   _infoRow() {
     return queryOne(this.db, 'SELECT * FROM book_info LIMIT 1');
   }
@@ -265,6 +280,7 @@ class BookStore {
       'INSERT INTO volumes (id, title, folder_name, position, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
       [volumeId, title || '', folderName, position, now, now]
     );
+    this._ensureVolumeOutlineRow(volumeId, 0, now);
     const chapterId = createId('c');
     const rel = this._allocChapterRelPath(folderName);
     atomicWriteFile(this._abs(rel), '');
@@ -316,14 +332,25 @@ class BookStore {
   getState() {
     const infoRow = this._infoRow();
     const now = nowIso();
-    const volumes = this._activeVolumes().map((v) => ({
-      id: v.id,
-      title: v.title || '',
-      folderName: v.folder_name,
-      position: v.position,
-      createdAt: v.created_at,
-      updatedAt: v.updated_at,
-    }));
+    const volumeOutlineMap = new Map(
+      queryAll(this.db, 'SELECT volume_id, word_count FROM volume_outlines').map((o) => [
+        o.volume_id,
+        o.word_count || 0,
+      ])
+    );
+    const volumes = this._activeVolumes().map((v) => {
+      const outlineWords = volumeOutlineMap.get(v.id) || 0;
+      return {
+        id: v.id,
+        title: v.title || '',
+        folderName: v.folder_name,
+        position: v.position,
+        outlineWordCount: outlineWords,
+        hasOutline: outlineWords > 0,
+        createdAt: v.created_at,
+        updatedAt: v.updated_at,
+      };
+    });
     const outlineMap = new Map(
       queryAll(this.db, 'SELECT chapter_id, word_count FROM chapter_outlines').map((o) => [o.chapter_id, o.word_count || 0])
     );
@@ -346,22 +373,27 @@ class BookStore {
     const trashVolumes = queryAll(
       this.db,
       'SELECT * FROM volumes WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id ASC'
-    ).map((v) => ({
-      id: v.id,
-      title: v.title || '',
-      folderName: v.folder_name,
-      position: v.position,
-      deletedAt: v.deleted_at,
-      chapters: queryAll(this.db, 'SELECT * FROM chapters WHERE volume_id = ? ORDER BY position ASC, id ASC', [v.id]).map(
-        (c) => ({
-          id: c.id,
-          title: c.title || '',
-          position: c.position,
-          wordCount: c.word_count || 0,
-          deletedAt: c.deleted_at,
-        })
-      ),
-    }));
+    ).map((v) => {
+      const outlineWords = volumeOutlineMap.get(v.id) || 0;
+      return {
+        id: v.id,
+        title: v.title || '',
+        folderName: v.folder_name,
+        position: v.position,
+        outlineWordCount: outlineWords,
+        hasOutline: outlineWords > 0,
+        deletedAt: v.deleted_at,
+        chapters: queryAll(this.db, 'SELECT * FROM chapters WHERE volume_id = ? ORDER BY position ASC, id ASC', [v.id]).map(
+          (c) => ({
+            id: c.id,
+            title: c.title || '',
+            position: c.position,
+            wordCount: c.word_count || 0,
+            deletedAt: c.deleted_at,
+          })
+        ),
+      };
+    });
 
     const trashChapters = queryAll(
       this.db,
@@ -610,6 +642,16 @@ class BookStore {
       'INSERT INTO volumes (id, title, folder_name, position, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
       [newVolumeId, title, folderName, volume.position, now, now]
     );
+    let volumeOutlineWords = 0;
+    const srcVolOutlineAbs = this._abs(this._volumeOutlineRelFor(volume.folder_name));
+    if (fs.existsSync(srcVolOutlineAbs)) {
+      const volumeOutlineContent = fs.readFileSync(srcVolOutlineAbs, 'utf8');
+      if (volumeOutlineContent.trim()) {
+        atomicWriteFile(this._abs(this._volumeOutlineRelFor(folderName)), volumeOutlineContent);
+        volumeOutlineWords = countWords(volumeOutlineContent);
+      }
+    }
+    this._ensureVolumeOutlineRow(newVolumeId, volumeOutlineWords, now);
     const sourceChapters = queryAll(this.db, 'SELECT * FROM chapters WHERE volume_id = ? AND deleted_at IS NULL ORDER BY position ASC, id ASC', [volumeId]);
     let firstChapterId = null;
     sourceChapters.forEach((c, idx) => {
@@ -740,6 +782,8 @@ class BookStore {
     const chapters = queryAll(this.db, 'SELECT * FROM chapters WHERE volume_id = ?', [volumeId]);
     for (const c of chapters) this._cleanupChapterFiles(c);
     run(this.db, 'DELETE FROM chapters WHERE volume_id = ?', [volumeId]);
+    safeUnlink(this._abs(this._volumeOutlineRelFor(row.folder_name)));
+    run(this.db, 'DELETE FROM volume_outlines WHERE volume_id = ?', [volumeId]);
     run(this.db, 'DELETE FROM volumes WHERE id = ?', [volumeId]);
     const folderAbs = path.join(this.folderPath, '01_正文', row.folder_name);
     try {
@@ -844,6 +888,37 @@ class BookStore {
     if (words > 0) atomicWriteFile(abs, content);
     else safeUnlink(abs);
     this._ensureOutlineRow(chapterId, words, now);
+    this._bumpEdited();
+    this._persist();
+    return { savedAt: now, wordCount: words, hasOutline: words > 0 };
+  }
+
+  readVolumeOutline(volumeId) {
+    const row = this._getVolume(volumeId);
+    if (!row || row.deleted_at) throw new Error('卷不存在');
+    const abs = this._abs(this._volumeOutlineRelFor(row.folder_name));
+    const content = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
+    const meta = queryOne(this.db, 'SELECT updated_at FROM volume_outlines WHERE volume_id = ?', [volumeId]);
+    return {
+      id: row.id,
+      content,
+      wordCount: content.trim() ? countWords(content) : 0,
+      hasOutline: !!content.trim(),
+      updatedAt: meta && meta.updated_at ? meta.updated_at : row.updated_at,
+    };
+  }
+
+  saveVolumeOutline(volumeId, markdown) {
+    const row = this._getVolume(volumeId);
+    if (!row || row.deleted_at) throw new Error('卷不存在');
+    const content = String(markdown == null ? '' : markdown).replace(/\r\n?/g, '\n');
+    const abs = this._abs(this._volumeOutlineRelFor(row.folder_name));
+    const words = content.trim() ? countWords(content) : 0;
+    const now = nowIso();
+    if (words > 0) atomicWriteFile(abs, content);
+    else safeUnlink(abs);
+    this._ensureVolumeOutlineRow(volumeId, words, now);
+    run(this.db, 'UPDATE volumes SET updated_at = ? WHERE id = ?', [now, volumeId]);
     this._bumpEdited();
     this._persist();
     return { savedAt: now, wordCount: words, hasOutline: words > 0 };

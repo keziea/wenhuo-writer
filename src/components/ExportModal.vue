@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-042、REQ-061、REQ-064；对应功能：FEAT-033、FEAT-048、FEAT-051
+ * 服务需求：REQ-042、REQ-061、REQ-064、REQ-066；对应功能：FEAT-033、FEAT-048、FEAT-051、FEAT-053
  */
 import { computed, ref } from 'vue';
 import { api } from '../api';
@@ -22,6 +22,8 @@ interface PickerVolume {
   words: number;
   chapters: PickerChapter[];
   outlineChapters: number;
+  hasVolumeOutline: boolean;
+  volumeOutlineWordCount: number;
 }
 
 type ExportScope = 'book' | 'volume' | 'chapter';
@@ -52,12 +54,15 @@ const volumeGroups = computed<PickerVolume[]>(() => {
       words: chs.reduce((sum, c) => sum + (c.wordCount || 0), 0),
       chapters,
       outlineChapters: chapters.filter((c) => c.hasOutline).length,
+      hasVolumeOutline: !!v.hasOutline,
+      volumeOutlineWordCount: v.outlineWordCount || 0,
     };
   });
 });
 
 const totalChapters = computed(() => (book.value?.chapters || []).length);
 const outlineTotal = computed(() => volumeGroups.value.reduce((sum, v) => sum + v.outlineChapters, 0));
+const volumeOutlineTotal = computed(() => volumeGroups.value.filter((v) => v.hasVolumeOutline).length);
 
 const content = ref<ExportContent>('book');
 const scope = ref<ExportScope>('book');
@@ -94,19 +99,29 @@ const selectableChapterIds = computed(() =>
   volumeGroups.value.flatMap((v) => selectableChapters(v).map((c) => c.id))
 );
 
-const estimatedChapters = computed(() => {
-  if (content.value === 'outline') {
-    if (scope.value === 'book') return outlineTotal.value;
-    if (scope.value === 'volume') {
-      const set = new Set(validSelectedVolumes.value);
-      return volumeGroups.value.filter((v) => set.has(v.id)).reduce((sum, v) => sum + v.outlineChapters, 0);
-    }
-    const set = new Set(validSelectedChapters.value);
-    return volumeGroups.value.reduce(
-      (sum, v) => sum + v.chapters.filter((c) => set.has(c.id) && c.hasOutline).length,
-      0
-    );
+const estimatedVolumeOutlines = computed(() => {
+  if (content.value !== 'outline' || scope.value === 'chapter') return 0;
+  if (scope.value === 'book') return volumeOutlineTotal.value;
+  const set = new Set(validSelectedVolumes.value);
+  return volumeGroups.value.filter((v) => set.has(v.id) && v.hasVolumeOutline).length;
+});
+
+const estimatedChapterOutlines = computed(() => {
+  if (content.value !== 'outline') return 0;
+  if (scope.value === 'book') return outlineTotal.value;
+  if (scope.value === 'volume') {
+    const set = new Set(validSelectedVolumes.value);
+    return volumeGroups.value.filter((v) => set.has(v.id)).reduce((sum, v) => sum + v.outlineChapters, 0);
   }
+  const set = new Set(validSelectedChapters.value);
+  return volumeGroups.value.reduce(
+    (sum, v) => sum + v.chapters.filter((c) => set.has(c.id) && c.hasOutline).length,
+    0
+  );
+});
+
+const estimatedEntries = computed(() => {
+  if (content.value === 'outline') return estimatedVolumeOutlines.value + estimatedChapterOutlines.value;
   if (scope.value === 'book') return totalChapters.value;
   if (scope.value === 'volume') {
     const set = new Set(validSelectedVolumes.value);
@@ -205,11 +220,13 @@ async function runExport() {
     error.value = '请至少选择一章再导出。';
     return;
   }
-  if (content.value === 'outline' && !estimatedChapters.value) {
+  if (content.value === 'outline' && !estimatedEntries.value) {
     error.value =
       scope.value === 'book'
-        ? '这本还没有章纲，请先在章节的「章纲」里写一点内容。'
-        : '所选范围内还没有章纲，请先写一点章纲或调整选择。';
+        ? '这本还没有卷纲或章纲，请先在卷的「卷纲」或章节的「章纲」里写一点内容。'
+        : scope.value === 'chapter'
+          ? '所选章节还没有章纲，请先写一点章纲或调整选择。'
+          : '所选范围内还没有卷纲或章纲，请先写一点或调整选择。';
     return;
   }
   if (scope.value === 'book' && !totalChapters.value) {
@@ -220,7 +237,7 @@ async function runExport() {
   try {
     const ok = await store.flushSave();
     if (!ok) {
-      error.value = '当前章节还有内容未保存成功，导出已取消。';
+      error.value = '当前还有内容未保存成功，导出已取消。';
       return;
     }
     const res = await api.exportBook({
@@ -245,10 +262,10 @@ async function runExport() {
 
 <template>
   <Modal
-    :title="content === 'outline' ? '导出章纲' : '导出书稿'"
+    :title="content === 'outline' ? '导出大纲（卷纲与章纲）' : '导出书稿'"
     :subtitle="
       content === 'outline'
-        ? '把整书、所选卷或所选章的章纲合并成一份大纲，方便发给他人阅读；没有章纲的章会自动跳过，原始章纲文件不受影响'
+        ? '把卷纲与章纲合并成一份大纲：整书或按卷导出会先输出卷纲，再输出各章章纲；按章导出只输出所选章的章纲。没有内容的部分会自动跳过，原始文件不受影响'
         : '支持 Markdown、TXT、EPUB、HTML；可导出整书、按卷勾选或按章勾选，原始分章文件不受影响'
     "
     size="wide"
@@ -268,8 +285,8 @@ async function runExport() {
           <button class="choice-card content-choice" :class="{ active: content === 'outline' }" type="button" data-content="outline" @click="chooseContent('outline')">
             <Icon name="outline" :size="16" />
             <span>
-              <strong>章纲</strong>
-              <small>已写 {{ outlineTotal }} / {{ totalChapters }} 章 · 合并成一份大纲</small>
+              <strong>大纲（卷纲 + 章纲）</strong>
+              <small>已写 {{ volumeOutlineTotal }} 卷卷纲 · {{ outlineTotal }} / {{ totalChapters }} 章章纲 · 合并成一份大纲</small>
             </span>
           </button>
         </div>
@@ -282,7 +299,7 @@ async function runExport() {
             <Icon name="book" :size="16" />
             <span>
               <strong>整书</strong>
-              <small v-if="content === 'outline'">已写 {{ outlineTotal }} / {{ totalChapters }} 章 · 单文件大纲</small>
+              <small v-if="content === 'outline'">{{ volumeOutlineTotal }} 卷卷纲 · {{ outlineTotal }} 章章纲 · 单文件大纲</small>
               <small v-else>全部 {{ totalChapters }} 章 · 单文件</small>
             </span>
           </button>
@@ -290,21 +307,21 @@ async function runExport() {
             <Icon name="folder" :size="16" />
             <span>
               <strong>按卷</strong>
-              <small>{{ content === 'outline' ? '勾选有章纲的卷合并' : '勾选一卷或多卷合并' }}</small>
+              <small>{{ content === 'outline' ? '勾选卷合并（含卷纲与章纲）' : '勾选一卷或多卷合并' }}</small>
             </span>
           </button>
           <button class="choice-card" :class="{ active: scope === 'chapter' }" type="button" :disabled="!totalChapters" @click="chooseScope('chapter')">
             <Icon name="list" :size="16" />
             <span>
               <strong>按章</strong>
-              <small>{{ content === 'outline' ? '自由勾选有章纲的章' : '自由勾选要导出的章' }}</small>
+              <small>{{ content === 'outline' ? '自由勾选有章纲的章（仅章纲）' : '自由勾选要导出的章' }}</small>
             </span>
           </button>
         </div>
 
         <div v-if="scope === 'volume'" class="picker">
           <div class="picker-head">
-            <span>{{ content === 'outline' ? '选择卷（有章纲的章才会收进大纲）' : '选择卷（可多选，合并为一个文件）' }}</span>
+            <span>{{ content === 'outline' ? '选择卷（导出所选卷的卷纲与已写章纲）' : '选择卷（可多选，合并为一个文件）' }}</span>
             <div class="picker-quick">
               <button type="button" @click="selectAllVolumes(true)">全选</button>
               <button type="button" @click="selectAllVolumes(false)">清空</button>
@@ -314,7 +331,10 @@ async function runExport() {
             <label v-for="v in volumeGroups" :key="v.id" class="pick-row">
               <input type="checkbox" :checked="validSelectedVolumes.includes(v.id)" @change="toggleVolume(v.id)" />
               <span class="pick-label">{{ v.label }}</span>
-              <small v-if="content === 'outline'">{{ v.outlineChapters }} / {{ v.chapters.length }} 章有章纲</small>
+              <small v-if="content === 'outline'" class="pick-outline-meta">
+                <span :class="{ 'volume-outline-yes': v.hasVolumeOutline }">{{ v.hasVolumeOutline ? `卷纲 ${v.volumeOutlineWordCount.toLocaleString('zh-CN')} 字` : '卷纲未写' }}</span>
+                · {{ v.outlineChapters }} / {{ v.chapters.length }} 章有章纲
+              </small>
               <small v-else>{{ v.chapters.length }} 章 · {{ v.words.toLocaleString('zh-CN') }} 字</small>
             </label>
           </div>
@@ -399,11 +419,11 @@ async function runExport() {
       </section>
 
       <p v-if="content === 'outline'" class="export-note">
-        本次将导出约 {{ estimatedChapters }} 章的章纲，合并为 1 个 {{ formatExt }} 大纲文件。确认后弹出系统保存对话框，由你决定保存位置与文件名；没有章纲的章会自动跳过，卷名与章节名会随大纲一起导出。
-        <template v-if="format === 'epub'"> EPUB 会为每章章纲生成独立阅读页与可跳转目录。</template>
+        本次将导出约 {{ estimatedEntries }} 份大纲内容（{{ estimatedVolumeOutlines }} 份卷纲 + {{ estimatedChapterOutlines }} 章章纲），合并为 1 个 {{ formatExt }} 大纲文件。确认后弹出系统保存对话框，由你决定保存位置与文件名；整书与按卷导出时会按「先卷纲、再各章章纲」排列并自动跳过未写内容，按章导出只包含所选章的章纲；卷名与章节名会随大纲一起导出。
+        <template v-if="format === 'epub'"> EPUB 会为卷纲与每章章纲生成独立阅读页与可跳转目录。</template>
       </p>
       <p v-else class="export-note">
-        本次将导出约 {{ estimatedChapters }} 章，输出为 1 个 {{ formatExt }} 文件。确认后弹出系统保存对话框，由你决定保存位置与文件名；留空的卷名 / 章名会以「第N卷 / 第N章」输出，卷名与章节名都会随文件一起导出。
+        本次将导出约 {{ estimatedEntries }} 章，输出为 1 个 {{ formatExt }} 文件。确认后弹出系统保存对话框，由你决定保存位置与文件名；留空的卷名 / 章名会以「第N卷 / 第N章」输出，卷名与章节名都会随文件一起导出。
         <template v-if="format === 'epub'"> EPUB 会为每一章生成独立阅读页与可跳转目录。</template>
       </p>
       <p v-if="error" class="export-error">{{ error }}</p>
@@ -628,6 +648,11 @@ async function runExport() {
   color: var(--text-muted);
   font-size: var(--fs-11);
   line-height: 1.55;
+}
+
+.pick-outline-meta .volume-outline-yes {
+  color: var(--accent-strong);
+  font-weight: 600;
 }
 
 .export-error {

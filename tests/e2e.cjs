@@ -2,7 +2,7 @@
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
  * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-065 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008）
+ * 服务需求：REQ-001 → REQ-066 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009）
  */
 'use strict';
 
@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.6.0');
+    assert.strictEqual(boot.version, '1.7.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -713,6 +713,64 @@ async function waitWriter(page) {
     assert(outlineExported.includes('### '), '大纲导出应包含章级标题');
     assert(outlineExported.includes(OUTLINE_MARK), '大纲导出应包含章纲内容');
     log('17c. 章纲合并导出整书 Markdown 大纲成功');
+
+    // ===== V1.7.0 卷纲：每卷独立大纲、侧栏入口/标记、卷名编辑与导出 =====
+    const VOLUME_MARK = '卷纲独有标记-青灯渡';
+    await page.click('.volume-row:has-text("风起") .row-outline-btn');
+    await page.waitForSelector('.volume-outline-view .volume-outline-input');
+    assert.strictEqual((await page.textContent('.volume-outline-view .outline-badge')).trim(), '本卷卷纲');
+    assert.strictEqual((await page.textContent('.volume-heading .chapter-ordinal')).trim(), '第1卷');
+    await page.fill(
+      '.volume-outline-view .volume-outline-input',
+      `【卷定位】开篇\n\n【主线】${VOLUME_MARK}：沈青梧得残卷，卷入青灯宗旧案。\n`
+    );
+    await waitFor(async () => {
+      const text = await page.textContent('.save-state').catch(() => '');
+      return (text || '').includes('已保存');
+    }, 8000);
+    const volOutlineAbs = path.join(bookDir, '05_章纲', '第01卷', '_卷纲.md');
+    assert.ok(fs.existsSync(volOutlineAbs), '卷纲应写入 05_章纲/第01卷/_卷纲.md');
+    assert.ok(fs.readFileSync(volOutlineAbs, 'utf8').includes(VOLUME_MARK), '卷纲文件应包含输入内容');
+    assert.ok(!fs.readFileSync(path.join(bookDir, '.meta', 'book.sqlite')).toString('latin1').includes(VOLUME_MARK), '卷纲正文不得进入 book.sqlite');
+    assert.strictEqual(await page.locator('.volume-row.outline-active .row-outline-btn.has-outline').count(), 1, '当前卷行应高亮并显示已写卷纲标记');
+    // 卷纲视图内直接改卷名，再改回原名（后续正文导出断言依赖原名「风起」）
+    await page.fill('.volume-heading .chapter-title-input', '风起改名验证');
+    await page.press('.volume-heading .chapter-title-input', 'Enter');
+    await waitFor(async () => (await page.locator('.volume-row:has-text("风起改名验证")').count()) === 1, 6000);
+    await page.fill('.volume-heading .chapter-title-input', '风起');
+    await page.press('.volume-heading .chapter-title-input', 'Enter');
+    await waitFor(async () => (await page.locator('.volume-row:has-text("风起")').count()) === 1, 6000);
+    await waitFor(async () => (await page.locator('.toast').count()) === 0, 8000);
+    await page.screenshot({ path: path.join(E2E_DIR, '05f-volume-outline.png') });
+    // 点当前章退出卷纲并保留内容；再点顶部「卷纲」重新进入
+    await page.locator('.chapter-row.active').first().click();
+    await sleep(500);
+    assert.strictEqual(await page.locator('.volume-outline-view .volume-outline-input').isVisible(), false, '点击章节应退出卷纲视图');
+    await page.click('.mode-switch .seg-volume-outline');
+    await page.waitForSelector('.volume-outline-view .volume-outline-input');
+    assert((await page.inputValue('.volume-outline-view .volume-outline-input')).includes(VOLUME_MARK), '切出再进入卷纲内容应保留');
+    // 导出大纲（整书 MD）：卷纲排在章纲之前并一起输出
+    const volumeOutlineExportPath = path.join(E2E_DIR, 'export-outline-volume.md');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+    }, volumeOutlineExportPath);
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
+    await page.waitForSelector('.modal .content-choice[data-content="outline"]');
+    await page.click('.modal .content-choice[data-content="outline"]');
+    await page.click('.modal .choice-card:has-text("按卷")');
+    await page.waitForSelector('.modal .pick-outline-meta');
+    assert((await page.textContent('.modal .pick-row:has-text("风起") .pick-outline-meta')).includes('卷纲'), '按卷大纲选择器应显示卷纲状态');
+    await page.click('.modal .choice-card:has-text("整书")');
+    await page.click('.modal-foot .btn-primary');
+    await waitFor(() => fs.existsSync(volumeOutlineExportPath) && fs.statSync(volumeOutlineExportPath).size > 0);
+    const volOutlineExported = fs.readFileSync(volumeOutlineExportPath, 'utf8');
+    assert(volOutlineExported.includes('### 卷纲'), '整书大纲导出应包含卷纲标题');
+    assert(volOutlineExported.includes(VOLUME_MARK), '整书大纲导出应包含卷纲正文');
+    assert(volOutlineExported.includes(OUTLINE_MARK), '整书大纲导出应仍包含章纲正文');
+    const volHeadingAt = volOutlineExported.indexOf('### 卷纲');
+    const firstChapterAt = volOutlineExported.indexOf('### 第', volHeadingAt + 1);
+    assert(volHeadingAt >= 0 && firstChapterAt > volHeadingAt, '卷纲应排在章纲之前');
+    log('17e. 卷纲升级：独立 _卷纲.md、侧栏入口与已写标记、卷名编辑、切章保留与整书大纲合并导出均通过');
 
     // 导出（stub 保存对话框）：整书 Markdown、按章 TXT、整书 EPUB
     const exportPath = path.join(E2E_DIR, 'export-book.md');

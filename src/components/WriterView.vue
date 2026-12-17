@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051
+ * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064、REQ-066；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051、FEAT-053
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type Chapter, type Volume } from '../api';
@@ -342,6 +342,17 @@ function onBeforeUnload() {
       // ignore
     }
   }
+  if (store.pendingVolumeOutline !== null && store.currentBookId && store.volumeOutlineVolumeId) {
+    try {
+      window.wenhuo?.saveVolumeOutlineSync({
+        bookId: store.currentBookId,
+        volumeId: store.volumeOutlineVolumeId,
+        markdown: store.pendingVolumeOutline,
+      });
+    } catch (_) {
+      // ignore
+    }
+  }
 }
 
 onMounted(() => {
@@ -354,7 +365,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onFocusEscape, true);
   window.removeEventListener('keydown', onGlobalKeydown);
   window.removeEventListener('beforeunload', onBeforeUnload);
-  if (store.pendingMarkdown !== null || store.pendingOutline !== null) void store.flushSave();
+  if (store.pendingMarkdown !== null || store.pendingOutline !== null || store.pendingVolumeOutline !== null) {
+    void store.flushSave();
+  }
 });
 </script>
 
@@ -435,6 +448,16 @@ onBeforeUnmount(() => {
           >
             <Icon name="outline" :size="14" />
             <span class="hide-narrow">章纲</span>
+          </button>
+          <button
+            class="seg-btn seg-volume-outline"
+            :class="{ active: store.editorMode === 'volume-outline' }"
+            type="button"
+            title="本卷卷纲（这一卷的大纲，自动保存）"
+            @click="store.setEditorMode('volume-outline')"
+          >
+            <Icon name="folder" :size="14" />
+            <span class="hide-narrow">卷纲</span>
           </button>
         </div>
         <button

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018 → REQ-025、REQ-060、REQ-064；对应功能：FEAT-010 → FEAT-013、FEAT-024、FEAT-047、FEAT-051
+ * 服务需求：REQ-018 → REQ-025、REQ-060、REQ-064、REQ-066；对应功能：FEAT-010 → FEAT-013、FEAT-024、FEAT-047、FEAT-051、FEAT-053
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { api, type BookState, type Chapter, type Volume } from '../api';
@@ -104,7 +104,10 @@ const endIndex = computed(() =>
 const visibleRows = computed(() => rows.value.slice(startIndex.value, endIndex.value));
 const visibleStyle = computed(() => ({ transform: `translate3d(0, ${startIndex.value * ROW_H}px, 0)` }));
 
-const selectedVolumeId = computed(() => store.currentChapter?.volumeId || book.value?.volumes[0]?.id || null);
+const selectedVolumeId = computed(() => {
+  if (store.editorMode === 'volume-outline' && store.volumeOutlineVolumeId) return store.volumeOutlineVolumeId;
+  return store.currentChapter?.volumeId || book.value?.volumes[0]?.id || null;
+});
 const trashCount = computed(() => {
   const t = book.value?.trash;
   if (!t) return 0;
@@ -158,6 +161,7 @@ function openMore(e: MouseEvent, row: TreeRow) {
     row.kind === 'volume'
       ? [
           { id: 'rename', label: '设置卷名', icon: 'edit' },
+          { id: 'volume-outline', label: '写本卷卷纲', icon: 'outline' },
           { id: 'add-chapter', label: '新增章节', icon: 'plus' },
           { id: 'move', label: '移动…', icon: 'move' },
           { id: 'copy', label: '复制本卷', icon: 'copy' },
@@ -187,6 +191,7 @@ function openRowContextMenu(e: MouseEvent, row: TreeRow) {
     row.kind === 'volume'
       ? [
           { id: 'rename', label: '设置卷名', icon: 'edit' },
+          { id: 'volume-outline', label: '写本卷卷纲', icon: 'outline' },
           { id: 'add-chapter', label: '新增章节', icon: 'plus' },
           { id: 'move', label: '移动…', icon: 'move' },
           { id: 'copy', label: '复制本卷', icon: 'copy' },
@@ -219,6 +224,10 @@ async function handleMenuSelect(id: string) {
   if (id === 'rename') {
     const row = rows.value.find((r) => (ctx.kind === 'volume' ? r.kind === 'volume' && r.volume.id === ctx.id : r.kind === 'chapter' && r.chapter.id === ctx.id));
     if (row) beginEdit(row);
+    return;
+  }
+  if (id === 'volume-outline' && ctx.kind === 'volume') {
+    await store.openVolumeOutline(ctx.id);
     return;
   }
   try {
@@ -525,6 +534,7 @@ onBeforeUnmount(() => {
                 class="tree-row volume-row"
                 :class="{
                   'has-current': selectedVolumeId === row.volume.id,
+                  'outline-active': store.editorMode === 'volume-outline' && store.volumeOutlineVolumeId === row.volume.id,
                   [rowDropClass(row)]: true,
                 }"
                 :draggable="editingKey !== row.key"
@@ -558,6 +568,19 @@ onBeforeUnmount(() => {
                   </span>
                   <button class="row-edit icon-btn sm" type="button" title="设置卷名" aria-label="设置卷名" @click.stop="beginEdit(row)">
                     <Icon name="edit" :size="13" />
+                  </button>
+                  <button
+                    class="row-outline-btn icon-btn sm"
+                    :class="{
+                      'has-outline': row.volume.hasOutline,
+                      active: store.editorMode === 'volume-outline' && store.volumeOutlineVolumeId === row.volume.id,
+                    }"
+                    type="button"
+                    :title="row.volume.hasOutline ? `本卷卷纲（已写 ${row.volume.outlineWordCount || 0} 字）` : '写本卷卷纲'"
+                    aria-label="本卷卷纲"
+                    @click.stop="store.openVolumeOutline(row.volume.id)"
+                  >
+                    <Icon name="outline" :size="13" />
                   </button>
                   <span class="row-count">{{ row.chapterCount }}</span>
                   <button class="row-add icon-btn sm" type="button" title="新增章节" @click.stop="addChapter(row.volume.id)">
@@ -652,7 +675,7 @@ onBeforeUnmount(() => {
             <div v-for="v in book.trash.volumes" :key="v.id" class="trash-item">
               <div class="trash-main">
                 <strong>{{ v.title || '未命名卷' }}</strong>
-                <small>{{ v.chapters.length }} 章 · {{ formatDateTime(v.deletedAt) }} 删除</small>
+                <small>{{ v.chapters.length }} 章<template v-if="v.hasOutline"> · 卷纲 {{ v.outlineWordCount || 0 }} 字</template> · {{ formatDateTime(v.deletedAt) }} 删除</small>
               </div>
               <div class="trash-actions">
                 <button class="btn btn-sm" type="button" @click="restoreVolume(v.id)"><Icon name="restore" :size="13" />恢复</button>
@@ -908,7 +931,8 @@ onBeforeUnmount(() => {
 
 .row-edit,
 .row-add,
-.row-more {
+.row-more,
+.row-outline-btn {
   flex: none;
   opacity: 0;
   color: var(--text-muted);
@@ -918,12 +942,31 @@ onBeforeUnmount(() => {
   opacity: 0.65;
 }
 
+.volume-row .row-outline-btn {
+  opacity: 0.4;
+}
+
+.row-outline-btn.has-outline {
+  opacity: 0.95;
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-soft) 72%, transparent);
+}
+
+.row-outline-btn.active {
+  opacity: 1;
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
 .volume-row:hover .row-edit,
 .volume-row:hover .row-add,
 .volume-row:hover .row-more,
+.volume-row:hover .row-outline-btn,
 .volume-row:focus-within .row-edit,
 .volume-row:focus-within .row-add,
 .volume-row:focus-within .row-more,
+.volume-row:focus-within .row-outline-btn,
 .chapter-row:hover .row-more,
 .chapter-row:focus-within .row-more {
   opacity: 1;
@@ -946,6 +989,11 @@ onBeforeUnmount(() => {
 .chapter-row.active .row-outline-mark {
   opacity: 1;
   background: color-mix(in srgb, var(--accent) 16%, var(--bg-panel));
+}
+
+.volume-row.outline-active {
+  background: color-mix(in srgb, var(--accent-soft) 64%, var(--bg-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .volume-row:hover .row-edit {

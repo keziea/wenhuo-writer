@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009
  */
 'use strict';
 
@@ -581,6 +581,14 @@ class Library {
     return (await this.getBook(bookId)).saveOutline(chapterId, markdown);
   }
 
+  async readVolumeOutline(bookId, volumeId) {
+    return (await this.getBook(bookId)).readVolumeOutline(volumeId);
+  }
+
+  async saveVolumeOutline(bookId, volumeId, markdown) {
+    return (await this.getBook(bookId)).saveVolumeOutline(volumeId, markdown);
+  }
+
   async createSnapshot(bookId, chapterId, markdown, reason = 'manual') {
     const store = await this.getBook(bookId);
     const snap = store.createSnapshot(chapterId, markdown, reason);
@@ -726,14 +734,28 @@ class Library {
           body,
         });
       });
-      if (!picked.length && (scope === 'chapter' || isOutline)) return;
+      let volumeOutlineBody = '';
+      if (isOutline && scope !== 'chapter') {
+        const volOutlineAbs = store._abs(store._volumeOutlineRelFor(volume.folderName));
+        volumeOutlineBody = fs.existsSync(volOutlineAbs)
+          ? fs.readFileSync(volOutlineAbs, 'utf8').replace(/\r\n?/g, '\n').trim()
+          : '';
+      }
+      if (isOutline) {
+        if (!picked.length && !volumeOutlineBody) return;
+      } else if (scope === 'chapter' && !picked.length) {
+        return;
+      }
       sections.push({
         volume,
         label: volumeLabelOf(volume, vIdx),
+        volumeOutline: volumeOutlineBody,
         chapters: picked,
       });
     });
-    if (isOutline && !sections.length) throw new Error('所选范围内还没有章纲，请先在章节的「章纲」里写一点内容');
+    if (isOutline && !sections.length) {
+      throw new Error('所选范围内还没有大纲，请先在卷的「卷纲」或章节的「章纲」里写一点内容');
+    }
     if (scope === 'volume' && !sections.length) throw new Error('所选卷不存在');
     if (scope === 'chapter' && !sections.length) throw new Error('所选章节不存在');
 
@@ -755,6 +777,10 @@ class Library {
     if (fmt === 'md') {
       const parts = sections.map((section) => {
         const lines = [isOutline ? `## ${section.label}` : `# ${section.label}`];
+        if (isOutline && section.volumeOutline) {
+          lines.push('### 卷纲');
+          lines.push(section.volumeOutline);
+        }
         section.chapters.forEach((c) => {
           lines.push(isOutline ? `### ${c.label}` : `## ${c.label}`);
           if (c.body) lines.push(c.body);
@@ -772,6 +798,11 @@ class Library {
     if (fmt === 'txt') {
       const parts = sections.map((section) => {
         const lines = [section.label];
+        if (isOutline && section.volumeOutline) {
+          lines.push('卷纲');
+          const plainOutline = markdownToPlainText(section.volumeOutline);
+          if (plainOutline) lines.push(plainOutline);
+        }
         section.chapters.forEach((c) => {
           lines.push(c.label);
           const plain = markdownToPlainText(c.body);
@@ -805,19 +836,23 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.88em; }
 a { color: #a45a2a; }
 hr { width: 36%; margin: 2em auto; border: none; border-top: 1px solid #cbb89c; }
 .empty { color: #8a7a67; }
-article.outline p { text-indent: 0; }
-article.outline h3 { margin: 1.4em 0 0.7em; font-size: 1.15em; letter-spacing: 0.02em; }
+article.outline p, article.volume-outline p { text-indent: 0; }
+article.outline h3, article.volume-outline h3 { margin: 1.4em 0 0.7em; font-size: 1.15em; letter-spacing: 0.02em; }
+article.volume-outline { padding-bottom: 0.4em; border-bottom: 1px dashed #d9c8ae; margin-bottom: 0.4em; }
 `;
       const body = sections
         .map((section) => {
           if (isOutline) {
+            const volumeOutline = section.volumeOutline
+              ? `<article class="chapter volume-outline">\n<h3>卷纲</h3>\n${markdownToHtml(section.volumeOutline)}\n</article>\n`
+              : '';
             const chapters = section.chapters
               .map(
                 (c) =>
                   `<article class="chapter outline">\n<h3>${escapeHtml(c.label)}</h3>\n${markdownToHtml(c.body)}\n</article>`
               )
               .join('\n');
-            return `<section class="volume">\n<h2>${escapeHtml(section.label)}</h2>\n${chapters}\n</section>`;
+            return `<section class="volume">\n<h2>${escapeHtml(section.label)}</h2>\n${volumeOutline}${chapters}\n</section>`;
           }
           const chapters = section.chapters
             .map((c) => {
@@ -849,14 +884,45 @@ ${outlineHeader}${body}
     }
 
     // EPUB 3
-    const epubSections = sections.filter((s) => s.chapters.length);
-    if (!epubSections.length) throw new Error(isOutline ? '所选范围内还没有章纲，无法导出 EPUB' : '书稿还没有章节，无法导出 EPUB');
+    const epubSections = sections.filter((s) => s.chapters.length || (isOutline && s.volumeOutline));
+    if (!epubSections.length) throw new Error(isOutline ? '所选范围内还没有大纲，无法导出 EPUB' : '书稿还没有章节，无法导出 EPUB');
     const epubTitle = isOutline ? `${bookName} · 大纲` : bookName;
     const chapterFiles = [];
     const navGroups = [];
     let seq = 0;
     for (const section of epubSections) {
       const navItems = [];
+      const buildOutlinePage = (title, bodyHtml) => {
+        const markdownHtml = bodyHtml || `<p class="empty">（本卷暂无卷纲）</p>`;
+        return `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(title)}</title>
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<p class="volume-label">${escapeHtml(section.label)}</p>
+<h1 class="chapter-title">${escapeHtml(title)}</h1>
+<div class="chapter-body">
+${markdownHtml}
+</div>
+</body>
+</html>
+`;
+      };
+      if (isOutline && section.volumeOutline) {
+        seq += 1;
+        const fileBase = `chap-${String(seq).padStart(3, '0')}`;
+        const fileName = `${fileBase}.xhtml`;
+        chapterFiles.push({
+          id: fileBase,
+          fileName,
+          xhtml: buildOutlinePage('卷纲', markdownToHtml(section.volumeOutline)),
+        });
+        navItems.push(`<li><a href="${fileName}">卷纲</a></li>`);
+      }
       for (const c of section.chapters) {
         seq += 1;
         const fileBase = `chap-${String(seq).padStart(3, '0')}`;
@@ -864,24 +930,11 @@ ${outlineHeader}${body}
         const inner = c.body
           ? markdownToHtml(c.body)
           : `<p class="empty">${isOutline ? '（本章暂无章纲）' : '（本章暂无正文）'}</p>`;
-        const xhtml = `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtml(c.label)}</title>
-<link rel="stylesheet" type="text/css" href="style.css" />
-</head>
-<body>
-<p class="volume-label">${escapeHtml(section.label)}</p>
-<h1 class="chapter-title">${escapeHtml(c.label)}</h1>
-<div class="chapter-body">
-${inner}
-</div>
-</body>
-</html>
-`;
-        chapterFiles.push({ id: fileBase, fileName, xhtml });
+        chapterFiles.push({
+          id: fileBase,
+          fileName,
+          xhtml: buildOutlinePage(c.label, inner),
+        });
         navItems.push(`<li><a href="${fileName}">${escapeHtml(c.label)}</a></li>`);
       }
       navGroups.push(`<li><span>${escapeHtml(section.label)}</span><ol>${navItems.join('')}</ol></li>`);

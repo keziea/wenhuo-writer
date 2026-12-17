@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051；依据：ADR-0003、ADR-0007
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053；依据：ADR-0003、ADR-0007、ADR-0009
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -25,9 +25,14 @@ const sourceRef = ref<HTMLTextAreaElement | null>(null);
 const sourceText = ref('');
 const outlineRef = ref<HTMLTextAreaElement | null>(null);
 const outlineText = ref('');
+const volumeOutlineRef = ref<HTMLTextAreaElement | null>(null);
+const volumeOutlineText = ref('');
 const titleDraft = ref('');
 const titleBeforeFocus = ref('');
+const volumeTitleDraft = ref('');
+const volumeTitleBeforeFocus = ref('');
 const OUTLINE_CUES = ['人物', '场景', '情节', '伏笔', '转折'];
+const VOLUME_OUTLINE_CUES = ['卷定位', '主线', '关键事件', '人物走向', '伏笔', '卷末收束'];
 
 let view: EditorView | null = null;
 let suppressEditorUpdate = false;
@@ -50,7 +55,31 @@ const volumeLabel = computed(() => {
   return title ? `第${volumeOrdinal.value}卷 · ${title}` : `第${volumeOrdinal.value}卷`;
 });
 
-const activeSaveState = computed(() => (store.editorMode === 'outline' ? store.outlineSaveState : store.saveState));
+const volumeOutlineOrdinal = computed(() => {
+  const vol = store.volumeOutlineVolume;
+  if (!vol || !store.currentBook) return 1;
+  return Math.max(1, store.currentBook.volumes.findIndex((v) => v.id === vol.id) + 1);
+});
+
+const volumeOutlineBodyWords = computed(() => {
+  const vol = store.volumeOutlineVolume;
+  if (!vol || !store.currentBook) return 0;
+  return store.currentBook.chapters
+    .filter((c) => c.volumeId === vol.id)
+    .reduce((sum, c) => sum + (c.wordCount || 0), 0);
+});
+
+const volumeOutlineChapterCount = computed(() => {
+  const vol = store.volumeOutlineVolume;
+  if (!vol || !store.currentBook) return 0;
+  return store.currentBook.chapters.filter((c) => c.volumeId === vol.id).length;
+});
+
+const activeSaveState = computed(() => {
+  if (store.editorMode === 'outline') return store.outlineSaveState;
+  if (store.editorMode === 'volume-outline') return store.volumeOutlineSaveState;
+  return store.saveState;
+});
 const saveIconName = computed(() => {
   const s = activeSaveState.value;
   return s === 'saving' ? 'clock' : s === 'error' ? 'warning' : s === 'dirty' ? 'edit' : 'check';
@@ -60,7 +89,12 @@ const saveLabel = computed(() => {
   if (state === 'saving') return '正在保存…';
   if (state === 'dirty') return '等待自动保存…';
   if (state === 'error') return '保存失败，请重试';
-  const savedAt = store.editorMode === 'outline' ? store.lastOutlineSavedAt : store.lastSavedAt;
+  const savedAt =
+    store.editorMode === 'outline'
+      ? store.lastOutlineSavedAt
+      : store.editorMode === 'volume-outline'
+        ? store.lastVolumeOutlineSavedAt
+        : store.lastSavedAt;
   if (savedAt) {
     const d = new Date(savedAt);
     if (!Number.isNaN(d.getTime())) {
@@ -205,7 +239,50 @@ function insertOutlineCue(label: string) {
   store.queueOutlineSave(next);
 }
 
+function syncVolumeOutlineFromStore() {
+  volumeOutlineText.value = store.volumeOutlineContent;
+  void nextTick(() => autoGrowVolumeOutline());
+}
+
+function autoGrowVolumeOutline() {
+  const el = volumeOutlineRef.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(el.scrollHeight, 360)}px`;
+}
+
+function onVolumeOutlineInput() {
+  autoGrowVolumeOutline();
+  store.queueVolumeOutlineSave(volumeOutlineText.value);
+}
+
+function insertVolumeOutlineCue(label: string) {
+  const el = volumeOutlineRef.value;
+  if (!el) return;
+  const value = el.value;
+  const start = el.selectionStart ?? value.length;
+  const end = el.selectionEnd ?? start;
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const lead = before && !before.endsWith('\n') ? '\n' : '';
+  const cue = `${lead}【${label}】\n`;
+  const next = before + cue + after;
+  el.value = next;
+  const caret = before.length + cue.length;
+  el.setSelectionRange(caret, caret);
+  volumeOutlineText.value = next;
+  el.focus();
+  autoGrowVolumeOutline();
+  store.queueVolumeOutlineSave(next);
+}
+
 function activateCurrentMode(focus = true) {
+  if (store.editorMode === 'volume-outline') {
+    destroyEditor();
+    syncVolumeOutlineFromStore();
+    if (focus) void nextTick(() => volumeOutlineRef.value?.focus());
+    return;
+  }
   if (!store.currentChapterId) {
     destroyEditor();
     return;
@@ -254,6 +331,33 @@ async function commitTitle() {
 }
 
 function onTitleEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  (e.target as HTMLInputElement).blur();
+}
+
+function onVolumeTitleFocus() {
+  volumeTitleBeforeFocus.value = store.volumeOutlineVolume?.title || '';
+  volumeTitleDraft.value = store.volumeOutlineVolume?.title || '';
+}
+
+async function commitVolumeTitle() {
+  const vol = store.volumeOutlineVolume;
+  if (!vol || !store.currentBookId) return;
+  const next = volumeTitleDraft.value.trim().slice(0, 150);
+  if (next === volumeTitleBeforeFocus.value) return;
+  const ok = await store.flushSave();
+  if (!ok) return;
+  try {
+    const state = await api.updateVolume(store.currentBookId, vol.id, { title: next });
+    store.applyBookState(state);
+  } catch (err) {
+    volumeTitleDraft.value = vol.title;
+    toast.error(`修改卷名失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+function onVolumeTitleEnter(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return;
   e.preventDefault();
   (e.target as HTMLInputElement).blur();
@@ -333,6 +437,10 @@ watch(
   () => [store.currentChapterId, store.contentRevision] as const,
   () => {
     if (!store.currentChapterId) {
+      if (store.editorMode === 'volume-outline') {
+        activateCurrentMode(true);
+        return;
+      }
       destroyEditor();
       sourceText.value = '';
       outlineText.value = '';
@@ -346,6 +454,24 @@ watch(
   () => store.outlineRevision,
   () => {
     if (store.editorMode === 'outline') syncOutlineFromStore();
+  }
+);
+
+watch(
+  () => [store.volumeOutlineVolumeId, store.volumeOutlineRevision] as const,
+  () => {
+    if (store.editorMode === 'volume-outline') {
+      syncVolumeOutlineFromStore();
+      volumeTitleBeforeFocus.value = store.volumeOutlineVolume?.title || '';
+      volumeTitleDraft.value = store.volumeOutlineVolume?.title || '';
+    }
+  }
+);
+
+watch(
+  () => store.volumeOutlineVolume?.title,
+  (val) => {
+    volumeTitleDraft.value = val || '';
   }
 );
 
@@ -367,7 +493,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="editor-pane" :class="{ 'focus-mode': store.focusMode }">
-    <div v-if="!store.currentChapter" class="no-chapter">
+    <div v-if="!store.currentChapter && store.editorMode !== 'volume-outline'" class="no-chapter">
       <div class="empty-state">
         <Icon name="file" :size="26" />
         <div class="empty-title">这本还没有可写的章节</div>
@@ -377,8 +503,25 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <div class="editor-scroll">
-        <div class="editor-paper" :class="store.editorMode">
-          <header class="chapter-heading">
+        <div class="editor-paper" :class="[store.editorMode, { 'volume-paper': store.editorMode === 'volume-outline' }]">
+          <header v-if="store.editorMode === 'volume-outline'" class="chapter-heading volume-heading">
+            <span class="chapter-ordinal">第{{ volumeOutlineOrdinal }}卷</span>
+            <input
+              v-model="volumeTitleDraft"
+              class="chapter-title-input"
+              type="text"
+              maxlength="150"
+              placeholder="卷名（可留空）"
+              aria-label="卷名，可留空"
+              @focus="onVolumeTitleFocus"
+              @blur="commitVolumeTitle"
+              @keydown.enter="onVolumeTitleEnter"
+            />
+            <div class="heading-side">
+              <span class="chapter-volume">{{ volumeOutlineChapterCount }} 章 · 卷纲独立保存</span>
+            </div>
+          </header>
+          <header v-else class="chapter-heading">
             <span class="chapter-ordinal">第{{ chapterOrdinal }}章</span>
             <input
               v-model="titleDraft"
@@ -435,6 +578,37 @@ onBeforeUnmount(() => {
               @input="onOutlineInput"
             />
           </div>
+          <div v-show="store.editorMode === 'volume-outline'" class="outline-view volume-outline-view">
+            <div class="outline-bar">
+              <div class="outline-intro">
+                <span class="outline-badge"><Icon name="outline" :size="13" /> 本卷卷纲</span>
+                <span class="outline-tip">这一卷的主线、关键事件、人物走向与卷末收束；导出大纲时会先输出卷纲，再输出各章章纲</span>
+              </div>
+              <div class="outline-cues" role="group" aria-label="插入卷纲提示词">
+                <button
+                  v-for="cue in VOLUME_OUTLINE_CUES"
+                  :key="cue"
+                  class="cue-chip"
+                  type="button"
+                  :title="`插入【${cue}】小标题`"
+                  @mousedown.prevent
+                  @click="insertVolumeOutlineCue(cue)"
+                >
+                  {{ cue }}
+                </button>
+              </div>
+            </div>
+            <textarea
+              v-show="store.editorMode === 'volume-outline'"
+              ref="volumeOutlineRef"
+              v-model="volumeOutlineText"
+              class="outline-input volume-outline-input"
+              spellcheck="false"
+              aria-label="本卷卷纲编辑器"
+              placeholder="在这里写这一卷的大纲：这一卷从哪里开始、核心冲突是什么、哪些人物登场、卷末停在哪里……&#10;可以只写关键词，也可以写成完整段落，写完自动保存在书稿里。"
+              @input="onVolumeOutlineInput"
+            />
+          </div>
           <textarea
             v-show="store.editorMode === 'source'"
             ref="sourceRef"
@@ -453,10 +627,18 @@ onBeforeUnmount(() => {
           <span v-if="store.focusMode" class="focus-hint"><span class="kbd">Esc</span> 退出专注</span>
           <span v-else-if="store.editorMode === 'source'">Markdown 源码视图</span>
           <span v-else-if="store.editorMode === 'outline'">章纲 · 自动保存为独立 Markdown</span>
+          <span v-else-if="store.editorMode === 'volume-outline'">卷纲 · 自动保存为独立 Markdown</span>
           <span v-else>轻预览 · 所见即所得</span>
         </div>
         <div class="word-stats" aria-live="polite">
-          <template v-if="store.editorMode === 'outline'">
+          <template v-if="store.editorMode === 'volume-outline'">
+            <span>卷纲 <b>{{ formatNumber(store.volumeOutlineWordCount) }}</b></span>
+            <i aria-hidden="true" />
+            <span>本卷正文 <b>{{ formatNumber(volumeOutlineBodyWords) }}</b></span>
+            <i aria-hidden="true" />
+            <span>全书 <b>{{ formatNumber(store.bookWords) }}</b></span>
+          </template>
+          <template v-else-if="store.editorMode === 'outline'">
             <span>章纲 <b>{{ formatNumber(store.outlineWordCount) }}</b></span>
             <i aria-hidden="true" />
             <span>本章正文 <b>{{ formatNumber(store.currentWordCount) }}</b></span>
@@ -818,6 +1000,15 @@ onBeforeUnmount(() => {
 .outline-input::placeholder {
   color: var(--text-faint);
   line-height: 1.9;
+}
+
+.volume-outline-view .outline-bar {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-soft) 86%, var(--bg-panel)), var(--bg-panel) 82%);
+}
+
+.volume-outline-input {
+  min-height: 58vh;
 }
 
 @media (prefers-reduced-motion: reduce) {
