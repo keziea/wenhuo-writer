@@ -1,6 +1,6 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064；对应功能：FEAT-045、FEAT-051；依据：ADR-0002（前后端边界）、ADR-0007、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065；对应功能：FEAT-045、FEAT-051、FEAT-052；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
@@ -169,8 +169,28 @@ export interface SettingCard {
   kind: string;
   title: string;
   fields: SettingCardField[];
+  order?: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CardType {
+  name: string;
+  fields: string[];
+  order: number;
+}
+
+export interface ParsedCardDraft {
+  kind: string;
+  title: string;
+  order: number | null;
+  fields: SettingCardField[];
+}
+
+export interface CardTemplateParseResult {
+  cards: ParsedCardDraft[];
+  errors: string[];
+  warnings: string[];
 }
 
 export interface Inspiration {
@@ -330,8 +350,16 @@ export const api = {
     call<boolean>('snapshots:delete', { bookId, snapshotId }),
 
   listCards: (bookId: string) => call<SettingCard[]>('cards:list', { bookId }),
-  saveCard: (bookId: string, card: Partial<SettingCard>) => call<SettingCard[]>('cards:save', { bookId, card }),
+  saveCard: (bookId: string, card: Partial<SettingCard>) =>
+    call<SettingCard[]>('cards:save', { bookId, card: JSON.parse(JSON.stringify(card)) }),
+  saveCards: (bookId: string, cards: Partial<SettingCard>[]) =>
+    call<SettingCard[]>('cards:saveBatch', { bookId, cards: JSON.parse(JSON.stringify(cards)) }),
   deleteCard: (bookId: string, cardId: string) => call<SettingCard[]>('cards:delete', { bookId, cardId }),
+  listCardTypes: (bookId: string) => call<CardType[]>('cards:listTypes', { bookId }),
+  saveCardTypes: (bookId: string, types: CardType[]) =>
+    call<CardType[]>('cards:saveTypes', { bookId, types: JSON.parse(JSON.stringify(types)) }),
+  parseCardTemplate: (bookId: string, text: string, fallbackKind?: string) =>
+    call<CardTemplateParseResult>('cards:parseTemplate', { bookId, text, fallbackKind }),
   listInspirations: (bookId: string) => call<Inspiration[]>('inspirations:list', { bookId }),
   saveInspiration: (bookId: string, item: Partial<Inspiration>) => call<Inspiration[]>('inspirations:save', { bookId, item }),
   deleteInspiration: (bookId: string, itemId: string) => call<Inspiration[]>('inspirations:delete', { bookId, itemId }),

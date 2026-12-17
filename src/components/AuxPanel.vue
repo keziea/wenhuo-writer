@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-039、REQ-040、REQ-041；对应功能：FEAT-030、FEAT-031、FEAT-032
+ * 服务需求：REQ-039、REQ-040、REQ-041、REQ-065；对应功能：FEAT-030、FEAT-031、FEAT-032、FEAT-052
+ * 依据：ADR-0008（可自定义设定类型、固定模板批量建卡、字段同名自动关联、地点层级与关系图谱）
  */
 import { computed, ref, watch } from 'vue';
 import { api, type SettingCard, type SettingCardField } from '../api';
@@ -8,21 +9,30 @@ import { useAppStore } from '../stores/app';
 import { useToastStore } from '../stores/toast';
 import { editorBridge } from '../utils/editorBridge';
 import { formatDateTime } from '../utils/format';
+import { buildCardRelations, describeEdge, getScopedGraph } from '../utils/cardRelations';
+import { SUGGESTED_CARD_TYPES, typeColorKey } from '../utils/cardTemplates';
 import Icon from './Icon.vue';
 import ConfirmModal from './ConfirmModal.vue';
+import RelationGraph from './RelationGraph.vue';
+import RelationGraphModal from './RelationGraphModal.vue';
+import CardDetailModal from './CardDetailModal.vue';
+import CardEditorModal from './CardEditorModal.vue';
+import TypeManagerModal from './TypeManagerModal.vue';
 
 const store = useAppStore();
 const toast = useToastStore();
 
-const PRESET_KINDS = ['人物', '势力', '地点', '道具'];
 const kindFilter = ref('全部');
 
-const editing = ref(false);
-const draftId = ref('');
-const draftKind = ref('人物');
-const draftTitle = ref('');
-const draftFields = ref<SettingCardField[]>([{ key: '', value: '' }]);
-const savingCard = ref(false);
+const editorOpen = ref(false);
+const editorCard = ref<SettingCard | null>(null);
+const editorTab = ref<'form' | 'template'>('form');
+const editorKind = ref('人物');
+const editorCount = ref(1);
+const typeManagerOpen = ref(false);
+const graphOpen = ref(false);
+const detailId = ref('');
+const detailHistory = ref<string[]>([]);
 const deleteCardTarget = ref<SettingCard | null>(null);
 
 const inspirationText = ref('');
@@ -30,95 +40,182 @@ const addingInspiration = ref(false);
 const deleteInspirationTarget = ref<{ id: string; text: string } | null>(null);
 
 const knownKinds = computed(() => {
-  const set = new Set<string>(PRESET_KINDS);
+  const set = new Set<string>();
+  for (const t of store.cardTypes) if (t.name) set.add(t.name);
   for (const c of store.cards) if (c.kind) set.add(c.kind);
+  if (!set.size) set.add('人物');
   return Array.from(set);
 });
 
 const kindTabs = computed(() => ['全部', ...knownKinds.value]);
 
-const visibleCards = computed(() => {
-  const list = [...store.cards];
-  const filtered = kindFilter.value === '全部' ? list : list.filter((c) => c.kind === kindFilter.value);
-  return filtered.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+const kindCounts = computed(() => {
+  const map = new Map<string, number>();
+  for (const c of store.cards) map.set(c.kind, (map.get(c.kind) || 0) + 1);
+  return map;
 });
+
+const relations = computed(() => buildCardRelations(store.cards));
+
+const scopedGraph = computed(() => getScopedGraph(store.cards, kindFilter.value, relations.value));
+
+const graphConnectedNodes = computed(() => {
+  const ids = new Set<string>();
+  for (const e of scopedGraph.value.edges) {
+    ids.add(e.fromId);
+    ids.add(e.toId);
+  }
+  return scopedGraph.value.nodes.filter((c) => ids.has(c.id));
+});
+
+const graphIsolatedCount = computed(() => scopedGraph.value.nodes.length - graphConnectedNodes.value.length);
+
+const visibleCards = computed(() => {
+  const kindOrder = new Map(knownKinds.value.map((k, i) => [k, i]));
+  const list = store.cards.filter((c) => kindFilter.value === '全部' || c.kind === kindFilter.value);
+  return [...list].sort((a, b) => {
+    if (kindFilter.value === '全部') {
+      const ka = kindOrder.get(a.kind) ?? 999;
+      const kb = kindOrder.get(b.kind) ?? 999;
+      if (ka !== kb) return ka - kb;
+    }
+    const ao = a.order != null && Number.isFinite(Number(a.order)) ? Number(a.order) : Number.POSITIVE_INFINITY;
+    const bo = b.order != null && Number.isFinite(Number(b.order)) ? Number(b.order) : Number.POSITIVE_INFINITY;
+    if (ao !== bo) return ao - bo;
+    return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+  });
+});
+
+const detailCard = computed(() => store.cards.find((c) => c.id === detailId.value) || null);
+
+function relationCount(cardId: string) {
+  return (relations.value.outgoing.get(cardId)?.length || 0) + (relations.value.incoming.get(cardId)?.length || 0);
+}
+
+function cardHeadFields(card: SettingCard): SettingCardField[] {
+  return (card.fields || []).slice(0, 4);
+}
 
 const sortedInspirations = computed(() => {
   return [...store.inspirations].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+    return (b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
   });
 });
 
 watch(
   () => store.currentBookId,
   () => {
-    editing.value = false;
+    editorOpen.value = false;
+    typeManagerOpen.value = false;
+    graphOpen.value = false;
+    detailId.value = '';
+    detailHistory.value = [];
     kindFilter.value = '全部';
     inspirationText.value = '';
   }
 );
 
+watch(
+  () => store.cards.length,
+  () => {
+    if (detailId.value && !store.cards.some((c) => c.id === detailId.value)) {
+      detailId.value = '';
+      detailHistory.value = [];
+    }
+  }
+);
+
+// ---------- 新建 / 编辑 / 模板 ----------
+
+function currentKindOrDefault() {
+  if (kindFilter.value !== '全部') return kindFilter.value;
+  return knownKinds.value[0] || '人物';
+}
+
 function openNewCard() {
-  draftId.value = '';
-  draftKind.value = kindFilter.value === '全部' ? '人物' : kindFilter.value;
-  draftTitle.value = '';
-  draftFields.value = [{ key: '', value: '' }];
-  editing.value = true;
+  editorCard.value = null;
+  editorTab.value = 'form';
+  editorKind.value = currentKindOrDefault();
+  editorCount.value = 1;
+  editorOpen.value = true;
+}
+
+function openTemplateModal(kind?: string, count = 1) {
+  editorCard.value = null;
+  editorTab.value = 'template';
+  editorKind.value = kind || currentKindOrDefault();
+  editorCount.value = count;
+  editorOpen.value = true;
 }
 
 function openEditCard(card: SettingCard) {
-  draftId.value = card.id;
-  draftKind.value = card.kind || '人物';
-  draftTitle.value = card.title;
-  draftFields.value = card.fields.length
-    ? card.fields.map((f) => ({ key: f.key, value: f.value }))
-    : [{ key: '', value: '' }];
-  editing.value = true;
+  editorCard.value = card;
+  editorTab.value = 'form';
+  editorKind.value = card.kind;
+  editorCount.value = 1;
+  editorOpen.value = true;
 }
 
-function cancelEditCard() {
-  editing.value = false;
-}
-
-function addField() {
-  draftFields.value.push({ key: '', value: '' });
-}
-
-function removeField(index: number) {
-  draftFields.value.splice(index, 1);
-  if (!draftFields.value.length) draftFields.value.push({ key: '', value: '' });
-}
-
-async function saveCard() {
+async function openRealmTemplate() {
   const bookId = store.currentBookId;
-  if (!bookId || savingCard.value) return;
-  const title = draftTitle.value.trim();
-  if (!title) {
-    toast.info('先写一个卡片名称，方便检索');
-    return;
-  }
-  const kind = draftKind.value.trim() || '自定义';
-  const fields = draftFields.value
-    .map((f) => ({ key: f.key.trim(), value: f.value.trim() }))
-    .filter((f) => f.key || f.value);
-  savingCard.value = true;
+  if (!bookId) return;
   try {
-    const list = await api.saveCard(bookId, {
-      id: draftId.value || undefined,
-      kind,
-      title: title.slice(0, 80),
-      fields,
-    } as Partial<SettingCard>);
-    store.cards = list;
-    editing.value = false;
-    toast.success(draftId.value ? '设定卡片已更新' : '设定卡片已创建');
+    if (!store.cardTypes.some((t) => t.name === '境界')) {
+      const def = SUGGESTED_CARD_TYPES.find((t) => t.name === '境界');
+      const types = [
+        ...store.cardTypes,
+        { name: '境界', fields: def ? def.fields : ['简称', '寿元', '特征', '简介'], order: store.cardTypes.length },
+      ];
+      store.cardTypes = await api.saveCardTypes(bookId, types);
+    }
+    openTemplateModal('境界', 16);
   } catch (err) {
-    toast.error(`保存设定卡片失败：${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    savingCard.value = false;
+    toast.error(`创建境界模板失败：${err instanceof Error ? err.message : String(err)}`);
   }
 }
+
+function onEditorSaved(payload: { kind: string; count: number; created: boolean }) {
+  editorOpen.value = false;
+  if (payload.created) {
+    detailId.value = '';
+    detailHistory.value = [];
+    const exists = kindTabs.value.includes(payload.kind);
+    kindFilter.value = exists ? payload.kind : '全部';
+  }
+}
+
+function openDetail(id: string) {
+  if (!store.cards.some((c) => c.id === id)) return;
+  if (detailId.value && detailId.value !== id) detailHistory.value.push(detailId.value);
+  detailId.value = id;
+}
+
+function backDetail() {
+  const prev = detailHistory.value.pop();
+  if (prev && store.cards.some((c) => c.id === prev)) detailId.value = prev;
+  else detailId.value = '';
+}
+
+function closeDetail() {
+  detailId.value = '';
+  detailHistory.value = [];
+}
+
+function onDetailEdit(card: SettingCard) {
+  closeDetail();
+  openEditCard(card);
+}
+
+function onDetailDelete(card: SettingCard) {
+  deleteCardTarget.value = card;
+}
+
+function onGraphJump(id: string) {
+  openDetail(id);
+}
+
+// ---------- 删除 ----------
 
 async function confirmDeleteCard() {
   const target = deleteCardTarget.value;
@@ -127,11 +224,15 @@ async function confirmDeleteCard() {
   if (!target || !bookId) return;
   try {
     store.cards = await api.deleteCard(bookId, target.id);
+    if (detailId.value === target.id) closeDetail();
+    detailHistory.value = detailHistory.value.filter((id) => id !== target.id);
     toast.success('已删除设定卡片');
   } catch (err) {
     toast.error(err instanceof Error ? err.message : String(err));
   }
 }
+
+// ---------- 灵感 ----------
 
 async function addInspiration() {
   const bookId = store.currentBookId;
@@ -181,12 +282,6 @@ async function confirmDeleteInspiration() {
   }
 }
 
-function onCardTitleEnter(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return;
-  e.preventDefault();
-  void saveCard();
-}
-
 function onInspirationKeydown(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -232,85 +327,140 @@ function onInspirationKeydown(e: KeyboardEvent) {
 
     <!-- 设定卡片 -->
     <div v-if="store.rightTab === 'settings'" class="aux-body">
-      <template v-if="!editing">
-        <div class="kind-bar">
-          <button
-            v-for="k in kindTabs"
-            :key="k"
-            class="chip"
-            :class="{ active: kindFilter === k }"
-            type="button"
-            @click="kindFilter = k"
-          >
-            {{ k }}
-          </button>
-        </div>
+      <div class="kind-bar">
+        <button
+          v-for="k in kindTabs"
+          :key="k"
+          class="chip kind-filter-chip"
+          :class="{ active: kindFilter === k }"
+          type="button"
+          :data-kind="k"
+          @click="kindFilter = k"
+        >
+          <span v-if="k !== '全部'" class="chip-dot" :class="`tone-${typeColorKey(k)}`" />
+          {{ k }}
+          <span class="chip-count">{{ k === '全部' ? store.cards.length : kindCounts.get(k) || 0 }}</span>
+        </button>
+        <button
+          class="chip manage-types-chip"
+          type="button"
+          title="管理设定类型：新增、改名、删除、排序"
+          @click="typeManagerOpen = true"
+        >
+          <Icon name="settings" :size="12" />
+          管理
+        </button>
+      </div>
 
-        <button class="btn btn-block add-card-btn" type="button" @click="openNewCard">
+      <div class="aux-actions">
+        <button class="btn btn-primary add-card-btn" type="button" @click="openNewCard">
           <Icon name="plus" :size="14" />
           新建设定卡片
         </button>
+        <button class="btn template-btn" type="button" title="复制固定模板给 AI，批量导入卡片" @click="openTemplateModal()">
+          <Icon name="file" :size="13" />
+          模板创建
+        </button>
+      </div>
+      <div class="aux-quick-row">
+        <button class="quick-link" type="button" title="一键添加「境界」类型并打开 16 张批量模板" @click="openRealmTemplate">
+          <Icon name="spark" :size="11" />
+          16 境界批量模板
+        </button>
+        <span class="scope-summary">当前：{{ kindFilter }} · {{ visibleCards.length }} 张</span>
+      </div>
 
-        <div v-if="!visibleCards.length" class="empty-state aux-empty">
-          <Icon name="book" :size="24" />
-          <div class="empty-title">{{ kindFilter === '全部' ? '还没有设定卡片' : `还没有「${kindFilter}」卡片` }}</div>
-          <div class="empty-desc">人物、势力、地点、道具都可以记在这里，字段完全由你自己建。</div>
-        </div>
+      <div v-if="!visibleCards.length" class="empty-state aux-empty">
+        <Icon name="book" :size="24" />
+        <div class="empty-title">{{ kindFilter === '全部' ? '还没有设定卡片' : `还没有「${kindFilter}」卡片` }}</div>
+        <div class="empty-desc">任何类型都可以记：人物、宗门、地点、境界、功法、法器……字段完全由你自己建，写另一张卡片的名字就会自动关联。</div>
+      </div>
 
-        <div v-else class="card-list">
-          <article v-for="card in visibleCards" :key="card.id" class="setting-card">
-            <header class="card-head">
-              <span class="card-kind">{{ card.kind }}</span>
-              <strong class="card-title" :title="card.title">{{ card.title }}</strong>
-              <div class="card-actions">
-                <button class="icon-btn sm" type="button" title="编辑" @click="openEditCard(card)"><Icon name="edit" :size="13" /></button>
-                <button class="icon-btn sm danger" type="button" title="删除" @click="deleteCardTarget = card"><Icon name="trash" :size="13" /></button>
-              </div>
-            </header>
-            <dl v-if="card.fields.length" class="field-list">
-              <template v-for="(f, i) in card.fields" :key="i">
-                <dt>{{ f.key || '备注' }}</dt>
-                <dd>{{ f.value || '—' }}</dd>
-              </template>
-            </dl>
-            <p v-else class="card-empty-fields">还没有填写字段</p>
-          </article>
-        </div>
-      </template>
+      <div v-else class="card-list">
+        <article
+          v-for="card in visibleCards"
+          :key="card.id"
+          class="setting-card"
+          tabindex="0"
+          :data-card-id="card.id"
+          @click="openDetail(card.id)"
+          @keydown.enter="openDetail(card.id)"
+        >
+          <header class="card-head">
+            <span class="card-kind" :class="`tone-${typeColorKey(card.kind)}`">{{ card.kind }}</span>
+            <span v-if="card.order != null" class="card-order">#{{ card.order }}</span>
+            <strong class="card-title" :title="card.title">{{ card.title }}</strong>
+            <div class="card-actions" @click.stop>
+              <button class="icon-btn sm" type="button" title="编辑" @click="openEditCard(card)"><Icon name="edit" :size="13" /></button>
+              <button class="icon-btn sm danger" type="button" title="删除" @click="deleteCardTarget = card"><Icon name="trash" :size="13" /></button>
+            </div>
+          </header>
+          <dl v-if="card.fields.length" class="field-list">
+            <template v-for="(f, i) in cardHeadFields(card)" :key="i">
+              <dt>{{ f.key || '备注' }}</dt>
+              <dd>{{ f.value || '—' }}</dd>
+            </template>
+          </dl>
+          <p v-else class="card-empty-fields">还没有填写字段 · 点击卡片查看或编辑</p>
+          <footer v-if="card.fields.length > 4 || relationCount(card.id) > 0" class="card-foot">
+            <span v-if="card.fields.length > 4">还有 {{ card.fields.length - 4 }} 个字段</span>
+            <span v-if="relationCount(card.id) > 0" class="card-rel-count">
+              <Icon name="graph" :size="11" />
+              {{ relationCount(card.id) }} 条关联
+            </span>
+          </footer>
+        </article>
+      </div>
 
-      <template v-else>
-        <div class="edit-form">
-          <div class="form-title">{{ draftId ? '编辑设定卡片' : '新建设定卡片' }}</div>
-          <label class="field-label">
-            <span>类别</span>
-            <input v-model="draftKind" class="input" list="wenhuo-card-kinds" maxlength="16" placeholder="人物 / 势力 / 地点 / 道具，或自建" />
-            <datalist id="wenhuo-card-kinds">
-              <option v-for="k in knownKinds" :key="k" :value="k" />
-            </datalist>
-          </label>
-          <label class="field-label">
-            <span>名称</span>
-            <input v-model="draftTitle" class="input" maxlength="80" placeholder="例如：沈青梧" @keydown.enter="onCardTitleEnter" />
-          </label>
-          <div class="fields-head">
-            <span>自定义字段</span>
-            <button class="btn btn-sm" type="button" @click="addField"><Icon name="plus" :size="12" />加一行</button>
-          </div>
-          <div class="field-rows">
-            <div v-for="(f, i) in draftFields" :key="i" class="field-row">
-              <input v-model="f.key" class="input field-key" maxlength="30" placeholder="字段名，如 年龄" />
-              <textarea v-model="f.value" class="input field-value" rows="1" maxlength="600" placeholder="内容" />
-              <button class="icon-btn sm danger" type="button" title="删除这一行" @click="removeField(i)"><Icon name="x" :size="13" /></button>
+      <!-- 当前范围的关系图谱 -->
+      <section v-if="store.cards.length" class="relation-block">
+        <header class="relation-block-head">
+          <div class="relation-block-title">
+            <span class="relation-ico"><Icon name="graph" :size="14" /></span>
+            <div>
+              <strong>{{ kindFilter === '全部' ? '全部关系图谱' : `${kindFilter}关系图谱` }}</strong>
+              <p>{{ scopedGraph.nodes.length }} 个节点 · {{ scopedGraph.edges.length }} 条关系</p>
             </div>
           </div>
-          <div class="form-actions">
-            <button class="btn" type="button" @click="cancelEditCard">取消</button>
-            <button class="btn btn-primary" type="button" :disabled="savingCard" @click="saveCard">
-              {{ savingCard ? '保存中…' : '保存卡片' }}
-            </button>
-          </div>
+          <button class="btn btn-sm graph-expand-btn" type="button" title="放大关系图谱" @click="graphOpen = true">
+            <Icon name="eye" :size="12" />
+            放大
+          </button>
+        </header>
+        <RelationGraph
+          v-if="scopedGraph.edges.length"
+          compact
+          :nodes="graphConnectedNodes"
+          :edges="scopedGraph.edges"
+          :show-labels="false"
+          @select="openDetail"
+        />
+        <div v-if="scopedGraph.edges.length" class="compact-edge-list">
+          <button
+            v-for="e in scopedGraph.edges.slice(0, 6)"
+            :key="e.id"
+            class="compact-edge"
+            :class="{ hierarchy: e.hierarchy }"
+            type="button"
+            :title="describeEdge(e)"
+            @click="openDetail(e.toId)"
+          >
+            {{ describeEdge(e) }}
+          </button>
+          <span v-if="scopedGraph.edges.length > 6" class="compact-more">等共 {{ scopedGraph.edges.length }} 条，点「放大」查看全部</span>
         </div>
-      </template>
+        <p v-else class="relation-empty-hint">
+          在字段里写另一张卡片的完整名称（如「所属势力：青灯宗」「上级地点：木川郡」），就会自动连线并可点击跳转。
+        </p>
+        <p v-if="graphConnectedNodes.length && graphIsolatedCount" class="compact-isolated-note">
+          另有 {{ graphIsolatedCount }} 张卡片暂无字段关联，点「放大」可查看并跳转。
+        </p>
+      </section>
+
+      <div v-else class="relation-intro">
+        <Icon name="graph" :size="15" />
+        <span>建两张以上卡片后，这里会出现可点击的关系图谱。</span>
+      </div>
     </div>
 
     <!-- 灵感碎片池 -->
@@ -360,11 +510,51 @@ function onInspirationKeydown(e: KeyboardEvent) {
       </div>
     </div>
 
+    <CardEditorModal
+      v-if="editorOpen"
+      :card="editorCard"
+      :initial-kind="editorKind"
+      :initial-tab="editorTab"
+      :initial-count="editorCount"
+      :card-types="store.cardTypes"
+      @close="editorOpen = false"
+      @saved="onEditorSaved"
+    />
+
+    <TypeManagerModal
+      v-if="typeManagerOpen"
+      :card-types="store.cardTypes"
+      :cards="store.cards"
+      @close="typeManagerOpen = false"
+      @saved="typeManagerOpen = false"
+    />
+
+    <RelationGraphModal
+      v-if="graphOpen"
+      :cards="store.cards"
+      :card-types="store.cardTypes"
+      :initial-kind="kindFilter"
+      @close="graphOpen = false"
+      @jump="onGraphJump"
+    />
+
+    <CardDetailModal
+      v-if="detailCard"
+      :card="detailCard"
+      :all-cards="store.cards"
+      :can-go-back="detailHistory.length > 0"
+      @close="closeDetail"
+      @back="backDetail"
+      @jump="openDetail"
+      @edit="onDetailEdit"
+      @delete="onDetailDelete"
+    />
+
     <ConfirmModal
       v-if="deleteCardTarget"
       title="删除设定卡片"
       :message="`确定删除「${deleteCardTarget.title}」？`"
-      detail="删除后对应的设定 JSON 文件会一并移除，无法恢复。"
+      detail="删除后对应的设定 JSON 文件会一并移除，无法恢复；其他卡片里写到的同名文字会保留，但关联会断开。"
       confirm-text="删除"
       danger
       @confirm="confirmDeleteCard"
@@ -385,13 +575,14 @@ function onInspirationKeydown(e: KeyboardEvent) {
 
 <style scoped>
 .aux-panel {
-  width: 300px;
+  width: 336px;
   flex: none;
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-panel) 93%, var(--accent) 4%), var(--bg-panel) 220px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bg-panel) 93%, var(--accent) 4%), var(--bg-panel) 220px);
   border-left: 1px solid var(--border);
   box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.02);
 }
@@ -446,7 +637,7 @@ function onInspirationKeydown(e: KeyboardEvent) {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 12px 18px;
+  padding: 12px 12px 22px;
 }
 
 .kind-bar {
@@ -456,12 +647,101 @@ function onInspirationKeydown(e: KeyboardEvent) {
   margin-bottom: 10px;
 }
 
+.kind-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  flex: none;
+}
+
+.chip-dot.tone-jade { background: var(--green); }
+.chip-dot.tone-indigo { background: var(--blue); }
+.chip-dot.tone-rose { background: var(--rose); }
+.chip-dot.tone-clay { background: var(--danger); }
+.chip-dot.tone-moss { background: color-mix(in srgb, var(--green) 55%, var(--amber)); }
+.chip-dot.tone-plum { background: color-mix(in srgb, var(--rose) 55%, var(--blue)); }
+
+.chip-count {
+  font-size: 9.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip.active .chip-count {
+  color: var(--accent-strong);
+}
+
+.manage-types-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.manage-types-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.aux-actions {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 7px;
+}
+
 .add-card-btn {
-  margin-bottom: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+}
+
+.template-btn {
+  flex: none;
+  height: 36px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+}
+
+.aux-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.quick-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--accent-strong);
+  padding: 2px 0;
+  transition: opacity var(--dur-fast) linear;
+}
+
+.quick-link:hover {
+  opacity: 0.78;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.scope-summary {
+  font-size: 10.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .aux-empty {
-  padding: 34px 12px;
+  padding: 32px 12px;
 }
 
 .card-list {
@@ -472,9 +752,11 @@ function onInspirationKeydown(e: KeyboardEvent) {
 
 .setting-card {
   padding: 10px 10px 9px;
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--bg-inset);
   border: 1px solid var(--border);
+  cursor: pointer;
+  outline: none;
   transition:
     border-color var(--dur-fast) linear,
     background-color var(--dur-fast) linear,
@@ -482,9 +764,10 @@ function onInspirationKeydown(e: KeyboardEvent) {
     box-shadow var(--dur-base) var(--ease-out);
 }
 
-.setting-card:hover {
+.setting-card:hover,
+.setting-card:focus-visible {
   border-color: var(--border-strong);
-  background: color-mix(in srgb, var(--bg-inset) 90%, var(--accent) 3%);
+  background: color-mix(in srgb, var(--bg-inset) 90%, var(--accent) 4%);
   transform: translateY(-1px);
   box-shadow: var(--shadow-1);
 }
@@ -505,6 +788,20 @@ function onInspirationKeydown(e: KeyboardEvent) {
   background: var(--accent-soft);
   color: var(--accent-strong);
   letter-spacing: 0.04em;
+}
+
+.card-kind.tone-jade { background: var(--green-soft); color: var(--green); }
+.card-kind.tone-indigo { background: var(--blue-soft); color: var(--blue); }
+.card-kind.tone-rose { background: var(--rose); color: var(--bg-panel); }
+.card-kind.tone-clay { background: var(--danger-soft); color: var(--danger); }
+.card-kind.tone-moss { background: var(--green-soft); color: var(--green); }
+.card-kind.tone-plum { background: var(--blue-soft); color: var(--rose); }
+
+.card-order {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-faint);
 }
 
 .card-title {
@@ -552,6 +849,10 @@ function onInspirationKeydown(e: KeyboardEvent) {
   color: var(--text);
   word-break: break-word;
   white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .card-empty-fields {
@@ -560,74 +861,148 @@ function onInspirationKeydown(e: KeyboardEvent) {
   color: var(--text-faint);
 }
 
-/* -------- 编辑表单 -------- */
-
-.edit-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.form-title {
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-strong);
-  letter-spacing: 0.03em;
-}
-
-.field-label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: var(--fs-11);
-  color: var(--text-muted);
-}
-
-.fields-head {
+.card-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--fs-11);
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
-.field-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.field-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-}
-
-.field-key {
-  width: 92px;
-  flex: none;
-  height: 32px;
-  font-size: var(--fs-12);
-}
-
-.field-value {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 32px;
-  height: 32px;
+  gap: 8px;
+  margin-top: 7px;
   padding-top: 6px;
-  padding-bottom: 6px;
-  font-size: var(--fs-12);
-  line-height: 1.5;
-  resize: vertical;
+  border-top: 1px dashed var(--border);
+  font-size: 10.5px;
+  color: var(--text-faint);
 }
 
-.form-actions {
+.card-rel-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--accent-strong);
+}
+
+/* -------- 关系图谱区块 -------- */
+
+.relation-block {
+  margin-top: 14px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  background:
+    radial-gradient(90% 60% at 100% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg-elevated) 62%, transparent), var(--bg-inset));
+  box-shadow: var(--shadow-1);
+}
+
+.relation-block-head {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.relation-block-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.relation-ico {
+  flex: none;
+  width: 27px;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.relation-block-title strong {
+  display: block;
+  font-size: var(--fs-12);
+  color: var(--text-strong);
+  letter-spacing: 0.02em;
+}
+
+.relation-block-title p {
+  margin: 2px 0 0;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.graph-expand-btn {
+  flex: none;
+  height: 27px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.compact-edge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.compact-edge {
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) linear, color var(--dur-fast) linear;
+}
+
+.compact-edge:hover {
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+
+.compact-edge.hierarchy {
+  border-color: color-mix(in srgb, var(--green) 36%, var(--border));
+}
+
+.compact-more {
+  width: 100%;
+  font-size: 10px;
+  color: var(--text-faint);
+  padding-top: 2px;
+}
+
+.relation-empty-hint {
+  margin: 8px 2px 0;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  line-height: 1.65;
+}
+
+.compact-isolated-note {
+  margin: 7px 2px 0;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  line-height: 1.6;
+}
+
+.relation-intro {
+  display: flex;
+  align-items: center;
   gap: 7px;
-  margin-top: 4px;
+  margin-top: 14px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 /* -------- 灵感 -------- */
@@ -711,5 +1086,11 @@ function onInspirationKeydown(e: KeyboardEvent) {
 .insp-card:hover .insp-actions,
 .insp-card:focus-within .insp-actions {
   opacity: 1;
+}
+
+@media (max-width: 1180px) {
+  .aux-panel {
+    width: 310px;
+  }
 }
 </style>

@@ -1,6 +1,6 @@
 /**
  * 全局应用状态：启动引导、书架、当前书稿、编辑器保存链路
- * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051
+ * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052；依据：ADR-0008
  */
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
@@ -12,6 +12,7 @@ import {
   type BookSummary,
   type EditorMode,
   type SettingCard,
+  type CardType,
   type Inspiration,
 } from '../api';
 import { countWords } from '../utils/wordCount';
@@ -91,6 +92,7 @@ export const useAppStore = defineStore('app', () => {
   const pendingOutline = ref<string | null>(null);
 
   const cards = ref<SettingCard[]>([]);
+  const cardTypes = ref<CardType[]>([]);
   const inspirations = ref<Inspiration[]>([]);
 
   let saveTimer: number | null = null;
@@ -207,6 +209,7 @@ export const useAppStore = defineStore('app', () => {
     outlineSaveState.value = 'saved';
     lastOutlineSavedAt.value = '';
     cards.value = [];
+    cardTypes.value = [];
     inspirations.value = [];
     saveState.value = 'saved';
   }
@@ -302,8 +305,14 @@ export const useAppStore = defineStore('app', () => {
       rightOpen.value = true;
       saveState.value = 'saved';
       await loadCurrentChapter();
-      cards.value = await api.listCards(bookId);
-      inspirations.value = await api.listInspirations(bookId);
+      const [cardList, typeList, inspirationList] = await Promise.all([
+        api.listCards(bookId),
+        api.listCardTypes(bookId),
+        api.listInspirations(bookId),
+      ]);
+      cards.value = cardList;
+      cardTypes.value = typeList;
+      inspirations.value = inspirationList;
       view.value = 'writer';
     } catch (err) {
       toast.error(`打开书稿失败：${err instanceof Error ? err.message : String(err)}`);
@@ -520,7 +529,17 @@ export const useAppStore = defineStore('app', () => {
 
   async function refreshCards() {
     if (!currentBookId.value) return;
-    cards.value = await api.listCards(currentBookId.value);
+    const [cardList, typeList] = await Promise.all([
+      api.listCards(currentBookId.value),
+      api.listCardTypes(currentBookId.value),
+    ]);
+    cards.value = cardList;
+    cardTypes.value = typeList;
+  }
+
+  async function refreshCardTypes() {
+    if (!currentBookId.value) return;
+    cardTypes.value = await api.listCardTypes(currentBookId.value);
   }
 
   async function refreshInspirations() {
@@ -595,6 +614,7 @@ export const useAppStore = defineStore('app', () => {
     lastOutlineSavedAt,
     pendingOutline,
     cards,
+    cardTypes,
     inspirations,
     bootstrap,
     refreshAll,
@@ -620,6 +640,7 @@ export const useAppStore = defineStore('app', () => {
     setFocusMode,
     toggleFocusMode,
     refreshCards,
+    refreshCardTypes,
     refreshInspirations,
     addChapter,
     addVolume,

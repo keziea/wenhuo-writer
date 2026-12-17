@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051；依据：ADR-0002、ADR-0006、ADR-0007
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008
  */
 'use strict';
 
@@ -438,7 +438,17 @@ function registerIpc() {
   // ---- 设定 / 灵感 / 拖入导入 ----
   handle('cards:list', async ({ bookId }) => library.listCards(requireString(bookId, '书稿编号')));
   handle('cards:save', async ({ bookId, card }) => library.saveCard(requireString(bookId, '书稿编号'), card || {}));
+  handle('cards:saveBatch', async ({ bookId, cards }) =>
+    library.saveCards(requireString(bookId, '书稿编号'), Array.isArray(cards) ? cards : [])
+  );
   handle('cards:delete', async ({ bookId, cardId }) => library.deleteCard(requireString(bookId, '书稿编号'), cardId));
+  handle('cards:listTypes', async ({ bookId }) => library.listCardTypes(requireString(bookId, '书稿编号')));
+  handle('cards:saveTypes', async ({ bookId, types }) =>
+    library.saveCardTypes(requireString(bookId, '书稿编号'), Array.isArray(types) ? types : [])
+  );
+  handle('cards:parseTemplate', async ({ bookId, text, fallbackKind }) =>
+    library.parseCardTemplate(requireString(bookId, '书稿编号'), String(text || ''), fallbackKind || '人物')
+  );
   handle('inspirations:list', async ({ bookId }) => library.listInspirations(requireString(bookId, '书稿编号')));
   handle('inspirations:save', async ({ bookId, item }) => library.saveInspiration(requireString(bookId, '书稿编号'), item || {}));
   handle('inspirations:delete', async ({ bookId, itemId }) => library.deleteInspiration(requireString(bookId, '书稿编号'), itemId));

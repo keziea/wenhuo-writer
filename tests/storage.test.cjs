@@ -2,7 +2,7 @@
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、快照回滚、
  * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049（存储层回归）
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052（存储层回归）；依据：ADR-0007、ADR-0008
  */
 'use strict';
 
@@ -592,5 +592,127 @@ test('旧版 v1 书稿库自动升级到 v2：先备份、后迁移、旧章节�
     assert.equal(outline.hasOutline, true);
   } finally {
     if (lib) lib.close();
+  }
+});
+
+test('设定卡片 V1.6.0：类型自定义与排序、固定模板批量导入、字段顺序与备份携带 _types.json', async () => {
+  const { parseCardTemplate, defaultCardTypes } = require('../electron/services/cards.cjs');
+  const defs = defaultCardTypes();
+  assert.deepEqual(defs.map((t) => t.name), ['人物', '势力', '地点', '道具']);
+  assert.ok(defs[0].fields.includes('所属势力'));
+
+  // 固定模板解析：注释行忽略、多卡片 --- 分隔、中文全角冒号字段、顺序与多值字段
+  const template = [
+    '# 说明行：会被忽略',
+    '【类型】地点',
+    '【名称】木川郡',
+    '【顺序】1',
+    '【字段】',
+    '上级地点：',
+    '类型：郡',
+    '简介：蜀地北境大郡。',
+    '---',
+    '【类型】地点',
+    '【名称】云平山',
+    '【顺序】2',
+    '【字段】',
+    '上级地点：木川郡',
+    '类型：山',
+    '---',
+    '【类型】人物',
+    '【名称】沈青梧',
+    '【字段】',
+    '所属势力：青灯宗',
+    '关系：苏晚、林照',
+  ].join('\n');
+  const parsed = parseCardTemplate(template);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.cards.length, 3);
+  assert.equal(parsed.cards[0].kind, '地点');
+  assert.equal(parsed.cards[0].title, '木川郡');
+  assert.equal(parsed.cards[0].order, 1);
+  assert.equal(parsed.cards[0].fields.length, 2, '空值字段应被丢弃');
+  assert.equal(parsed.cards[1].fields.find((f) => f.key === '上级地点').value, '木川郡');
+  assert.equal(parsed.cards[2].fields.find((f) => f.key === '关系').value, '苏晚、林照');
+  const missing = parseCardTemplate('【类型】人物\n【字段】\n身份：学徒');
+  assert.ok(missing.errors.some((e) => e.includes('缺少【名称】')));
+  assert.equal(missing.cards.length, 0);
+
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '设定卡片升级', template: 'short', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const bookDir = path.join(root, 'books', '设定卡片升级');
+    const cardsDir = path.join(bookDir, '02_设定资料');
+    const typesFile = path.join(cardsDir, '_types.json');
+
+    // 默认类型存在；保存自定义类型顺序与字段预设
+    const defaultList = await lib.listCardTypes(bookId);
+    assert.deepEqual(defaultList.map((t) => t.name), ['人物', '势力', '地点', '道具']);
+    const savedTypes = await lib.saveCardTypes(bookId, [
+      { name: '境界', fields: ['简称', '寿元', '特征', '能力', '简介'], order: 0 },
+      { name: '地点', fields: ['上级地点', '类型', '简介'], order: 1 },
+      { name: '人物', fields: ['身份', '所属势力', '关系'], order: 2 },
+    ]);
+    assert.deepEqual(savedTypes.map((t) => t.name), ['境界', '地点', '人物']);
+    assert.ok(fs.existsSync(typesFile));
+    const rawTypes = JSON.parse(fs.readFileSync(typesFile, 'utf8'));
+    assert.equal(rawTypes.version, 1);
+    assert.deepEqual(rawTypes.types[0].fields, ['简称', '寿元', '特征', '能力', '简介']);
+
+    // 批量创建 16 个境界：顺序字段保留，按顺序可稳定排序；未知类型自动登记到类型元数据
+    const realmDrafts = Array.from({ length: 16 }, (_, i) => ({
+      kind: '境界',
+      title: `第${i + 1}境`,
+      order: i + 1,
+      fields: [
+        { key: '简称', value: `境${i + 1}` },
+        { key: '简介', value: `第 ${i + 1} 境的说明。` },
+      ],
+    }));
+    const afterBatch = await lib.saveCards(bookId, realmDrafts);
+    assert.equal(afterBatch.length, 16);
+    assert.ok(afterBatch.every((c) => c.kind === '境界' && typeof c.order === 'number'));
+    const ordered = [...afterBatch].sort((a, b) => a.order - b.order);
+    assert.deepEqual(ordered.map((c) => c.title), Array.from({ length: 16 }, (_, i) => `第${i + 1}境`));
+    const cardFile = path.join(cardsDir, `${ordered[0].id}.json`);
+    assert.ok(fs.existsSync(cardFile));
+    const savedOne = JSON.parse(fs.readFileSync(cardFile, 'utf8'));
+    assert.equal(savedOne.order, 1);
+    assert.equal(savedOne.title, '第1境');
+    assert.ok(Array.isArray(savedOne.fields) && savedOne.fields[0].key === '简称');
+    // 书稿库与类型文件都不存正文/章纲类大段文本（卡片是独立 JSON）
+    assert.ok(!fs.readFileSync(path.join(bookDir, '.meta', 'book.sqlite')).toString('latin1').includes('第16境'));
+
+    // 新类型自动加入 _types.json
+    const extra = await lib.saveCards(bookId, [
+      { kind: '宗门', title: '青灯宗', fields: [{ key: '宗主', value: '沈青梧' }] },
+      { kind: '地点', title: '木川郡', fields: [{ key: '类型', value: '郡' }] },
+    ]);
+    assert.equal(extra.length, 18);
+    const typesAfterAuto = await lib.listCardTypes(bookId);
+    assert.ok(typesAfterAuto.some((t) => t.name === '宗门'));
+
+    // 保存单卡保持原顺序；修改类型名后重新读取仍保留自定义类型
+    const firstRealm = ordered[0];
+    const updated = await lib.saveCard(bookId, {
+      id: firstRealm.id,
+      kind: '境界',
+      title: '第一境',
+      fields: [{ key: '简称', value: '启灵' }],
+    });
+    const kept = updated.find((c) => c.id === firstRealm.id);
+    assert.equal(kept.title, '第一境');
+    assert.equal(kept.order, 1, '未传 order 时应保留原卡片顺序');
+
+    // 单书备份 ZIP 自动携带 _types.json 与卡片 JSON
+    const backupPath = path.join(root, 'backup', 'cards.zip');
+    await lib.backupBookTo(bookId, backupPath);
+    const zip = new AdmZip(backupPath);
+    const names = zip.getEntries().map((e) => e.entryName.replace(/\\/g, '/'));
+    assert.ok(names.some((n) => n.endsWith('02_设定资料/_types.json')));
+    assert.ok(names.some((n) => n.includes('02_设定资料/card_') && n.endsWith('.json')));
+  } finally {
+    lib.close();
   }
 });

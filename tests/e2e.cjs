@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-061 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048（Electron 端到端冒烟）
+ * 服务需求：REQ-001 → REQ-065 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008）
  */
 'use strict';
 
@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.5.0');
+    assert.strictEqual(boot.version, '1.6.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -306,14 +306,15 @@ async function waitWriter(page) {
     assert((await page.textContent('.ProseMirror')).includes('验证文字'), '替换后应出现替换词');
     log('9. 全书检索预览与替换成功');
 
-    // 设定卡片
+    // 设定卡片（V1.6.0：大弹窗编辑，默认带类型字段预设）
     await page.click('.aux-panel button:has-text("新建设定卡片")');
-    await page.waitForSelector('.edit-form');
+    await page.waitForSelector('.modal .edit-form');
     await page.fill('.edit-form input[placeholder="例如：沈青梧"]', '沈青梧');
-    await page.fill('.field-row .field-key', '身份');
-    await page.fill('.field-row .field-value', '药铺学徒');
-    await page.click('.edit-form button:has-text("保存卡片")');
+    await page.fill('.field-row:first-child .field-key', '身份');
+    await page.fill('.field-row:first-child .field-value', '药铺学徒');
+    await page.click('.modal-foot button:has-text("保存卡片")');
     await page.waitForSelector('.setting-card');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
     assert.strictEqual(await page.textContent('.setting-card .card-title'), '沈青梧');
 
     // 灵感碎片
@@ -464,6 +465,194 @@ async function waitWriter(page) {
     assert(bodyText.includes('拖入章节第一行'), '重启后正文应保留上次章节内容');
     assert.strictEqual(await page.locator('.setting-card').count(), 1, '设定卡片应持久化');
     log('17. 重启后书稿、正文、上次章节与设定卡片均持久化');
+
+    // ===== V1.6.0 设定卡片升级：自定义类型、固定模板批量导入、字段关联、地点层级与关系图谱 =====
+    // 1) 一键 16 境界模板：自动登记「境界」类型并打开 16 张批量模板
+    await page.click('.quick-link');
+    await page.waitForSelector('.modal .template-workspace');
+    const realmTpl = await page.textContent('.template-pre');
+    assert(realmTpl.includes('【类型】境界') && realmTpl.includes('【顺序】16'), '16 境界模板应生成 16 张带顺序的卡片骨架');
+    assert(realmTpl.includes('中文全角冒号'), '固定模板应严格标注字段分隔符为中文全角冒号');
+    await page.screenshot({ path: path.join(E2E_DIR, '05d-card-template.png') });
+    const realmLines = [];
+    for (let i = 1; i <= 16; i++) {
+      if (i > 1) realmLines.push('---');
+      realmLines.push('【类型】境界', `【名称】第${i}境测试`, `【顺序】${i}`, '【字段】', `简称：境${i}`, `寿元：${60 + i * 10}`, `简介：第 ${i} 个境界。`);
+    }
+    await page.fill('.import-textarea', realmLines.join('\n'));
+    await waitFor(async () => (await page.locator('.parsed-item').count()) === 16, 6000);
+    assert((await page.textContent('.import-feedback')).includes('已解析 16 张卡片'), '批量解析应显示 16 张卡片');
+    await page.click('.modal-foot button:has-text("保存 16 张卡片")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    await sleep(400);
+    assert.strictEqual(await page.locator('.setting-card').count(), 16, '16 境界保存后应按境界类型筛选并显示 16 张');
+    assert.strictEqual((await page.textContent('.setting-card:first-child .card-title')).trim(), '第1境测试', '境界卡片应按【顺序】升序排列');
+    assert.strictEqual((await page.textContent('.setting-card:first-child .card-order')).trim(), '#1');
+
+    // 2) 固定模板批量导入关联卡片：人物、宗门、三级地点
+    await page.click('.aux-panel button:has-text("模板创建")');
+    await page.waitForSelector('.modal .template-workspace');
+    const batchText = [
+      '【类型】人物',
+      '【名称】苏晚',
+      '【顺序】1',
+      '【字段】',
+      '身份：青灯宗宗主',
+      '所属势力：青灯宗',
+      '关系：沈青梧',
+      '简介：青灯照夜，剑意清寒。',
+      '---',
+      '【类型】宗门',
+      '【名称】青灯宗',
+      '【顺序】1',
+      '【字段】',
+      '宗主：苏晚',
+      '山门所在地：云平山',
+      '简介：北境第一宗门。',
+      '---',
+      '【类型】地点',
+      '【名称】木川郡',
+      '【顺序】1',
+      '【字段】',
+      '类型：郡',
+      '简介：蜀地北境大郡。',
+      '---',
+      '【类型】地点',
+      '【名称】云平山',
+      '【顺序】1',
+      '【字段】',
+      '上级地点：木川郡',
+      '类型：山',
+      '简介：木川郡北面的山。',
+      '---',
+      '【类型】地点',
+      '【名称】石鼓镇',
+      '【顺序】2',
+      '【字段】',
+      '上级地点：云平山',
+      '类型：镇',
+      '简介：云平山脚下的镇子。',
+    ].join('\n');
+    await page.fill('.import-textarea', batchText);
+    await waitFor(async () => (await page.locator('.parsed-item').count()) === 5, 6000);
+    assert((await page.textContent('.import-feedback')).includes('已解析 5 张卡片'));
+    await page.click('.modal-foot button:has-text("保存 5 张卡片")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    await sleep(450);
+    assert.strictEqual(await page.locator('.setting-card').count(), 2, '导入 5 张卡片后自动切到首个类型「人物」，应显示沈青梧与苏晚 2 张');
+    await page.click('.kind-filter-chip[data-kind="全部"]');
+    await sleep(250);
+    assert.strictEqual(await page.locator('.setting-card').count(), 22, '全部卡片应为 1 张旧卡 + 16 境界 + 5 张新卡');
+
+    // 3) 类型管理：新增「法器」、删除无人使用的「势力」，保存到 _types.json
+    await page.click('.manage-types-chip');
+    await page.waitForSelector('.modal .type-manager');
+    await page.fill('.add-name', '法器');
+    await page.fill('.add-fields', '品阶、持有人、所在地、功能、简介');
+    await page.click('.add-type-box button:has-text("添加类型")');
+    // 用 evaluate 按值定位删除按钮，避免 input value 属性与实时值差异
+    const forceIndex = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('.type-row'));
+      return rows.findIndex((r) => r.querySelector('input.type-name')?.value === '势力');
+    });
+    assert(forceIndex >= 0, '类型管理应列出默认类型「势力」');
+    await page.locator('.type-row').nth(forceIndex).locator('button[title="删除这个类型"]').click();
+    await page.click('.modal-foot button:has-text("保存类型设置")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    await sleep(350);
+    const bookDir = path.join(BOOKS_DIR, '未命名书稿');
+    const typesFile = path.join(bookDir, '02_设定资料', '_types.json');
+    const typesJson = JSON.parse(fs.readFileSync(typesFile, 'utf8'));
+    const typeNames = typesJson.types.map((t) => t.name);
+    assert(typeNames.includes('境界') && typeNames.includes('宗门') && typeNames.includes('法器'), `类型应写入 _types.json：${typeNames.join(',')}`);
+    assert(!typeNames.includes('势力'), '删除的「势力」类型不应再出现在 _types.json');
+    assert(await page.locator('.kind-filter-chip[data-kind="境界"]').count() === 1, '类型栏应显示「境界」');
+    assert(await page.locator('.kind-filter-chip[data-kind="法器"]').count() === 1, '类型栏应显示新增的「法器」');
+
+    // 4) 当前范围的关系图谱：地点层级与跨类型关联
+    await page.click('.kind-filter-chip[data-kind="地点"]');
+    await sleep(350);
+    assert.strictEqual(await page.locator('.setting-card').count(), 3, '地点筛选应显示 3 张地点卡');
+    const graphTitle = await page.textContent('.relation-block-title strong');
+    assert(graphTitle.includes('地点关系图谱'), `关系图谱标题异常：${graphTitle}`);
+    await page.waitForSelector('.relation-block .graph-svg');
+    assert(await page.locator('.relation-block .node').count() >= 4, '地点关系图应包含 3 个地点与关联的宗门节点');
+    const compactEdges = await page.locator('.relation-block .compact-edge').allTextContents();
+    assert(compactEdges.some((t) => t.includes('石鼓镇') && t.includes('上级地点') && t.includes('云平山')), `应显示地点上下级关系：${compactEdges.join(' | ')}`);
+    assert(compactEdges.some((t) => t.includes('青灯宗') && t.includes('山门所在地') && t.includes('云平山')), `应显示宗门到地点关联：${compactEdges.join(' | ')}`);
+
+    // 5) 点关联跳到卡片详情，详情内继续点击跳转与返回
+    await page.click('.relation-block .compact-edge:has-text("石鼓镇")');
+    await page.waitForSelector('.modal .card-detail');
+    assert.strictEqual((await page.textContent('.modal-title')).trim(), '云平山');
+    const detailText = await page.textContent('.card-detail');
+    assert(detailText.includes('包含的下级地点（1）') && detailText.includes('石鼓镇'), '云平山详情应展示下级地点石鼓镇');
+    await page.click('.card-detail .relation-row .relation-pill:has-text("木川郡")');
+    await waitFor(async () => (await page.textContent('.modal-title')).trim() === '木川郡');
+    assert((await page.textContent('.card-detail')).includes('包含的下级地点（1）'), '木川郡详情应展示下级地点云平山');
+    await page.click('.card-detail .relation-pill.child:has-text("云平山")');
+    await waitFor(async () => (await page.textContent('.modal-title')).trim() === '云平山');
+    await page.click('.modal-foot button:has-text("关闭")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+
+    // 6) 人物/宗门详情字段可点击跳转 + 返回上一张
+    await page.click('.kind-filter-chip[data-kind="宗门"]');
+    await sleep(300);
+    await page.click('.setting-card:has-text("青灯宗")');
+    await page.waitForSelector('.modal .card-detail');
+    const sectDetail = await page.textContent('.card-detail');
+    assert(sectDetail.includes('宗主') && sectDetail.includes('苏晚') && sectDetail.includes('云平山'), '宗门详情应展示宗主与山门地点');
+    await page.click('.card-detail .jump-chip:has-text("苏晚")');
+    await waitFor(async () => (await page.textContent('.modal-title')).trim() === '苏晚');
+    const personDetail = await page.textContent('.card-detail');
+    assert(personDetail.includes('沈青梧') && personDetail.includes('青灯宗'), '苏晚详情应展示关系人与所属势力');
+    assert(await page.locator('.card-detail .jump-chip:has-text("青灯宗")').count() >= 1, '所属势力应渲染为可点击跳转芯片');
+    await page.click('.card-detail .btn:has-text("返回上一张")');
+    await waitFor(async () => (await page.textContent('.modal-title')).trim() === '青灯宗');
+    await page.click('.modal-foot button:has-text("关闭")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+
+    // 7) 放大关系图谱弹窗
+    await page.click('.kind-filter-chip[data-kind="全部"]');
+    await sleep(300);
+    await page.click('.graph-expand-btn');
+    await page.waitForSelector('.modal .graph-modal');
+    assert.strictEqual((await page.textContent('.modal-title')).trim(), '关系图谱');
+    assert.strictEqual(await page.locator('.graph-modal .node').count(), 6, '全部关系图谱应只绘制 6 张已连线节点，保持清晰不重叠');
+    assert.strictEqual(await page.locator('.graph-modal .isolated-chip').count(), 16, '16 张未连线卡片应放入独立可点击区域');
+    const edgeItems = await page.locator('.graph-modal .edge-item').allTextContents();
+    assert(edgeItems.some((t) => t.includes('苏晚') && t.includes('所属势力') && t.includes('青灯宗')), '图谱明细应显示人物到势力的字段关联');
+    assert(edgeItems.some((t) => t.includes('云平山') && t.includes('上级地点') && t.includes('木川郡')), '图谱明细应显示地点上下级关联');
+    await waitFor(async () => (await page.locator('.toast').count()) === 0, 8000);
+    await page.screenshot({ path: path.join(E2E_DIR, '05e-relation-graph.png') });
+    await page.click('.modal-foot button:has-text("关闭图谱")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+
+    // 8) 卡片 JSON 写入 order 与字段顺序，供下次打开与迁移使用
+    const cardFiles = fs.readdirSync(path.join(bookDir, '02_设定资料')).filter((n) => n.startsWith('card_') && n.endsWith('.json'));
+    assert.strictEqual(cardFiles.length, 22, '书稿目录应有 22 个卡片 JSON');
+    const parsedCards = cardFiles.map((n) => JSON.parse(fs.readFileSync(path.join(bookDir, '02_设定资料', n), 'utf8')));
+    const yunping = parsedCards.find((c) => c.title === '云平山');
+    assert(yunping && yunping.fields.find((f) => f.key === '上级地点').value === '木川郡', '云平山 JSON 应保留上级地点字段');
+    assert(parsedCards.filter((c) => c.kind === '境界').length === 16 && parsedCards.find((c) => c.title === '第1境测试').order === 1, '境界卡片 JSON 应写入 order');
+    log('17d. 设定卡片升级：类型管理、固定模板 16 张批量导入、字段同名关联、地点三级层级、详情跳转与关系图谱正常');
+
+    // 切回暖色炉火主题并截取设定关系图演示图
+    await page.click('.writer-top button[aria-label="设置"]');
+    await page.waitForSelector('.modal:has-text("设置")');
+    await page.click('.theme-card:has-text("炉火")');
+    await page.click('.modal-foot .btn-primary:has-text("保存设置")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    await sleep(350);
+    await page.click('.kind-filter-chip[data-kind="地点"]');
+    await sleep(250);
+    await page.evaluate(() => {
+      const body = document.querySelector('.aux-panel .aux-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await sleep(300);
+    await waitFor(async () => (await page.locator('.toast').count()) === 0, 8000);
+    await page.screenshot({ path: path.join(E2E_DIR, '05c-card-relations.png') });
 
     // V1.5.0 章纲：每章独立大纲（独立 Markdown，不入库、不混正文）
     const OUTLINE_MARK = '章纲独有标记-青灯渡口';

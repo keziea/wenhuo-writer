@@ -49,25 +49,25 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **文火 V1.5.0**（`package.json` version `1.5.0`） |
-| 已交付范围 | REQ-001 → REQ-064（64 条）；FEAT-001 → FEAT-051（51 条，全部「已完成」）；V1.4.5 修复目录页「浏览...」按钮显示并重排页面；**V1.5.0 新增章纲（每章独立大纲）与大纲导出**：按 ADR-0007 新增 `05_章纲/第NN卷/第NNNN章.md` 独立 Markdown，局部库升 v2 新增 `chapter_outlines` 索引表并自动备份迁移旧 v1 库，编辑器顶部视图分段「轻预览 / 源码 / 章纲」，章纲区含提示词胶囊与独立输入区，700ms 防抖自动保存、关窗同步落盘、侧栏已写标记，移动/复制/彻底删除/备份 ZIP/完整数据迁移自动携带；导出弹窗新增「导出内容：书稿正文 / 章纲」，章纲可按整书/按卷/按章合并导出 MD/TXT/HTML/EPUB 大纲并自动跳过未写章纲的章；存储层测试 9/9、端到端 29 个检查点、打包冒烟 4 步与 `npm run check:repo` 通过；V1.5.0 安装版与绿色便携版已发布公开 Gitee 发行版 |
+| 当前版本 | **文火 V1.6.0**（`package.json` version `1.6.0`） |
+| 已交付范围 | REQ-001 → REQ-065（65 条）；FEAT-001 → FEAT-052（52 条，全部「已完成」）；V1.5.0 新增章纲与大纲导出；**V1.6.0 按 ADR-0008 新增设定卡片体系与关系图谱**：`02_设定资料/_types.json` 保存可增删改排序的设定类型，卡片 JSON 支持 `title` 与 `order`，大弹窗逐项编辑、固定模板复制与粘贴批量建卡（含一键 16 境界模板、单次最多 200 张）、字段值同名自动关联（类 MySQL 思路）、地点「上级地点」多级包含、设定页底部关系图谱与放大双栏弹窗（只绘制已连线节点，其余列在右侧）、详情关联胶囊连续跳转并返回上一张；局部库保持 v2、全局库保持 v1，不新增 AI/联网能力；存储层测试 10/10、端到端 29 个检查点、打包冒烟 4 步与 `npm run check:repo` 通过；V1.6.0 安装版与绿色便携版已发布公开 Gitee 发行版 |
 | 技术栈 | Electron 37 + Vue 3 + Vite 7 + TypeScript + Pinia + ProseMirror + sql.js + adm-zip |
-| 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-051 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-052** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-065** 起在 `10_需求规格说明书.md` 登记需求 |
-| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-016（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-007 已于 V1.5.0 由 v1→v2 迁移测试关闭，KI-016 为章纲功能边界；KI-012 状态更新至 V1.5.0 发行版） |
+| 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-052 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-053** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-066** 起在 `10_需求规格说明书.md` 登记需求 |
+| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-017（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-007 已由 v1→v2 迁移测试关闭，KI-016 为章纲功能边界，KI-017 为设定卡片与图谱功能边界；KI-012 状态更新至 V1.6.0 发行版） |
 | 已知阻塞项 | 无 |
 
 ## 5. 关键命令速查
 
 ```powershell
 Set-Location -LiteralPath '<项目目录>'
-npm test                       # 存储层测试 tests\storage.test.cjs（9 项）
+npm test                       # 存储层测试 tests\storage.test.cjs（10 项）
 npx vite build                 # 构建渲染层到 dist/
 node tests\e2e.cjs             # Electron 端到端冒烟（29 个检查点，隔离 .e2e/）
 npm run dev                    # 开发模式（Vite + Electron）
 npm run icon                   # 由 build\icon.svg 生成 build\icon.png 与 build\icon.ico
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步）
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.5.0.exe（build\installer.nsh 自定义目录页：完整「浏览...」按钮、即时显示并追加 wenhuo-writer 子目录）
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.6.0.exe（build\installer.nsh 自定义目录页：完整「浏览...」按钮、即时显示并追加 wenhuo-writer 子目录）
 npm run check:repo             # 发布前仓库清洁审计（当前文件与 Git 历史）
 ```
 
@@ -89,6 +89,7 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 | 章纲（每章独立大纲）与大纲导出 | `electron/services/bookStore.cjs`（`readOutline/saveOutline/_outlineRelFor`）、`db.cjs`（v2 `chapter_outlines`）、`library.cjs`（`buildExport content:'outline'`）、`EditorPane.vue`（outline 视图）、`WriterView.vue`、`SidebarTree.vue`、`ExportModal.vue`、`stores/app.ts` | ADR-0007、10 §10 REQ-064、21、22 §6、30 §3、31 |
 | 自动保存、关窗保存 | `src/stores/app.ts`、`electron/main.cjs`、`bookStore.cjs` | 20 §4 |
 | 快照、检索替换 | `SnapshotModal.vue`、`ReplaceModal.vue`、`bookStore.cjs`、`library.cjs` | 10 §5、31 |
+| 设定卡片体系、固定模板与关系图谱 | `electron/services/cards.cjs`、`library.cjs`（`listCardTypes/saveCardTypes/saveCards/parseCardTemplate`）、`AuxPanel.vue`、`CardEditorModal.vue`、`TypeManagerModal.vue`、`CardDetailModal.vue`、`RelationGraph.vue`、`RelationGraphModal.vue`、`src/utils/cardRelations.ts`、`src/utils/cardTemplates.ts` | ADR-0008、10 §11 REQ-065、21（`_types.json`）、22 §6、30 §3 |
 | 辅助面板（设定/灵感）、导出、备份、数据迁移 | `AuxPanel.vue`、`ExportModal.vue`、`DataTransferModal.vue`、`text.cjs`、`library.cjs`（`buildExport`：整书/按卷/按章 × MD/TXT/HTML/EPUB 3；`exportAllData`/`importAllData`：完整数据 ZIP/文件夹） | 10 §9（REQ-061/062）、20 §4.1、22 §7、31 |
 | 主题、排版、快捷键 | `src/style.css`（四主题令牌）、`src/App.vue`、`src/utils/shortcuts.ts`、`SettingsModal.vue` | 22、31 §1 |
 | 品牌标识与图标 | `src/components/BrandMark.vue`、`build/icon.svg`、`scripts/build-icon.cjs` | 22、23 §5 |
@@ -103,4 +104,5 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 - `.e2e/` 为测试隔离产物（运行 `node tests\e2e.cjs` 会重建），不属于交付数据；用户真实数据在 `%APPDATA%\wenhuo-writer` 与 `文档\文火书稿`。
 - 主题键：`ember`（默认炉火）、`parchment`（暖纸，旧键 `paper` 自动迁移）、`ink`（玄墨）、`mist`（雾白）。
 - 章纲与局部库：每本 `book.sqlite` 当前 `BOOK_SCHEMA_VERSION=2`（全局 `library.sqlite` 仍为 1）；`chapter_outlines` 只存 `chapter_id / word_count / updated_at`，章纲正文永远是 `05_章纲/` 下独立 `.md`；改 `21_数据结构与文件规范.md` 与 schema 必须新增 ADR、迁移与旧库升级测试。
+- 设定卡片与类型：`02_设定资料/_types.json` 为 `{ version:1, types:[{name,fields,order}] }`（ADR-0008）；单张卡片 JSON 为 `{ id, kind, title, fields:[{key,value}], order, createdAt, updatedAt }`，`kind`「未分类」保留；保存未知类型自动登记，删除类型时卡片迁移到「未分类」；前端通过 IPC 写卡片前必须 JSON 深拷贝，不能直接传 Vue 响应式 Proxy。
 - 文档元信息：`docs/INDEX.md` 提供全部文档的一句话摘要、状态与行数。

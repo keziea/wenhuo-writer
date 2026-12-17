@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051；依据：ADR-0005、ADR-0006、ADR-0007
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008
  */
 'use strict';
 
@@ -24,6 +24,18 @@ const {
 } = require('./db.cjs');
 const { countWords, decodeBuffer, txtToMarkdown, normalizeTags, escapeHtml, markdownToPlainText, markdownToHtml } = require('./text.cjs');
 const { BookStore, pad } = require('./bookStore.cjs');
+const {
+  normalizeFieldList,
+  normalizeTypes,
+  defaultCardTypes,
+  cleanText,
+  parseCardTemplate,
+  TYPE_NAME_MAX,
+  CARD_TITLE_MAX,
+  BATCH_MAX,
+} = require('./cards.cjs');
+
+const CARD_TYPES_FILE = '_types.json';
 
 const DEFAULT_SHORTCUTS = {
   'new-book': 'Ctrl+N',
@@ -1320,7 +1332,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
     const dir = await this._auxDir(bookId, '02_设定资料');
     const cards = [];
     for (const name of fs.readdirSync(dir)) {
-      if (!name.endsWith('.json')) continue;
+      if (!name.endsWith('.json') || name === CARD_TYPES_FILE) continue;
       const card = safeJsonRead(path.join(dir, name), null);
       if (card && typeof card === 'object' && card.id) cards.push(card);
     }
@@ -1328,26 +1340,94 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
     return cards;
   }
 
-  async saveCard(bookId, input) {
+  async _readCardTypes(dir) {
+    const raw = safeJsonRead(path.join(dir, CARD_TYPES_FILE), null);
+    if (raw && typeof raw === 'object' && Array.isArray(raw.types)) return normalizeTypes(raw.types);
+    return defaultCardTypes();
+  }
+
+  _writeCardTypes(dir, types) {
+    const normalized = normalizeTypes(types);
+    atomicWriteFile(
+      path.join(dir, CARD_TYPES_FILE),
+      JSON.stringify({ version: 1, types: normalized }, null, 2)
+    );
+    return normalized;
+  }
+
+  async _ensureKindsInTypes(dir, kinds) {
+    const current = await this._readCardTypes(dir);
+    const known = new Set(current.map((t) => t.name));
+    const missing = [];
+    for (const kind of kinds) {
+      const name = cleanText(kind, TYPE_NAME_MAX);
+      if (name && !known.has(name)) {
+        known.add(name);
+        missing.push({ name, fields: [], order: current.length + missing.length });
+      }
+    }
+    if (missing.length) this._writeCardTypes(dir, [...current, ...missing]);
+  }
+
+  async listCardTypes(bookId) {
+    const dir = await this._auxDir(bookId, '02_设定资料');
+    const stored = await this._readCardTypes(dir);
+    const cards = await this.listCards(bookId);
+    return normalizeTypes(stored, cards);
+  }
+
+  async saveCardTypes(bookId, types) {
+    const dir = await this._auxDir(bookId, '02_设定资料');
+    this._writeCardTypes(dir, Array.isArray(types) ? types : []);
+    return this.listCardTypes(bookId);
+  }
+
+  async saveCards(bookId, inputs) {
+    if (!Array.isArray(inputs)) throw new Error('没有可保存的设定卡片');
+    if (!inputs.length) throw new Error('没有可保存的设定卡片');
+    if (inputs.length > BATCH_MAX) throw new Error(`一次最多保存 ${BATCH_MAX} 张设定卡片`);
     const dir = await this._auxDir(bookId, '02_设定资料');
     const now = nowIso();
-    const id = /^[a-zA-Z0-9_-]+$/.test(String(input.id || '')) ? input.id : createId('card');
-    const existing = safeJsonRead(path.join(dir, `${id}.json`), null);
-    const fields = Array.isArray(input.fields)
-      ? input.fields
-          .map((f) => ({ key: String((f && f.key) || '').trim().slice(0, 40), value: String((f && f.value) || '').trim().slice(0, 4000) }))
-          .filter((f) => f.key || f.value)
-      : [];
-    const card = {
-      id,
-      kind: String(input.kind || '人物').trim().slice(0, 20) || '人物',
-      title: String(input.title || '').trim().slice(0, 80),
-      fields,
-      createdAt: existing && existing.createdAt ? existing.createdAt : now,
-      updatedAt: now,
-    };
-    atomicWriteFile(path.join(dir, `${id}.json`), JSON.stringify(card, null, 2));
+    const kinds = [];
+    for (const input of inputs) {
+      if (!input || typeof input !== 'object') throw new Error('设定卡片内容无效');
+      const id = /^[a-zA-Z0-9_-]+$/.test(String(input.id || '')) ? String(input.id) : createId('card');
+      const existing = safeJsonRead(path.join(dir, `${id}.json`), null);
+      const title = cleanText(input.title, CARD_TITLE_MAX);
+      if (!title) throw new Error('设定卡片名称不能为空');
+      const kind = cleanText(input.kind, TYPE_NAME_MAX) || '人物';
+      const fields = normalizeFieldList(input.fields);
+      let order = null;
+      if (input.order !== undefined && input.order !== null && String(input.order).trim() !== '') {
+        const n = Number(input.order);
+        if (Number.isFinite(n) && n >= 1) order = Math.floor(n);
+      } else if (existing && Number.isFinite(Number(existing.order)) && Number(existing.order) >= 1) {
+        order = Math.floor(Number(existing.order));
+      }
+      const card = {
+        id,
+        kind,
+        title,
+        fields,
+        order,
+        createdAt: existing && existing.createdAt ? existing.createdAt : now,
+        updatedAt: now,
+      };
+      atomicWriteFile(path.join(dir, `${id}.json`), JSON.stringify(card, null, 2));
+      kinds.push(kind);
+    }
+    await this._ensureKindsInTypes(dir, kinds);
     return this.listCards(bookId);
+  }
+
+  async saveCard(bookId, input) {
+    return this.saveCards(bookId, [input || {}]);
+  }
+
+  async parseCardTemplate(bookId, text, fallbackKind) {
+    // bookId 仅用于校验书稿存在，解析不写入任何文件
+    await this.getBook(bookId);
+    return parseCardTemplate(text, fallbackKind || '人物');
   }
 
   async deleteCard(bookId, cardId) {

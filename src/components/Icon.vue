@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-058、REQ-064；对应功能：FEAT-045、FEAT-051（界面线性图标，含 outline 章纲图标）
+ * 服务需求：REQ-058、REQ-064、REQ-065；对应功能：FEAT-045、FEAT-051、FEAT-052（界面线性图标，含 outline 章纲与 graph 关系图谱图标）
  */
 import { computed } from 'vue';
 
@@ -58,6 +58,7 @@ const ICONS: Record<string, string> = {
   pin: '<path d="M9 4h6l-.8 5 3.3 3.2H6.5L9.8 9z"/><path d="M12 12.2V20"/>',
   file: '<path d="M6 3.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V5A1.5 1.5 0 0 1 6.5 3.5z"/><path d="M14 3.5V8h4.5"/>',
   outline: '<path d="M4.5 6.5h15M4.5 12h9.5M4.5 17.5h6.5"/><path d="M15.5 14.2l4-1 .9 3.8-4 1z"/><path d="M16.8 18l-1.3 2.2 2.6-.5"/>',
+  graph: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8.1 6.8l7.8 1M7.3 7.9l3.7 8M15.8 9.9l-3 6.1"/>',
 };
 
 const inner = computed(() => ICONS[props.name] || ICONS.info);
