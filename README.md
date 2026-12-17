@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.7.0/Wenhuo-Setup-1.7.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.7.0 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.7.0/Wenhuo-1.7.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-Setup-1.8.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.8.0 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-1.8.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.7.0/Wenhuo-Setup-1.7.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-Setup-1.8.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.7.0/Wenhuo-1.7.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-1.8.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.7.0 · 卷纲（每卷独立大纲）与卷纲/章纲合并导出</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.8.0 · 写作台顺手度升级：命令面板、排版速调与大纲模板复制粘贴</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.7.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.8.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.7.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.7.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.8.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.8.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -51,6 +51,14 @@
 
 *V1.7.0 卷纲：顶栏新增第 4 个视图「卷纲」，卷行也有常显卷纲按钮（已写会高亮）；顶部直接改卷名，人物走向、伏笔与卷末收束自由书写，独立保存为 `05_章纲/第NN卷/_卷纲.md`，大纲导出按「卷 → 卷纲 → 各章章纲」合并。*
 
+![命令面板：Ctrl+K 搜索跳转与快捷动作](docs/assets/readme/command-palette.png)
+
+*V1.8.0 命令面板：按 `Ctrl+K` 或点顶栏「跳转」，分「快捷动作 / 卷纲 / 跳转到章节」三组搜索，`↑`/`↓` 选择、回车执行、Esc 关闭。*
+
+![Aa 排版速调浮层：主题、字号、行间距与栏宽](docs/assets/readme/quick-style.png)
+
+*V1.8.0 排版速调：点顶栏「Aa」即时换主题、调字号、行距与栏宽，立即生效并自动保存，可一键恢复默认。*
+
 ![设定卡片：类型筛选、排序与紧凑关系图谱](docs/assets/readme/settings-relations.png)
 
 *V1.6.0 设定卡片：人物、地点、宗门、境界、法器……类型可自由增删改排序；卡片按排序编号展示，底部实时显示当前范围的关系图谱。*
@@ -79,6 +87,7 @@
 - **关系图谱（V1.6.0）**：设定页底部始终显示当前类型范围的关系图谱，可点「放大」查看完整连线、关联明细与暂未连线卡片；在卡片详情点关联即可跳转，并按历史返回上一张。
 - **章纲（每章独立大纲）**：编辑器顶部「轻预览 / 源码 / 章纲 / 卷纲」四视图之一，人物、场景、情节、伏笔、转折五个提示词按钮一点即插；章纲独立保存为 `05_章纲/` 下的 Markdown，不混正文、不进数据库，侧栏已写章纲的章行会亮起小标记。
 - **卷纲（每卷独立大纲，V1.7.0）**：每卷都能写一份自己的卷纲（卷定位、主线、关键事件、人物走向、伏笔、卷末收束），入口在顶栏「卷纲」、卷行卷纲按钮与右键菜单；卷纲视图顶部可直接改卷名，已写卷纲的卷行按钮高亮显示；独立保存为 `05_章纲/第NN卷/_卷纲.md`，局部库升 v3 只加 `volume_outlines` 索引，旧书稿自动备份迁移；复制卷、回收站、备份与完整数据迁移自动携带。
+- **写作台顺手度（V1.8.0）**：`Ctrl+K` 或顶栏「跳转」打开命令面板，一处搜索章节、卷纲与快捷动作；顶栏「Aa」打开排版速调浮层，主题、字号（14–28px）、行间距与栏宽即时生效并自动保存；`F1` 或顶栏信息图标速查当前快捷键与写作小贴士；章纲/卷纲工具条新增「复制模板」「粘贴」，把带小标题的标准模板发给外部 AI，写完粘回即自动保存；空书稿中央「新建第一章」一键开写。
 - **多格式、按范围导出**：支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）；范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号会原样写入；导出内容可选「书稿正文 / 大纲（卷纲 + 章纲）」——整书/按卷按「卷 → 卷纲 → 各章章纲」合并（卷纲独立成页并排在章纲前），按章只导出章纲，未写内容自动跳过。
 - **完整数据迁移**：书架顶栏「数据迁移」把全部书稿（正文、章纲、卷纲、局部库、设定卡片与类型、灵感、快照、封面）与软件设置打包成一个 ZIP；换电脑、重装或刷机后，从 ZIP 或解压后的文件夹一键导入，本机同编号书稿自动跳过，不覆盖现有内容。
 - **彻底离线**：无 AI、无联网、无遥测、无自动更新、无外链字体与脚本；主进程默认拦截一切非本地请求。断网后所有功能照常可用。
@@ -88,8 +97,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.7.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.7.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.7.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.8.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.8.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.8.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -103,14 +112,28 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.7.0.exe` | `d17ac3a5288dded69d6c1b7dafc9e5c0a9c7c8b6c8d526c87681e18089b46a3a` |
-| `Wenhuo-1.7.0-Portable.7z` | `a25238d627d4769c3d1932aef22e694395fbbf485013c4651d0be56af63812a9` |
+| `Wenhuo-Setup-1.8.0.exe` | `6386bc3c44c2fe8cbb31c0a44b882bc60eba511c7fee61c84f74c0d3f409d9c5` |
+| `Wenhuo-1.8.0-Portable.7z` | `7ff5db5dd53497ad1f67bdbb21adf5b2af3f1769f8a009a33320a8a7674efd78` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.8.0 · 2026-12-17
+
+**新增**
+- **命令面板（Ctrl+K / 顶栏「跳转」）**：写作页一处搜索并跳转任意章节、卷纲或执行快捷动作（切换轻预览/源码/章纲/卷纲、专注、导出、快照、检索替换、立即保存、新增章/卷、设置、快捷键帮助、返回书架）；分「快捷动作 / 卷纲 / 跳转到章节」三组，`↑`/`↓`/`Enter`/`Esc` 键盘操作，纳入弹窗 Esc 栈。
+- **Aa 排版速调浮层**：顶栏「Aa」即时切换四主题、字号（14–28px 步进）、行间距（紧凑 1.7× / 标准 1.9× / 舒展 2.15×）与正文栏宽（适读 680 / 标准 760 / 宽屏 860），改动即时生效并自动保存；「恢复默认」复位 19px / 1.9× / 760；点外部或 Esc 关闭。
+- **快捷键与写作小贴士（F1 / 顶栏信息图标）**：展示当前实际生效的全部快捷键（读取自定义绑定）、固定按键（Esc、Ctrl+B/I、拖入 txt/md）与三条写作小贴士。
+- **章纲/卷纲模板复制与粘贴**：工具条新增「复制模板」「粘贴」按钮；模板带书名、卷章名与对应小标题的 Markdown 成品格式，可发给外部 AI 续写；粘贴把剪贴板文字插入光标/选区并自动保存到独立 Markdown。
+- **空状态一键开写**：无章节书稿中央新增「新建第一章」主按钮，无卷时自动先建第一卷。
+- **兼容与边界**：默认快捷键 15 → 17 条（新增 `open-command` Ctrl+K、`open-help` F1），旧设置读取时自动补键并保留原自定义；主进程仅新增 `clipboard:writeText/readText` 本机纯文本 IPC；不改数据库 schema（全局 v1 / 局部 v3）、书稿目录与文件格式。
+
+**验证与发布**
+- 存储层测试 12/12、端到端 32 个检查点 `ALL PASSED`（新增 17f：模板复制、剪贴板粘贴进卷纲并自动保存、Ctrl+K 搜索/Esc、命令面板切换轻预览、Aa 字号 +1/恢复 19px/Esc、F1 帮助，0 页面错误）、打包产物冒烟 5 步（新增命令面板与剪贴板 IPC）、`npm run check:repo` 通过。
+- 安装版与绿色便携版升级 V1.8.0，重新生成下载卡片、命令面板与排版速调演示截图、SHA-256，同步发布到公开 Gitee 发行版。
 
 ### V1.7.0 · 2026-12-17
 
@@ -195,11 +218,11 @@ npm install
 npm run dev                    # 开发模式：Vite (127.0.0.1:5173) + Electron
 npm test                       # 存储层测试（tests\storage.test.cjs，12 项）
 npx vite build                 # 仅构建渲染层到 dist/
-node tests\e2e.cjs             # Electron 端到端冒烟（31 个检查点，隔离 .e2e/）
+node tests\e2e.cjs             # Electron 端到端冒烟（32 个检查点，隔离 .e2e/）
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
-node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步，隔离 .e2e-packaged/）
+node tests\smoke-packaged.cjs  # 打包产物冒烟（5 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.7.0.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.8.0.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 
@@ -231,7 +254,7 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 |---|---|
 | [`docs/INDEX.md`](docs/INDEX.md) | 全部文档的一句话摘要、状态与行数（唯一事实源索引） |
 | [`docs/L3_使用/30_用户操作手册.md`](docs/L3_使用/30_用户操作手册.md) | 面向作者：书架、写作、卷名、导出、数据迁移与常见问题 |
-| [`docs/L3_使用/31_快捷键与备份恢复.md`](docs/L3_使用/31_快捷键与备份恢复.md) | 15 条默认快捷键、自动保存、快照与整机恢复步骤 |
+| [`docs/L3_使用/31_快捷键与备份恢复.md`](docs/L3_使用/31_快捷键与备份恢复.md) | 17 条默认快捷键、自动保存、快照与整机恢复步骤 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 完整版本变更日志 |
 | [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) | 已知问题、折衷与待办优先级 |
 | [`AGENTS.md`](AGENTS.md) | AI / 新开发者接手须知、硬性约束与同步流程 |

@@ -1,6 +1,6 @@
 /**
  * 快捷键定义、录制与显示
- * 服务需求：REQ-048、REQ-049；对应功能：FEAT-039
+ * 服务需求：REQ-048、REQ-049、REQ-067；对应功能：FEAT-039、FEAT-054
  */
 export interface ShortcutDef {
   id: string;
@@ -11,6 +11,8 @@ export interface ShortcutDef {
 
 export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'new-book', label: '开新书', group: '全局', defaultKey: 'Ctrl+N' },
+  { id: 'open-help', label: '快捷键与写作小贴士', group: '全局', defaultKey: 'F1' },
+  { id: 'open-command', label: '快速跳转与命令面板', group: '写作', defaultKey: 'Ctrl+K' },
   { id: 'open-replace', label: '全书检索替换', group: '写作', defaultKey: 'Ctrl+Shift+F' },
   { id: 'toggle-source', label: '切换源码 / 轻预览', group: '写作', defaultKey: 'Ctrl+Shift+M' },
   { id: 'toggle-focus', label: '切换专注模式', group: '写作', defaultKey: 'Ctrl+Alt+F' },
@@ -65,6 +67,7 @@ export function normalizeShortcutEvent(e: KeyboardEvent): string {
 export function isValidShortcut(combo: string): boolean {
   if (!combo) return false;
   const parts = combo.split('+');
+  if (parts.length === 1 && /^F([1-9]|1[0-2])$/.test(parts[0])) return true;
   if (parts.length < 2) return false;
   const hasModifier = parts.some((p) => ['Ctrl', 'Alt', 'Meta'].includes(p));
   const last = parts[parts.length - 1];

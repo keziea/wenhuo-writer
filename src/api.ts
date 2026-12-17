@@ -1,6 +1,6 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
@@ -393,4 +393,6 @@ export const api = {
     window.wenhuo.saveOutlineSync(payload),
   saveVolumeOutlineSync: (payload: { bookId: string; volumeId: string; markdown: string }) =>
     window.wenhuo.saveVolumeOutlineSync(payload),
+  writeClipboardText: (text: string) => call<boolean>('clipboard:writeText', { text }),
+  readClipboardText: () => call<string>('clipboard:readText'),
 };

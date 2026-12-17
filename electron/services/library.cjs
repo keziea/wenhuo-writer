@@ -39,6 +39,8 @@ const CARD_TYPES_FILE = '_types.json';
 
 const DEFAULT_SHORTCUTS = {
   'new-book': 'Ctrl+N',
+  'open-help': 'F1',
+  'open-command': 'Ctrl+K',
   'open-replace': 'Ctrl+Shift+F',
   'toggle-source': 'Ctrl+Shift+M',
   'toggle-focus': 'Ctrl+Alt+F',

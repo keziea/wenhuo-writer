@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053；依据：ADR-0003、ADR-0007、ADR-0009
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054；依据：ADR-0003、ADR-0007、ADR-0009
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -276,6 +276,114 @@ function insertVolumeOutlineCue(label: string) {
   store.queueVolumeOutlineSave(next);
 }
 
+function chapterOutlineTemplate() {
+  const bookTitle = store.currentBook?.info.title?.trim() || '未命名书稿';
+  const chTitle = store.currentChapter?.title?.trim() || '（待定）';
+  return [
+    `# 《${bookTitle}》${volumeLabel.value} 第${chapterOrdinal.value}章 ${chTitle} · 章纲`,
+    '',
+    '【人物】',
+    '',
+    '【场景】',
+    '',
+    '【情节】',
+    '',
+    '【伏笔】',
+    '',
+    '【转折】',
+    '',
+  ].join('\n');
+}
+
+function volumeOutlineTemplate() {
+  const bookTitle = store.currentBook?.info.title?.trim() || '未命名书稿';
+  const volTitle = store.volumeOutlineVolume?.title?.trim() || '（待定）';
+  return [
+    `# 《${bookTitle}》第${volumeOutlineOrdinal.value}卷 ${volTitle} · 卷纲`,
+    '',
+    '【卷定位】',
+    '',
+    '【主线】',
+    '',
+    '【关键事件】',
+    '',
+    '【人物走向】',
+    '',
+    '【伏笔】',
+    '',
+    '【卷末收束】',
+    '',
+  ].join('\n');
+}
+
+async function copyOutlineTemplate(kind: 'chapter' | 'volume') {
+  const text = kind === 'chapter' ? chapterOutlineTemplate() : volumeOutlineTemplate();
+  try {
+    await api.writeClipboardText(text);
+    toast.success(
+      kind === 'chapter'
+        ? '本章章纲模板已复制，可直接发给 AI 续写；写完复制回来点「粘贴」'
+        : '本卷卷纲模板已复制，可直接发给 AI 续写；写完复制回来点「粘贴」'
+    );
+  } catch (err) {
+    toast.error(`复制模板失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function pasteOutlineFromClipboard(kind: 'chapter' | 'volume') {
+  let raw = '';
+  try {
+    raw = await api.readClipboardText();
+  } catch (err) {
+    toast.error(`读取剪贴板失败：${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  const clean = String(raw || '').replace(/\r\n?/g, '\n').trim();
+  if (!clean) {
+    toast.info('剪贴板里没有可粘贴的文字，先复制 AI 写好的大纲再来');
+    return;
+  }
+  const el = kind === 'chapter' ? outlineRef.value : volumeOutlineRef.value;
+  const current = kind === 'chapter' ? outlineText.value : volumeOutlineText.value;
+  const start = el?.selectionStart ?? current.length;
+  const end = el?.selectionEnd ?? start;
+  const before = current.slice(0, start);
+  const after = current.slice(end);
+  const lead = before && !before.endsWith('\n') ? '\n\n' : '';
+  const tail = after && !after.startsWith('\n') ? '\n\n' : '';
+  const next = `${before}${lead}${clean}${tail}${after}`;
+  const caret = before.length + lead.length + clean.length;
+  if (kind === 'chapter') {
+    outlineText.value = next;
+    store.queueOutlineSave(next);
+    await nextTick();
+    autoGrowOutline();
+  } else {
+    volumeOutlineText.value = next;
+    store.queueVolumeOutlineSave(next);
+    await nextTick();
+    autoGrowVolumeOutline();
+  }
+  if (el) {
+    el.focus();
+    el.setSelectionRange(caret, caret);
+  }
+  toast.success(kind === 'chapter' ? '已把剪贴板内容粘贴到本章章纲' : '已把剪贴板内容粘贴到本卷卷纲');
+}
+
+async function createFirstChapter() {
+  try {
+    const volId = store.currentVolume?.id || store.currentBook?.volumes[0]?.id;
+    if (volId) {
+      await store.addChapter(volId);
+    } else {
+      await store.addVolume();
+    }
+  } catch (err) {
+    toast.error(`新建章节失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 function activateCurrentMode(focus = true) {
   if (store.editorMode === 'volume-outline') {
     destroyEditor();
@@ -497,7 +605,13 @@ onBeforeUnmount(() => {
       <div class="empty-state">
         <Icon name="file" :size="26" />
         <div class="empty-title">这本还没有可写的章节</div>
-        <div class="empty-desc">在左侧目录点击「新增一章」，或把 txt / md 文件拖进窗口。</div>
+        <div class="empty-desc">点下面的按钮新建第一章；也可以在左侧目录点「新增一章」，或把 txt / md 文件拖进窗口。</div>
+        <div class="empty-actions">
+          <button class="btn btn-primary empty-primary" type="button" data-testid="empty-new-chapter" @click="createFirstChapter">
+            <Icon name="plus" :size="14" />
+            <span>新建第一章</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -553,18 +667,44 @@ onBeforeUnmount(() => {
                 <span class="outline-badge"><Icon name="outline" :size="13" /> 本章章纲</span>
                 <span class="outline-tip">人物、情节、伏笔，想怎么写就怎么写；右上角导出可合并成一份大纲</span>
               </div>
-              <div class="outline-cues" role="group" aria-label="插入章纲提示词">
-                <button
-                  v-for="cue in OUTLINE_CUES"
-                  :key="cue"
-                  class="cue-chip"
-                  type="button"
-                  :title="`插入【${cue}】小标题`"
-                  @mousedown.prevent
-                  @click="insertOutlineCue(cue)"
-                >
-                  {{ cue }}
-                </button>
+              <div class="outline-tools">
+                <div class="outline-cues" role="group" aria-label="插入章纲提示词">
+                  <button
+                    v-for="cue in OUTLINE_CUES"
+                    :key="cue"
+                    class="cue-chip"
+                    type="button"
+                    :title="`插入【${cue}】小标题`"
+                    @mousedown.prevent
+                    @click="insertOutlineCue(cue)"
+                  >
+                    {{ cue }}
+                  </button>
+                </div>
+                <div class="outline-io" role="group" aria-label="章纲模板复制与粘贴">
+                  <button
+                    class="cue-chip io-chip"
+                    type="button"
+                    title="复制带小标题的本章章纲模板到剪贴板，可发给 AI 续写"
+                    data-testid="copy-chapter-outline-template"
+                    @mousedown.prevent
+                    @click="copyOutlineTemplate('chapter')"
+                  >
+                    <Icon name="copy" :size="12" />
+                    <span>复制模板</span>
+                  </button>
+                  <button
+                    class="cue-chip io-chip"
+                    type="button"
+                    title="把剪贴板里的文字粘贴到光标处，并自动保存"
+                    data-testid="paste-chapter-outline"
+                    @mousedown.prevent
+                    @click="pasteOutlineFromClipboard('chapter')"
+                  >
+                    <Icon name="import" :size="12" />
+                    <span>粘贴</span>
+                  </button>
+                </div>
               </div>
             </div>
             <textarea
@@ -584,18 +724,44 @@ onBeforeUnmount(() => {
                 <span class="outline-badge"><Icon name="outline" :size="13" /> 本卷卷纲</span>
                 <span class="outline-tip">这一卷的主线、关键事件、人物走向与卷末收束；导出大纲时会先输出卷纲，再输出各章章纲</span>
               </div>
-              <div class="outline-cues" role="group" aria-label="插入卷纲提示词">
-                <button
-                  v-for="cue in VOLUME_OUTLINE_CUES"
-                  :key="cue"
-                  class="cue-chip"
-                  type="button"
-                  :title="`插入【${cue}】小标题`"
-                  @mousedown.prevent
-                  @click="insertVolumeOutlineCue(cue)"
-                >
-                  {{ cue }}
-                </button>
+              <div class="outline-tools">
+                <div class="outline-cues" role="group" aria-label="插入卷纲提示词">
+                  <button
+                    v-for="cue in VOLUME_OUTLINE_CUES"
+                    :key="cue"
+                    class="cue-chip"
+                    type="button"
+                    :title="`插入【${cue}】小标题`"
+                    @mousedown.prevent
+                    @click="insertVolumeOutlineCue(cue)"
+                  >
+                    {{ cue }}
+                  </button>
+                </div>
+                <div class="outline-io" role="group" aria-label="卷纲模板复制与粘贴">
+                  <button
+                    class="cue-chip io-chip"
+                    type="button"
+                    title="复制带小标题的本卷卷纲模板到剪贴板，可发给 AI 续写"
+                    data-testid="copy-volume-outline-template"
+                    @mousedown.prevent
+                    @click="copyOutlineTemplate('volume')"
+                  >
+                    <Icon name="copy" :size="12" />
+                    <span>复制模板</span>
+                  </button>
+                  <button
+                    class="cue-chip io-chip"
+                    type="button"
+                    title="把剪贴板里的文字粘贴到光标处，并自动保存"
+                    data-testid="paste-volume-outline"
+                    @mousedown.prevent
+                    @click="pasteOutlineFromClipboard('volume')"
+                  >
+                    <Icon name="import" :size="12" />
+                    <span>粘贴</span>
+                  </button>
+                </div>
               </div>
             </div>
             <textarea
@@ -946,11 +1112,59 @@ onBeforeUnmount(() => {
   line-height: 1.5;
 }
 
+.outline-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+}
+
 .outline-cues {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+}
+
+.outline-io {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding-left: 7px;
+  border-left: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
+}
+
+.io-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-style: dashed;
+  color: var(--text);
+}
+
+.io-chip:hover {
+  border-style: solid;
+}
+
+.empty-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 15px;
+}
+
+.empty-primary {
+  height: 34px;
+  padding: 0 16px;
+  font-size: var(--fs-12);
+}
+
+.empty-primary .icon {
+  flex: none;
 }
 
 .cue-chip {

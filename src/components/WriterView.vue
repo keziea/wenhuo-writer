@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064、REQ-066；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051、FEAT-053
+ * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064、REQ-066、REQ-067；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051、FEAT-053、FEAT-054
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type Chapter, type Volume } from '../api';
@@ -20,6 +20,9 @@ import MoveChapterModal from './MoveChapterModal.vue';
 import MoveVolumeModal from './MoveVolumeModal.vue';
 import SettingsModal from './SettingsModal.vue';
 import NewBookModal from './NewBookModal.vue';
+import CommandPalette from './CommandPalette.vue';
+import QuickStylePopover from './QuickStylePopover.vue';
+import ShortcutsHelp from './ShortcutsHelp.vue';
 import Icon from './Icon.vue';
 
 const store = useAppStore();
@@ -31,6 +34,9 @@ const snapshotOpen = ref(false);
 const exportOpen = ref(false);
 const settingsOpen = ref(false);
 const newBookOpen = ref(false);
+const commandOpen = ref(false);
+const helpOpen = ref(false);
+const styleOpen = ref(false);
 const moveChapterTarget = ref<Chapter | null>(null);
 const moveVolumeTarget = ref<Volume | null>(null);
 const titleDraft = ref('');
@@ -47,6 +53,8 @@ const anyModalOpen = computed(
     exportOpen.value ||
     settingsOpen.value ||
     newBookOpen.value ||
+    commandOpen.value ||
+    helpOpen.value ||
     !!moveChapterTarget.value ||
     !!moveVolumeTarget.value
 );
@@ -127,6 +135,42 @@ function openSnapshotModal() {
 function openReplace() {
   if (!store.currentBookId) return;
   replaceOpen.value = true;
+}
+
+function openCommand() {
+  styleOpen.value = false;
+  commandOpen.value = true;
+}
+
+function onPaletteAction(id: string) {
+  switch (id) {
+    case 'open-export':
+      openExport();
+      break;
+    case 'open-snapshot':
+      openSnapshotModal();
+      break;
+    case 'open-replace':
+      openReplace();
+      break;
+    case 'new-chapter':
+      void sidebarRef.value?.addChapterCurrent();
+      break;
+    case 'new-volume':
+      void sidebarRef.value?.addVolume();
+      break;
+    case 'open-settings':
+      settingsOpen.value = true;
+      break;
+    case 'open-help':
+      helpOpen.value = true;
+      break;
+    case 'back-shelf':
+      void goBack();
+      break;
+    default:
+      break;
+  }
 }
 
 function openExport() {
@@ -225,6 +269,13 @@ function runAction(action: string) {
       break;
     case 'open-settings':
       settingsOpen.value = true;
+      break;
+    case 'open-command':
+      openCommand();
+      break;
+    case 'open-help':
+      styleOpen.value = false;
+      helpOpen.value = true;
       break;
     default:
       break;
@@ -473,6 +524,18 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="top-right">
+        <button
+          class="cmd-trigger"
+          type="button"
+          :title="shortcutTitle('快速跳转到章节或执行命令', 'open-command')"
+          aria-label="快速跳转与命令"
+          data-testid="open-command"
+          @click="openCommand"
+        >
+          <Icon name="search" :size="14" />
+          <span class="cmd-trigger-text hide-narrow">跳转</span>
+          <span class="kbd cmd-trigger-kbd hide-narrow">{{ formatShortcut(store.settings.shortcuts?.['open-command'] ?? DEFAULT_SHORTCUT_MAP['open-command'] ?? 'Ctrl+K') }}</span>
+        </button>
         <button class="icon-btn" type="button" :title="shortcutTitle('全书检索与替换', 'open-replace')" aria-label="全书检索与替换" @click="openReplace">
           <Icon name="replace" :size="16" />
         </button>
@@ -502,6 +565,31 @@ onBeforeUnmount(() => {
           @click="store.rightOpen = !store.rightOpen"
         >
           <Icon name="panel-right" :size="16" />
+        </button>
+        <span class="top-sep" aria-hidden="true" />
+        <div class="style-anchor">
+          <button
+            class="icon-btn aa-btn"
+            :class="{ active: styleOpen }"
+            type="button"
+            title="排版速调：主题、字号、行距与栏宽"
+            aria-label="排版速调"
+            data-testid="open-quick-style"
+            @click="styleOpen = !styleOpen"
+          >
+            Aa
+          </button>
+          <QuickStylePopover v-if="styleOpen" @close="styleOpen = false" />
+        </div>
+        <button
+          class="icon-btn"
+          type="button"
+          :title="shortcutTitle('快捷键与写作小贴士', 'open-help')"
+          aria-label="快捷键与写作小贴士"
+          data-testid="open-help"
+          @click="helpOpen = true"
+        >
+          <Icon name="info" :size="16" />
         </button>
         <button class="icon-btn" type="button" :title="shortcutTitle('设置', 'open-settings')" aria-label="设置" @click="settingsOpen = true">
           <Icon name="settings" :size="16" />
@@ -541,6 +629,8 @@ onBeforeUnmount(() => {
     <NewBookModal v-if="newBookOpen" @close="newBookOpen = false" />
     <MoveChapterModal v-if="moveChapterTarget" :chapter="moveChapterTarget" @close="moveChapterTarget = null" />
     <MoveVolumeModal v-if="moveVolumeTarget" :volume="moveVolumeTarget" @close="moveVolumeTarget = null" />
+    <CommandPalette v-if="commandOpen" @close="commandOpen = false" @action="onPaletteAction" />
+    <ShortcutsHelp v-if="helpOpen" @close="helpOpen = false" />
   </div>
 </template>
 
@@ -712,6 +802,56 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
+.cmd-trigger {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 5px 0 9px;
+  margin-right: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-input) 72%, transparent);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  transition:
+    border-color var(--dur-fast) linear,
+    color var(--dur-fast) linear,
+    background-color var(--dur-fast) linear;
+}
+
+.cmd-trigger:hover {
+  border-color: var(--border-focus);
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.cmd-trigger-text {
+  line-height: 1;
+}
+
+.cmd-trigger-kbd {
+  height: 20px;
+  padding: 0 5px;
+  font-size: 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--bg-elevated) 80%, transparent);
+}
+
+.style-anchor {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+
+.aa-btn {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
 .top-right .icon-btn.active {
   color: var(--accent-strong);
   background: var(--accent-soft);
@@ -811,6 +951,17 @@ onBeforeUnmount(() => {
   }
   .seg-btn {
     padding: 0 8px;
+  }
+  .cmd-trigger {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    margin-right: 1px;
+    background: transparent;
+    border-color: transparent;
+  }
+  .cmd-trigger:hover {
+    border-color: var(--border);
   }
 }
 

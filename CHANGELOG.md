@@ -2,6 +2,26 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.8.0] — 2026-12-17
+
+写作台顺手度升级。按 ADR-0010 在不改动任何数据库 schema、书稿目录与文件格式的前提下，把写作页高频操作收拢到顺手位置：Ctrl+K 命令面板、Aa 排版速调浮层、F1 快捷键与写作小贴士、章纲/卷纲模板复制与剪贴板粘贴、空书稿空状态「新建第一章」，并为旧设置自动补全新增的 2 条默认快捷键。
+
+### 新增
+
+- **命令面板**：新增 `src/components/CommandPalette.vue`，写作页按 `Ctrl+K` 或点顶栏「跳转」按钮打开；分「快捷动作 / 卷纲 / 跳转到章节」三组，按关键词多词包含过滤，`↑`/`↓` 选择、`Enter` 执行、`Esc` 关闭，打开时纳入 `modalStack` 且全局快捷键暂停响应；动作覆盖切换轻预览/源码/章纲/卷纲、专注、导出、快照、检索替换、立即保存、在当前卷新增一章、新增一卷、打开设置、快捷键帮助与返回书架。
+- **Aa 排版速调浮层**：新增 `src/components/QuickStylePopover.vue`，顶栏「Aa」弹出 296px 浮层：四主题色圆点（炉火/暖纸/玄墨/雾白）、字号 14–28px（A−/A+）、行间距三档（1.7× 紧凑 / 1.9× 标准 / 2.15× 舒展）、正文栏宽三档（680 适读 / 760 标准 / 860 宽屏）；本地响应式值即时反映，串行调用 `store.updateSettings` 自动保存；「恢复默认」只复位字号 19px / 行距 1.9 / 栏宽 760；`document` pointerdown 外部关闭与 `window` keydown 捕获 Esc 关闭；尊重 `prefers-reduced-motion`。
+- **快捷键与写作小贴士**：新增 `src/components/ShortcutsHelp.vue`（`wide` 弹窗），`F1` 或顶栏信息图标打开；读取 `store.settings.shortcuts` 合并默认值后展示当前实际绑定（含自定义键位），另列章纲/卷纲入口、Esc、Ctrl+B/I 与拖入导入固定按键，以及三条写作小贴士。
+- **章纲/卷纲模板复制与粘贴**：`EditorPane.vue` 章纲与卷纲工具条右侧新增 `.outline-io` 分组（「复制模板」「粘贴」虚线胶囊按钮）；复制生成含书名、卷章名与六段小标题的 Markdown 成品模板；粘贴读取剪贴板纯文本，在当前光标/选区处插入并走既有 700ms 自动保存队列（章纲写 `05_章纲/第NN卷/第NNNN章.md`，卷纲写 `05_章纲/第NN卷/_卷纲.md`）。主进程新增 `clipboard:writeText` / `clipboard:readText` 两个仅本机纯文本 IPC（Electron `clipboard` 模块，不联网、不入库）；`src/api.ts` 暴露 `writeClipboardText` / `readClipboardText`。
+- **空状态一键开写**：`EditorPane.vue` 无章节且非卷纲视图时，空白页中央新增「新建第一章」主按钮；已有卷在当前卷建章，无卷先建第一卷。
+- **快捷键扩展与兼容**：`src/utils/shortcuts.ts` 与 `electron/services/library.cjs` 的 `DEFAULT_SHORTCUTS` 同步新增 `open-command`（`Ctrl+K`，写作组）与 `open-help`（`F1`，全局组），默认命令 15 → 17 条；`isValidShortcut` 允许单键 `F1–F12`；`_normalizeSettings` 将新键合并进旧设置并保留既有自定义绑定。`WriterView.vue` 顶栏新增「跳转」胶囊按钮（含 `Ctrl K` 键帽，≤1240px 收为图标）、`Aa` 入口与帮助按钮，并接入 `open-command` / `open-help` 与动作映射。
+- **术语与 ADR**：新增 `docs/L0_宪法/adr/ADR-0010-写作台顺手度升级.md`；`01_术语表.md` 升 1.5 新增 TERM-42「命令面板」；`00_项目宪法.md` 未修改。
+
+### 验证
+
+- `node --test tests\storage.test.cjs` 12/12 通过（本版无 schema 与存储层改动）；`node tests\e2e.cjs` 32 个检查点 `ALL PASSED`（0 页面错误，新增 17f：卷纲/章纲模板复制校验、剪贴板写入标记后粘贴进卷纲并自动保存 `_卷纲.md`、Ctrl+K 打开命令面板搜索「卷纲」并 Esc 关闭、点顶栏「跳转」搜索「轻预览」回车切换视图、Aa 浮层 A+ 字号 +1 与恢复 19px 及 Esc 关闭、F1 快捷键与写作小贴士）；`npx vite build` 成功（153 modules，主 JS 641.22 kB / gzip 219.50 kB）；`node tests\smoke-packaged.cjs` 5 步 `ALL PASSED`（新增打包版 Ctrl+K 命令面板与剪贴板 IPC）；`npm run check:repo` 输出 `PASS`。
+- 版本与产物：`package.json` / `package-lock.json` 升至 `1.8.0`；`Wenhuo-Setup-1.8.0.exe`（95,822,071 B，SHA-256 `6386bc3c44c2fe8cbb31c0a44b882bc60eba511c7fee61c84f74c0d3f409d9c5`）、`Wenhuo-1.8.0-Portable.7z`（78,788,395 B，顶层 `Wenhuo-1.8.0-Portable/`，SHA-256 `7ff5db5dd53497ad1f67bdbb21adf5b2af3f1769f8a009a33320a8a7674efd78`）；`release\win-unpacked` 目录版 312,324,103 B；Gitee 发行版 `v1.8.0` 两个附件匿名直链 HTTP 200。
+- **文档与素材**：重渲染 V1.8.0 下载卡片，新增 `docs/assets/readme/command-palette.png` 与 `quick-style.png`；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/21/22/23/30/31 同步；`21_数据结构与文件规范.md` 注明本版无 schema 变更与快捷键 17 键自动补键；`00_项目宪法.md` 未修改。
+
 ## [1.7.0] — 2026-12-17
 
 新增卷纲（每卷独立大纲）与卷纲/章纲合并导出。每一卷除各章章纲外再拥有一份独立的卷纲，用来写卷定位、主线、关键事件、人物走向、伏笔与卷末收束；导出大纲时按「卷 → 卷纲 → 各章章纲」合并分享。依据 ADR-0009 在 `05_章纲/第NN卷/` 新增 `_卷纲.md`，局部库升级到 v3（只新增 `volume_outlines` 索引表，不存卷纲正文）。

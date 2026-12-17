@@ -1,11 +1,11 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009
  */
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { Library, sanitizeFileName } = require('./services/library.cjs');
@@ -193,6 +193,13 @@ function registerIpc() {
   });
 
   handle('settings:update', async (partial) => library.updateSettings(partial));
+
+  // V1.8.0：章纲 / 卷纲模板复制与粘贴（仅在本机系统剪贴板读写纯文本，不联网）
+  handle('clipboard:writeText', async ({ text } = {}) => {
+    clipboard.writeText(String(text ?? ''));
+    return true;
+  });
+  handle('clipboard:readText', async () => clipboard.readText() || '');
 
   handle('books:list', async () => library.listBooks());
   handle('books:create', async (payload) => library.createBook(payload));

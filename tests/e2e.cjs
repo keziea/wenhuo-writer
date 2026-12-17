@@ -772,6 +772,74 @@ async function waitWriter(page) {
     assert(volHeadingAt >= 0 && firstChapterAt > volHeadingAt, '卷纲应排在章纲之前');
     log('17e. 卷纲升级：独立 _卷纲.md、侧栏入口与已写标记、卷名编辑、切章保留与整书大纲合并导出均通过');
 
+    // ===== V1.8.0 写作台顺手度：命令面板、排版速调、快捷键帮助、章纲/卷纲模板复制粘贴 =====
+    // 1) 卷纲模板复制 → 改写剪贴板 → 粘贴回到卷纲并自动保存
+    await page.click('[data-testid="copy-volume-outline-template"]');
+    await waitFor(async () => {
+      const clip = await app.evaluate(({ clipboard }) => clipboard.readText());
+      return clip.includes('卷纲') && clip.includes('【主线】') && clip.includes('第1卷');
+    }, 6000);
+    const volTemplateClip = await app.evaluate(({ clipboard }) => clipboard.readText());
+    assert(volTemplateClip.includes('【人物走向】') && volTemplateClip.includes('【卷末收束】'), '复制的卷纲模板应包含全部六段小标题');
+    await app.evaluate(({ clipboard }) => clipboard.writeText('【主线】AI 补全卷纲标记-青灯旧案'));
+    await page.click('[data-testid="paste-volume-outline"]');
+    await waitFor(async () => {
+      const val = await page.inputValue('.volume-outline-view .volume-outline-input');
+      return val.includes('AI 补全卷纲标记-青灯旧案') && val.includes(VOLUME_MARK);
+    }, 6000);
+    await waitFor(async () => {
+      const text = await page.textContent('.save-state').catch(() => '');
+      return (text || '').includes('已保存');
+    }, 8000);
+    assert(fs.readFileSync(volOutlineAbs, 'utf8').includes('AI 补全卷纲标记-青灯旧案'), '粘贴进卷纲的内容应自动保存到 _卷纲.md');
+    // 2) 章纲模板复制（切到章纲视图）
+    await page.click('.mode-switch .seg-btn:has-text("章纲")');
+    await page.waitForSelector('.outline-view .outline-input');
+    await page.click('[data-testid="copy-chapter-outline-template"]');
+    await waitFor(async () => {
+      const clip = await app.evaluate(({ clipboard }) => clipboard.readText());
+      return clip.includes('章纲') && clip.includes('【人物】') && clip.includes('【伏笔】');
+    }, 6000);
+    // 3) Ctrl+K 命令面板：搜索并跳转、Esc 关闭、再打开并切换视图
+    await page.keyboard.press('Control+K');
+    await page.waitForSelector('.palette-panel');
+    await page.fill('.palette-input', '卷纲');
+    await sleep(200);
+    assert((await page.locator('.palette-item').count()) > 0, '命令面板搜索「卷纲」应出现匹配项');
+    await page.screenshot({ path: path.join(E2E_DIR, '05g-command-palette.png') });
+    await page.keyboard.press('Escape');
+    await waitFor(async () => (await page.locator('.palette-panel').count()) === 0);
+    await page.click('[data-testid="open-command"]');
+    await page.waitForSelector('.palette-panel');
+    await page.fill('.palette-input', '轻预览');
+    await page.waitForSelector('.palette-item:has-text("切换：轻预览")');
+    await page.keyboard.press('Enter');
+    await waitFor(async () => (await page.locator('.palette-panel').count()) === 0);
+    await page.waitForSelector('.editor-paper.preview .pm-host');
+    // 4) Aa 排版速调：字号即时生效并可恢复默认，Esc 关闭浮层
+    await page.click('[data-testid="open-quick-style"]');
+    await page.waitForSelector('.quick-style');
+    const fontBefore = (await page.textContent('.quick-style [data-testid="quick-font-size"]')).trim();
+    await page.click('.quick-style button[title="增大字号"]');
+    await sleep(350);
+    const fontAfter = (await page.textContent('.quick-style [data-testid="quick-font-size"]')).trim();
+    assert(parseInt(fontAfter, 10) === parseInt(fontBefore, 10) + 1, 'Aa 浮层点 A+ 后字号应 +1');
+    await page.screenshot({ path: path.join(E2E_DIR, '05h-quick-style.png') });
+    await page.click('.quick-style .qs-reset');
+    await sleep(350);
+    assert.strictEqual((await page.textContent('.quick-style [data-testid="quick-font-size"]')).trim(), '19 px', '恢复默认应回到 19px');
+    await page.keyboard.press('Escape');
+    await waitFor(async () => (await page.locator('.quick-style').count()) === 0);
+    // 5) F1 快捷键与写作小贴士
+    await page.keyboard.press('F1');
+    await page.waitForSelector('.modal:has-text("快捷键与写作小贴士")');
+    const helpText = await page.textContent('.modal');
+    assert(helpText.includes('Ctrl') && helpText.includes('F1'), '快捷键帮助应列出当前快捷键');
+    await page.click('.modal-foot .btn-primary:has-text("知道了")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    await waitFor(async () => (await page.locator('.toast').count()) === 0, 8000);
+    log('17f. V1.8.0 写作台顺手度：Ctrl+K 命令面板、Aa 排版速调、F1 快捷键帮助与章纲/卷纲模板复制粘贴均通过');
+
     // 导出（stub 保存对话框）：整书 Markdown、按章 TXT、整书 EPUB
     const exportPath = path.join(E2E_DIR, 'export-book.md');
     await app.evaluate(({ dialog }, p) => {
