@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-Setup-1.4.5.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.4.5 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-1.4.5-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.5.0/Wenhuo-Setup-1.5.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.5.0 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.5.0/Wenhuo-1.5.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-Setup-1.4.5.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.5.0/Wenhuo-Setup-1.5.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.4.5/Wenhuo-1.4.5-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.5.0/Wenhuo-1.5.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.4.5</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.5.0 · 章纲与大纲导出</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.4.5-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.5.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.4.5](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.4.5)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.5.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.5.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -43,6 +43,10 @@
 
 *导出书稿：整书 / 按卷勾选 / 按章勾选，四种标准格式：Markdown、TXT、EPUB 3、单文件 HTML。*
 
+![章纲视图：每章独立大纲](docs/assets/readme/outline.png)
+
+*V1.5.0 章纲：编辑器顶部在「轻预览 / 源码」旁新增「章纲」，每章可自由写人物、情节、伏笔与转折，独立保存为 Markdown，并合并导出为一份大纲。*
+
 ## 亮点功能
 
 - **坐下就写**：启动直达书架；开新书时书名、封面、模板、路径全部可跳过，书名 / 卷名 / 章名可以永久留空，界面只显示「未命名书稿 / 第1卷 / 第1章」，绝不弹窗催促。
@@ -55,8 +59,9 @@
 - **输入细节打磨**：中文输入法选词回车不会误触发章节名提交或保存；多层弹窗按 Esc 只关闭最上层；连续操作提示只在底部显示最新一条，不遮挡标题与按钮；「引用」块再点一次即可取消。
 - **版本与检索**：自动 / 手动快照（每章最多 60 份，可预览回滚，回滚前自动留档）；跨卷全文检索与正则替换，替换前自动备份快照。
 - **设定与灵感**：右侧辅助面板可建人物 / 势力 / 地点 / 道具设定卡（自定义字段），也可随手记灵感碎片并一键插入当前章末尾。
-- **多格式、按范围导出**：支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）；范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号会原样写入。
-- **完整数据迁移**：书架顶栏「数据迁移」把全部书稿（正文、局部库、设定、灵感、快照、封面）与软件设置打包成一个 ZIP；换电脑、重装或刷机后，从 ZIP 或解压后的文件夹一键导入，本机同编号书稿自动跳过，不覆盖现有内容。
+- **章纲（每章独立大纲）**：编辑器顶部在「轻预览 / 源码」旁新增「章纲」视图，人物、场景、情节、伏笔、转折五个提示词按钮一点即插；章纲独立保存为 `05_章纲/` 下的 Markdown，不混正文、不进数据库，侧栏已写章纲的章行会亮起小标记；写完可一键合并成整书 / 所选卷 / 所选章的大纲，导出 Markdown、TXT、HTML 或 EPUB 发给别人。
+- **多格式、按范围导出**：支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）；范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号会原样写入；导出弹窗可切换「书稿正文 / 章纲」，无章纲的章自动跳过。
+- **完整数据迁移**：书架顶栏「数据迁移」把全部书稿（正文、章纲、局部库、设定、灵感、快照、封面）与软件设置打包成一个 ZIP；换电脑、重装或刷机后，从 ZIP 或解压后的文件夹一键导入，本机同编号书稿自动跳过，不覆盖现有内容。
 - **彻底离线**：无 AI、无联网、无遥测、无自动更新、无外链字体与脚本；主进程默认拦截一切非本地请求。断网后所有功能照常可用。
 - **目录树与回收站**：卷 / 章拖拽排序、跨卷移动、复制、重命名、删除；删除进入本书回收站，可恢复或彻底清理；支持把外部 `.txt` / `.md` 拖入写作页自动成章。
 
@@ -64,8 +69,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.4.5.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.4.5-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.4.5-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.5.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.5.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.5.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -79,14 +84,25 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.4.5.exe` | `33d87be94a83e838bdfd0ccece7f457c7e1af30517d47d280201398b023aedc2` |
-| `Wenhuo-1.4.5-Portable.7z` | `03d36640f475ac32f805b00bdaddbfd35a98d9113b95be3a11f7c1ac6e278693` |
+| `Wenhuo-Setup-1.5.0.exe` | `5de7dc7e371c6e56a8f3d9d081b7a830cd68bf7c3cced27384064cda0a85b9ea` |
+| `Wenhuo-1.5.0-Portable.7z` | `98e6f0adb0e248055c845b28f67e755bfa19f15b5570304b2d86b98bd7f446fe` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.5.0 · 2026-12-17
+
+**新增**
+- **章纲（每章独立大纲）**：编辑器顶部视图分段新增「章纲」，与「轻预览 / 源码」并列；章纲区提供人物 / 场景 / 情节 / 伏笔 / 转折提示词胶囊，想怎么写就怎么写，700ms 自动保存、关窗同步落盘、切章保留，侧栏已写章纲的章行显示小标记。
+- **独立存储与数据安全**：每章章纲存为书稿目录 `05_章纲/第NN卷/第NNNN章.md` 独立 Markdown，不混入正文、不写入 `book.sqlite`；局部库升级 v2 只新增 `chapter_outlines` 索引表（章 ID、字数、更新时间），旧书稿打开时先备份到 `04_导出备份/数据库迁移备份/` 再自动迁移并补齐索引；移动、复制、彻底删除、ZIP 备份与完整数据迁移自动携带章纲。
+- **大纲导出**：导出弹窗新增「导出内容：书稿正文 / 章纲」，章纲可按整书、按卷或按章合并导出为 Markdown、TXT、单文件 HTML 或 EPUB 3 大纲，自动跳过未写章纲的章；整本大纲文首带「书名 · 大纲」，卷 / 章层级清晰。
+
+**验证与发布**
+- 存储层测试 9/9（含章纲读写、导出、移动/复制/删除联动、v1→v2 自动迁移）、Electron 端到端 29 个检查点 `ALL PASSED`（0 页面错误）、打包产物冒烟 4 步、`npm run check:repo` 通过。
+- 安装版与绿色便携版升级 V1.5.0，重新生成下载卡片、演示截图与 SHA-256 校验值，同步发布到公开 Gitee 发行版。
 
 ### V1.4.5 · 2026-12-16
 
@@ -106,8 +122,7 @@
 ### V1.4.3 · 2026-12-16
 
 **修复**
-- 修复安装向导自选安装位置后自动创建 `wenhuo-writer` 子目录失效：`WenhuoDirectoryLeave` 改为直接规范化 `$INSTDIR` 并同步回目录页输入框；实测临时目录 `...\Apps` 完整安装到 `...\Apps\wenhuo-writer`，盘符根生成 `E:\wenhuo-writer`，卸载后目录与快捷方式清理干净。
-- 存储 7/7、端到端 21 阶段、打包冒烟 4 步、仓库审计通过；安装版与绿色便携版升级 V1.4.3 并更新 SHA-256。
+- 安装向导自选安装位置后自动创建 `wenhuo-writer` 子目录：`WenhuoDirectoryLeave` 直接规范化 `$INSTDIR` 并回写输入框；实测 `...\Apps` 完整安装到 `...\Apps\wenhuo-writer`，盘符根生成 `E:\wenhuo-writer`，卸载清理干净。
 
 ### V1.4.2 · 2026-12-16
 
@@ -128,13 +143,8 @@
 ### V1.4.1 · 2026-12-16
 
 **修复**
-- 修复专注模式下光标位于正文编辑区时按 `Esc` 无法退出的问题：ProseMirror 会拦截并阻止自身失焦前的 `Esc` 事件，现在改为在窗口捕获阶段优先处理退出专注，正文、章节名、源码视图与工具栏焦点下都能一次退出。
-- 专注模式退出时同步退出原生全屏；修复在专注模式中通过 `Ctrl+N` 开新书 / 切换书稿后界面已退出专注但窗口仍停留在全屏的问题。
-- 专注模式下若先打开了设置、快照等弹窗或右键菜单，按 `Esc` 会先关闭最上层弹窗 / 菜单，再按一次才退出专注，不会连关两层。
-- 「开新书」弹窗在创建书稿过程中按 `Esc` 不会再消失，避免书稿创建到一半界面被关掉。
-
-**优化**
-- 端到端回归加强专注模式断言：覆盖「光标在正文内按 `Esc`」「快捷键进入专注后按 `Esc`」以及原生全屏状态同步退出；安装版与绿色便携版同步升级到 V1.4.1 并更新校验值。
+- 修复专注模式下光标在正文编辑区按 `Esc` 无法退出：ProseMirror 会拦截 `Esc`，现改为窗口捕获阶段优先处理，正文、章节名、源码与工具栏焦点下都能一次退出。
+- 专注模式退出同步退出原生全屏（含专注中 `Ctrl+N` 开新书）；专注中已打开弹窗 / 菜单时 `Esc` 先关最上层，不连关两层；「开新书」创建态按 `Esc` 不再中途消失；安装版与绿色便携版同步升级。
 
 ### V1.4.0 · 2026-12-16
 
@@ -159,22 +169,12 @@
 ### V1.3.2 · 2026-12-16
 
 **修复**
-- 修复左侧目录树卷与章层级不直观的问题：章行相对卷行向右缩进 13px，并配合左侧层级导轨与选中态高亮，让「这一章属于哪一卷」一眼可辨；侧栏宽度、36px 行高与虚拟滚动保持不变。
-- 暖色炉火主题下的目录层级同步生效，长章节名仍然自动省略，字数与更多按钮不会挤压错位。
-
-**优化**
-- 端到端回归新增目录缩进断言（章行相对卷行缩进量与导轨间距），防止后续改动破坏卷章层级。
-- 安装版与绿色便携版同步升级为 V1.3.2，重新生成并更新 SHA-256 校验值。
+- 左侧目录树卷 / 章层级更直观：章行相对卷行向右缩进 13px，并配左侧层级导轨与选中态高亮，长章节名自动省略；端到端新增缩进断言；安装版与绿色便携版同步升级。
 
 ### V1.3.1 · 2026-12-16
 
 **修复**
-- 修复 Windows 安装向导自选安装位置后不会自动创建软件英文名目录的问题：现在选择 `E:\`、`E:\Apps` 等任意位置后，安装程序会自动在所选目录内创建 `wenhuo-writer` 子文件夹，并把软件安装到该子文件夹（例如 `E:\wenhuo-writer`、`E:\Apps\wenhuo-writer`）。
-- 已选择 `wenhuo-writer` 目录（含默认安装目录）时不会重复追加；兼容盘符根目录、末尾反斜杠与大小写差异。
-
-**优化**
-- 新增自定义 NSIS 安装脚本 `build/installer.nsh`：在目录页离开时规范化安装路径，同时保留 electron-builder 安装前的兜底校验。
-- 安装版与绿色便携版同步升级为 V1.3.1，重新生成并更新 SHA-256 校验值。
+- Windows 安装向导自选安装位置后自动在所选目录内创建 `wenhuo-writer` 子文件夹并安装到其中（如 `E:\wenhuo-writer`、`E:\Apps\wenhuo-writer`），已含子目录不重复追加；新增 `build/installer.nsh` 在离开目录页时规范化路径并保留 electron-builder 兜底校验。
 
 ### V1.3.0 · 2026-12-16
 
@@ -194,8 +194,7 @@
 ### V1.2.1 · 2026-12-16
 
 **修复**
-- 修正正文首行 `2em` 缩进导致正文相对章节头向右缩进、左侧出现空洞的问题；现在段落首行无缩进，与「第N章」左边缘对齐。
-- 端到端测试新增加齐断言（`text-indent` 小于 1px、首行左缘与章节头偏差不超过 2px），防止回归。
+- 取消正文首行 `2em` 缩进，段落首行与「第N章」左边缘对齐；端到端新增加齐断言防止回归。
 
 ### V1.2.0 · 2026-12-16
 
@@ -229,8 +228,8 @@
 
 | 数据 | 位置 |
 |---|---|
-| 书稿正文 | `<书稿文件夹>\01_正文\第NN卷\第NNNN章.md` |
-| 书稿索引（不含正文） | `<书稿文件夹>\.meta\book.sqlite` |
+| 书稿正文 / 章纲 | `<书稿文件夹>\01_正文\第NN卷\第NNNN章.md`、`<书稿文件夹>\05_章纲\第NN卷\第NNNN章.md` |
+| 书稿索引（不含正文/章纲） | `<书稿文件夹>\.meta\book.sqlite` |
 | 设定 / 灵感 | `<书稿文件夹>\02_设定资料\*.json`、`03_灵感碎片池\*.json` |
 | 快照 / 自动备份 | `<书稿文件夹>\04_导出备份\版本快照\`、`04_导出备份\自动备份\` |
 | 全局设置与书稿列表 | `%APPDATA%\wenhuo-writer\library.sqlite`、`window-state.json`、`database-backups\` |
@@ -248,13 +247,13 @@ git clone https://gitee.com/azs_A/wenhuo-writer.git
 cd wenhuo-writer
 npm install
 npm run dev                    # 开发模式：Vite (127.0.0.1:5173) + Electron
-npm test                       # 存储层测试（tests\storage.test.cjs，7 项）
+npm test                       # 存储层测试（tests\storage.test.cjs，9 项）
 npx vite build                 # 仅构建渲染层到 dist/
-node tests\e2e.cjs             # Electron 端到端冒烟（21 阶段，隔离 .e2e/）
+node tests\e2e.cjs             # Electron 端到端冒烟（29 个检查点，隔离 .e2e/）
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（4 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.4.5.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.5.0.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 
@@ -273,7 +272,7 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 |---|---|
 | 桌面壳 | Electron 37（`contextIsolation` + `sandbox` + 离线拦截） |
 | 渲染层 | Vue 3 + Pinia + TypeScript + Vite 7 |
-| 编辑器 | ProseMirror + prosemirror-markdown（轻预览），textarea（源码视图） |
+| 编辑器 | ProseMirror + prosemirror-markdown（轻预览），textarea（源码 / 章纲视图） |
 | 数据 | sql.js（SQLite WASM）、标准 Markdown 文件、JSON、adm-zip |
 | 测试 | node:test（存储层）、playwright-core（Electron 端到端与打包产物冒烟） |
 | 打包 | electron-builder（win x64，NSIS + 免安装目录版） |

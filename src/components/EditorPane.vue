@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040；依据：ADR-0003
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051；依据：ADR-0003、ADR-0007
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -23,8 +23,11 @@ const toast = useToastStore();
 const editorHost = ref<HTMLElement | null>(null);
 const sourceRef = ref<HTMLTextAreaElement | null>(null);
 const sourceText = ref('');
+const outlineRef = ref<HTMLTextAreaElement | null>(null);
+const outlineText = ref('');
 const titleDraft = ref('');
 const titleBeforeFocus = ref('');
+const OUTLINE_CUES = ['人物', '场景', '情节', '伏笔', '转折'];
 
 let view: EditorView | null = null;
 let suppressEditorUpdate = false;
@@ -47,12 +50,19 @@ const volumeLabel = computed(() => {
   return title ? `第${volumeOrdinal.value}卷 · ${title}` : `第${volumeOrdinal.value}卷`;
 });
 
+const activeSaveState = computed(() => (store.editorMode === 'outline' ? store.outlineSaveState : store.saveState));
+const saveIconName = computed(() => {
+  const s = activeSaveState.value;
+  return s === 'saving' ? 'clock' : s === 'error' ? 'warning' : s === 'dirty' ? 'edit' : 'check';
+});
 const saveLabel = computed(() => {
-  if (store.saveState === 'saving') return '正在保存…';
-  if (store.saveState === 'dirty') return '等待自动保存…';
-  if (store.saveState === 'error') return '保存失败，请重试';
-  if (store.lastSavedAt) {
-    const d = new Date(store.lastSavedAt);
+  const state = activeSaveState.value;
+  if (state === 'saving') return '正在保存…';
+  if (state === 'dirty') return '等待自动保存…';
+  if (state === 'error') return '保存失败，请重试';
+  const savedAt = store.editorMode === 'outline' ? store.lastOutlineSavedAt : store.lastSavedAt;
+  if (savedAt) {
+    const d = new Date(savedAt);
     if (!Number.isNaN(d.getTime())) {
       const pad = (n: number) => String(n).padStart(2, '0');
       return `已保存 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -158,6 +168,43 @@ function autoGrowSource() {
   el.style.height = `${Math.max(el.scrollHeight, 320)}px`;
 }
 
+function syncOutlineFromStore() {
+  outlineText.value = store.outlineContent;
+  void nextTick(() => autoGrowOutline());
+}
+
+function autoGrowOutline() {
+  const el = outlineRef.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(el.scrollHeight, 360)}px`;
+}
+
+function onOutlineInput() {
+  autoGrowOutline();
+  store.queueOutlineSave(outlineText.value);
+}
+
+function insertOutlineCue(label: string) {
+  const el = outlineRef.value;
+  if (!el) return;
+  const value = el.value;
+  const start = el.selectionStart ?? value.length;
+  const end = el.selectionEnd ?? start;
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const lead = before && !before.endsWith('\n') ? '\n' : '';
+  const cue = `${lead}【${label}】\n`;
+  const next = before + cue + after;
+  el.value = next;
+  const caret = before.length + cue.length;
+  el.setSelectionRange(caret, caret);
+  outlineText.value = next;
+  el.focus();
+  autoGrowOutline();
+  store.queueOutlineSave(next);
+}
+
 function activateCurrentMode(focus = true) {
   if (!store.currentChapterId) {
     destroyEditor();
@@ -168,11 +215,16 @@ function activateCurrentMode(focus = true) {
       createEditor();
       if (focus) view?.focus();
     });
-  } else {
-    destroyEditor();
-    syncSourceFromStore();
-    if (focus) void nextTick(() => sourceRef.value?.focus());
+    return;
   }
+  destroyEditor();
+  if (store.editorMode === 'outline') {
+    syncOutlineFromStore();
+    if (focus) void nextTick(() => outlineRef.value?.focus());
+    return;
+  }
+  syncSourceFromStore();
+  if (focus) void nextTick(() => sourceRef.value?.focus());
 }
 
 function onSourceInput() {
@@ -243,6 +295,12 @@ function insertTextAtEnd(text: string) {
     void nextTick(() => autoGrowSource());
     return;
   }
+  if (store.editorMode === 'outline') {
+    const base = store.chapterContent;
+    const next = `${base.trimEnd()}${base.trim() ? '\n\n' : ''}${clean}\n`;
+    store.queueSave(next, countWords(next));
+    return;
+  }
   if (!view) return;
   const lines = clean
     .split(/\r?\n/)
@@ -277,9 +335,17 @@ watch(
     if (!store.currentChapterId) {
       destroyEditor();
       sourceText.value = '';
+      outlineText.value = '';
       return;
     }
     activateCurrentMode(true);
+  }
+);
+
+watch(
+  () => store.outlineRevision,
+  () => {
+    if (store.editorMode === 'outline') syncOutlineFromStore();
   }
 );
 
@@ -338,6 +404,37 @@ onBeforeUnmount(() => {
             </div>
           </header>
           <div v-show="store.editorMode === 'preview'" ref="editorHost" class="pm-host" />
+          <div v-show="store.editorMode === 'outline'" class="outline-view">
+            <div class="outline-bar">
+              <div class="outline-intro">
+                <span class="outline-badge"><Icon name="outline" :size="13" /> 本章章纲</span>
+                <span class="outline-tip">人物、情节、伏笔，想怎么写就怎么写；右上角导出可合并成一份大纲</span>
+              </div>
+              <div class="outline-cues" role="group" aria-label="插入章纲提示词">
+                <button
+                  v-for="cue in OUTLINE_CUES"
+                  :key="cue"
+                  class="cue-chip"
+                  type="button"
+                  :title="`插入【${cue}】小标题`"
+                  @mousedown.prevent
+                  @click="insertOutlineCue(cue)"
+                >
+                  {{ cue }}
+                </button>
+              </div>
+            </div>
+            <textarea
+              v-show="store.editorMode === 'outline'"
+              ref="outlineRef"
+              v-model="outlineText"
+              class="outline-input"
+              spellcheck="false"
+              aria-label="本章章纲编辑器"
+              placeholder="在这里写这一章的大纲：主角叫什么、谁会出场、发生什么事、结尾停在哪里……&#10;可以只写几个关键词，也可以写成完整段落，写完自动保存在书稿里。"
+              @input="onOutlineInput"
+            />
+          </div>
           <textarea
             v-show="store.editorMode === 'source'"
             ref="sourceRef"
@@ -355,20 +452,30 @@ onBeforeUnmount(() => {
         <div class="status-hint">
           <span v-if="store.focusMode" class="focus-hint"><span class="kbd">Esc</span> 退出专注</span>
           <span v-else-if="store.editorMode === 'source'">Markdown 源码视图</span>
+          <span v-else-if="store.editorMode === 'outline'">章纲 · 自动保存为独立 Markdown</span>
           <span v-else>轻预览 · 所见即所得</span>
         </div>
         <div class="word-stats" aria-live="polite">
-          <span>本章 <b>{{ formatNumber(store.currentWordCount) }}</b></span>
-          <i aria-hidden="true" />
-          <span>本卷 <b>{{ formatNumber(store.currentVolumeWords) }}</b></span>
-          <i aria-hidden="true" />
-          <span>全书 <b>{{ formatNumber(store.bookWords) }}</b></span>
+          <template v-if="store.editorMode === 'outline'">
+            <span>章纲 <b>{{ formatNumber(store.outlineWordCount) }}</b></span>
+            <i aria-hidden="true" />
+            <span>本章正文 <b>{{ formatNumber(store.currentWordCount) }}</b></span>
+            <i aria-hidden="true" />
+            <span>全书 <b>{{ formatNumber(store.bookWords) }}</b></span>
+          </template>
+          <template v-else>
+            <span>本章 <b>{{ formatNumber(store.currentWordCount) }}</b></span>
+            <i aria-hidden="true" />
+            <span>本卷 <b>{{ formatNumber(store.currentVolumeWords) }}</b></span>
+            <i aria-hidden="true" />
+            <span>全书 <b>{{ formatNumber(store.bookWords) }}</b></span>
+          </template>
         </div>
-        <div class="save-state" :class="store.saveState">
+        <div class="save-state" :class="activeSaveState">
           <Icon
-            :name="store.saveState === 'saving' ? 'clock' : store.saveState === 'error' ? 'warning' : store.saveState === 'dirty' ? 'edit' : 'check'"
+            :name="saveIconName"
             :size="13"
-            :class="{ spin: store.saveState === 'saving' }"
+            :class="{ spin: activeSaveState === 'saving' }"
           />
           <span>{{ saveLabel }}</span>
         </div>
@@ -596,6 +703,127 @@ onBeforeUnmount(() => {
 
 .source-input::placeholder {
   color: var(--text-faint);
+}
+
+/* ---------------- 章纲视图 ---------------- */
+
+.outline-view {
+  animation: outline-in 200ms var(--ease-out) both;
+}
+
+@keyframes outline-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.outline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  border-radius: 12px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-soft) 72%, var(--bg-panel)), var(--bg-panel) 78%);
+}
+
+.outline-intro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.outline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel));
+  color: var(--accent-strong);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.outline-tip {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.outline-cues {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cue-chip {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  line-height: 1;
+  letter-spacing: 0.03em;
+  transition: background-color var(--dur-fast) linear, color var(--dur-fast) linear, border-color var(--dur-fast) linear, transform var(--dur-fast) var(--ease-out);
+}
+
+.cue-chip:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  color: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+.cue-chip:active {
+  transform: translateY(0);
+}
+
+.outline-input {
+  display: block;
+  width: 100%;
+  min-height: 56vh;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-editor);
+  font-size: calc(var(--editor-size) - 1px);
+  font-weight: var(--editor-weight);
+  line-height: 1.88;
+  letter-spacing: 0.025em;
+  padding: 0;
+  overflow: hidden;
+  caret-color: var(--accent);
+  user-select: text;
+}
+
+.outline-input::placeholder {
+  color: var(--text-faint);
+  line-height: 1.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outline-view {
+    animation: none;
+  }
 }
 
 /* ---------------- ProseMirror 轻预览排版 ---------------- */

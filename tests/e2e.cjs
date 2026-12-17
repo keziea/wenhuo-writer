@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.4.5');
+    assert.strictEqual(boot.version, '1.5.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -465,12 +465,72 @@ async function waitWriter(page) {
     assert.strictEqual(await page.locator('.setting-card').count(), 1, '设定卡片应持久化');
     log('17. 重启后书稿、正文、上次章节与设定卡片均持久化');
 
+    // V1.5.0 章纲：每章独立大纲（独立 Markdown，不入库、不混正文）
+    const OUTLINE_MARK = '章纲独有标记-青灯渡口';
+    await page.click('.mode-switch .seg-btn:has-text("章纲")');
+    await page.waitForSelector('.outline-input');
+    await page.fill('.outline-input', `【人物】沈青梧\n\n${OUTLINE_MARK}：主角夜渡青灯渡，得残卷一册。\n`);
+    await waitFor(async () => {
+      const el = await page.locator('.outline-input').count();
+      if (!el) return false;
+      const text = await page.textContent('.save-state').catch(() => '');
+      return (text || '').includes('已保存');
+    }, 8000);
+    assert.strictEqual((await page.textContent('.outline-view .outline-badge')).trim(), '本章章纲');
+    const outlineFiles = [];
+    const walkOutlines = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        if (entry.isDirectory()) walkOutlines(abs);
+        else if (abs.includes(`${path.sep}05_章纲${path.sep}`) && abs.endsWith('.md')) outlineFiles.push(abs);
+      }
+    };
+    walkOutlines(BOOKS_DIR);
+    assert(outlineFiles.some((f) => fs.readFileSync(f, 'utf8').includes(OUTLINE_MARK)), '章纲应写入 05_章纲 下的独立 Markdown');
+    let sqliteHasMarker = false;
+    const walkSqlite = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        if (entry.isDirectory()) walkSqlite(abs);
+        else if (entry.name === 'book.sqlite' && fs.readFileSync(abs).includes(Buffer.from(OUTLINE_MARK, 'utf8'))) sqliteHasMarker = true;
+      }
+    };
+    walkSqlite(BOOKS_DIR);
+    assert.strictEqual(sqliteHasMarker, false, '章纲正文不得进入 book.sqlite');
+    assert.strictEqual(await page.locator('.chapter-row.active .row-outline-mark').count(), 1, '侧栏当前章应显示已写章纲标记');
+    // 切到别的章再切回：章纲内容保留
+    await page.locator('.chapter-row:not(.active)').first().click();
+    await sleep(500);
+    await page.locator('.chapter-row:has-text("拖入测试")').first().click();
+    await sleep(800);
+    await page.waitForSelector('.outline-input');
+    assert((await page.inputValue('.outline-input')).includes(OUTLINE_MARK), '切章再切回后章纲内容应保留');
+    await page.screenshot({ path: path.join(E2E_DIR, '05b-outline-mode.png') });
+    log('17b. 章纲视图：独立 Markdown、入库校验、侧栏标记与切章保留均通过');
+
+    // 导出大纲（章纲合并）：整书 Markdown
+    const outlineExportPath = path.join(E2E_DIR, 'export-outline.md');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+    }, outlineExportPath);
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
+    await page.waitForSelector('.modal .content-choice[data-content="outline"]');
+    await page.click('.modal .content-choice[data-content="outline"]');
+    await page.click('.modal .choice-card:has-text("整书")');
+    await page.click('.modal-foot .btn-primary');
+    await waitFor(() => fs.existsSync(outlineExportPath) && fs.statSync(outlineExportPath).size > 0);
+    const outlineExported = fs.readFileSync(outlineExportPath, 'utf8');
+    assert(outlineExported.includes('# 未命名书稿 · 大纲'), '大纲导出应带文首标题');
+    assert(outlineExported.includes('### '), '大纲导出应包含章级标题');
+    assert(outlineExported.includes(OUTLINE_MARK), '大纲导出应包含章纲内容');
+    log('17c. 章纲合并导出整书 Markdown 大纲成功');
+
     // 导出（stub 保存对话框）：整书 Markdown、按章 TXT、整书 EPUB
     const exportPath = path.join(E2E_DIR, 'export-book.md');
     await app.evaluate(({ dialog }, p) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
     }, exportPath);
-    await page.click('.writer-top button[aria-label="导出书稿"]');
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
     await page.waitForSelector('.modal:has-text("导出书稿")');
     await page.click('.choice-card:has-text("整书")');
     await page.click('.modal-foot .btn-primary');
@@ -487,7 +547,7 @@ async function waitWriter(page) {
     await app.evaluate(({ dialog }, p) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
     }, chapterTxtPath);
-    await page.click('.writer-top button[aria-label="导出书稿"]');
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
     await page.waitForSelector('.modal:has-text("导出书稿")');
     await page.click('.modal .choice-card:has-text("按章")');
     await page.waitForSelector('.modal .picker');
@@ -508,7 +568,7 @@ async function waitWriter(page) {
     await app.evaluate(({ dialog }, p) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
     }, epubPath);
-    await page.click('.writer-top button[aria-label="导出书稿"]');
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
     await page.waitForSelector('.modal:has-text("导出书稿")');
     await page.click('.modal .choice-card:has-text("按卷")');
     await page.waitForSelector('.modal .picker .pick-row');
@@ -544,6 +604,7 @@ async function waitWriter(page) {
     assert.strictEqual(dataManifest.kind, 'wenhuo-full-backup');
     assert.strictEqual(dataManifest.books.length, 1, '完整数据包应包含当前 1 本书稿');
     assert(dataNames.some((n) => n.includes('01_正文/') && n.endsWith('.md')), '完整数据包应包含正文 Markdown');
+    assert(dataNames.some((n) => n.includes('05_章纲/') && n.endsWith('.md')), '完整数据包应包含章纲 Markdown');
     await page.waitForSelector('.dt-success');
     await page.screenshot({ path: path.join(E2E_DIR, '08-data-transfer.png') });
 

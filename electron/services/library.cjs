@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049；依据：ADR-0005、ADR-0006
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051；依据：ADR-0005、ADR-0006、ADR-0007
  */
 'use strict';
 
@@ -561,6 +561,14 @@ class Library {
     return (await this.getBook(bookId)).saveChapter(chapterId, markdown, wordCount);
   }
 
+  async readOutline(bookId, chapterId) {
+    return (await this.getBook(bookId)).readOutline(chapterId);
+  }
+
+  async saveOutline(bookId, chapterId, markdown) {
+    return (await this.getBook(bookId)).saveOutline(chapterId, markdown);
+  }
+
   async createSnapshot(bookId, chapterId, markdown, reason = 'manual') {
     const store = await this.getBook(bookId);
     const snap = store.createSnapshot(chapterId, markdown, reason);
@@ -672,6 +680,7 @@ class Library {
     const state = store.getState();
     const fmt = ['md', 'txt', 'epub', 'html'].includes(options.format) ? options.format : 'md';
     const scope = options.scope === 'volume' || options.scope === 'chapter' ? options.scope : 'book';
+    const isOutline = options.content === 'outline';
     const chaptersByVolume = new Map();
     state.chapters.forEach((c) => {
       if (!chaptersByVolume.has(c.volumeId)) chaptersByVolume.set(c.volumeId, []);
@@ -695,19 +704,24 @@ class Library {
       const picked = [];
       allChs.forEach((chapter, cIdx) => {
         if (scope === 'chapter' && !selectedChapterSet.has(chapter.id)) return;
+        const relPath = isOutline ? store._outlineRelFor(chapter.contentPath) : chapter.contentPath;
+        const raw = fs.existsSync(store._abs(relPath)) ? fs.readFileSync(store._abs(relPath), 'utf8') : '';
+        const body = raw.replace(/\r\n?/g, '\n').trim();
+        if (isOutline && !body) return;
         picked.push({
           chapter,
           label: chapterLabelOf(chapter, cIdx),
-          body: store.readRelative(chapter.contentPath).replace(/\r\n?/g, '\n').trim(),
+          body,
         });
       });
-      if (scope === 'chapter' && !picked.length) return;
+      if (!picked.length && (scope === 'chapter' || isOutline)) return;
       sections.push({
         volume,
         label: volumeLabelOf(volume, vIdx),
         chapters: picked,
       });
     });
+    if (isOutline && !sections.length) throw new Error('所选范围内还没有章纲，请先在章节的「章纲」里写一点内容');
     if (scope === 'volume' && !sections.length) throw new Error('所选卷不存在');
     if (scope === 'chapter' && !sections.length) throw new Error('所选章节不存在');
 
@@ -723,20 +737,21 @@ class Library {
           : totalChapters === 1
             ? sections[0].chapters[0].label
             : `选章${totalChapters}章`;
-    const baseName = sanitizeFileName(`${bookName}-${scopeSuffix}`, '导出');
+    const baseName = sanitizeFileName(`${bookName}-${scopeSuffix}${isOutline ? '大纲' : ''}`, '导出');
     const defaultDir = path.join(store.folderPath, '04_导出备份', '导出');
 
     if (fmt === 'md') {
       const parts = sections.map((section) => {
-        const lines = [`# ${section.label}`];
+        const lines = [isOutline ? `## ${section.label}` : `# ${section.label}`];
         section.chapters.forEach((c) => {
-          lines.push(`## ${c.label}`);
+          lines.push(isOutline ? `### ${c.label}` : `## ${c.label}`);
           if (c.body) lines.push(c.body);
         });
         return lines.join('\n\n');
       });
+      const header = isOutline ? `# ${bookName} · 大纲\n\n` : '';
       return {
-        content: parts.join('\n\n\n') + '\n',
+        content: header + parts.join('\n\n\n') + '\n',
         suggestedName: `${baseName}.md`,
         defaultDir,
       };
@@ -752,8 +767,9 @@ class Library {
         });
         return lines.join('\n\n');
       });
+      const header = isOutline ? `${bookName} · 大纲\n\n\n` : '';
       return {
-        content: parts.join('\n\n\n') + '\n',
+        content: header + parts.join('\n\n\n') + '\n',
         suggestedName: `${baseName}.txt`,
         defaultDir,
       };
@@ -777,9 +793,20 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.88em; }
 a { color: #a45a2a; }
 hr { width: 36%; margin: 2em auto; border: none; border-top: 1px solid #cbb89c; }
 .empty { color: #8a7a67; }
+article.outline p { text-indent: 0; }
+article.outline h3 { margin: 1.4em 0 0.7em; font-size: 1.15em; letter-spacing: 0.02em; }
 `;
       const body = sections
         .map((section) => {
+          if (isOutline) {
+            const chapters = section.chapters
+              .map(
+                (c) =>
+                  `<article class="chapter outline">\n<h3>${escapeHtml(c.label)}</h3>\n${markdownToHtml(c.body)}\n</article>`
+              )
+              .join('\n');
+            return `<section class="volume">\n<h2>${escapeHtml(section.label)}</h2>\n${chapters}\n</section>`;
+          }
           const chapters = section.chapters
             .map((c) => {
               const inner = c.body ? markdownToHtml(c.body) : '<p class="empty">（本章暂无正文）</p>';
@@ -789,17 +816,19 @@ hr { width: 36%; margin: 2em auto; border: none; border-top: 1px solid #cbb89c; 
           return `<section class="volume">\n<h1>${escapeHtml(section.label)}</h1>\n${chapters}\n</section>`;
         })
         .join('\n');
+      const docTitle = isOutline ? `${bookName} · 大纲` : bookName;
+      const outlineHeader = isOutline ? `<h1 class="doc-title">${escapeHtml(docTitle)}</h1>\n` : '';
       const doc = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(bookName)}</title>
+<title>${escapeHtml(docTitle)}</title>
 <style>${css}</style>
 </head>
 <body>
 <main>
-${body}
+${outlineHeader}${body}
 </main>
 </body>
 </html>
@@ -809,7 +838,8 @@ ${body}
 
     // EPUB 3
     const epubSections = sections.filter((s) => s.chapters.length);
-    if (!epubSections.length) throw new Error('书稿还没有章节，无法导出 EPUB');
+    if (!epubSections.length) throw new Error(isOutline ? '所选范围内还没有章纲，无法导出 EPUB' : '书稿还没有章节，无法导出 EPUB');
+    const epubTitle = isOutline ? `${bookName} · 大纲` : bookName;
     const chapterFiles = [];
     const navGroups = [];
     let seq = 0;
@@ -819,7 +849,9 @@ ${body}
         seq += 1;
         const fileBase = `chap-${String(seq).padStart(3, '0')}`;
         const fileName = `${fileBase}.xhtml`;
-        const inner = c.body ? markdownToHtml(c.body) : '<p class="empty">（本章暂无正文）</p>';
+        const inner = c.body
+          ? markdownToHtml(c.body)
+          : `<p class="empty">${isOutline ? '（本章暂无章纲）' : '（本章暂无正文）'}</p>`;
         const xhtml = `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
@@ -870,7 +902,7 @@ ${inner}
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="zh-CN">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="pub-id">${escapeHtml(identifier)}</dc:identifier>
-    <dc:title>${escapeHtml(bookName)}</dc:title>
+    <dc:title>${escapeHtml(epubTitle)}</dc:title>
     <dc:language>zh-CN</dc:language>
     <meta property="dcterms:modified">${modified}</meta>
   </metadata>
@@ -903,6 +935,7 @@ ${inner}
 .chapter-body ul, .chapter-body ol { padding-left: 1.6em; }
 .chapter-body li p { text-indent: 0; }
 .empty { color: #8a7a67; text-indent: 0; }
+${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
 `;
     const zip = new AdmZip(null, { noSort: true });
     zip.addFile('mimetype', Buffer.from('application/epub+zip', 'utf8'));

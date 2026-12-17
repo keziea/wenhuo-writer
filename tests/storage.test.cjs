@@ -47,6 +47,7 @@ test('书稿目录、DDL 与开新书：正文 Markdown 与 sqlite 元数据分�
     assert.ok(fs.existsSync(path.join(bookDir, '02_设定资料')));
     assert.ok(fs.existsSync(path.join(bookDir, '03_灵感碎片池')));
     assert.ok(fs.existsSync(path.join(bookDir, '04_导出备份')));
+    assert.ok(fs.existsSync(path.join(bookDir, '05_章纲')));
     assert.ok(fs.existsSync(path.join(bookDir, '.meta', 'book.sqlite')));
     for (const ch of state.chapters) {
       const abs = path.join(bookDir, ...ch.contentPath.split('/'));
@@ -57,9 +58,13 @@ test('书稿目录、DDL 与开新书：正文 Markdown 与 sqlite 元数据分�
     const SQL = await getSql();
     const db = new SQL.Database(fs.readFileSync(path.join(bookDir, '.meta', 'book.sqlite')));
     const res = db.exec('SELECT schema_version FROM schema_meta WHERE id = 1');
-    assert.equal(res[0].values[0][0], 1);
+    assert.equal(res[0].values[0][0], 2);
     const cols = db.exec('PRAGMA table_info(chapters)')[0].values.map((r) => r[1]);
     assert.ok(!cols.includes('content') && !cols.includes('markdown') && !cols.includes('body'));
+    const outlineTbl = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='chapter_outlines'");
+    assert.equal(outlineTbl.length, 1);
+    const outlineCols = db.exec('PRAGMA table_info(chapter_outlines)')[0].values.map((r) => r[1]);
+    assert.ok(!outlineCols.includes('content') && !outlineCols.includes('markdown') && !outlineCols.includes('body'));
     db.close();
 
     const shortState = await lib.createBook({ title: '短篇测试', template: 'short', parentDir: path.join(root, 'books') });
@@ -345,6 +350,7 @@ test('完整数据导出与导入：ZIP/文件夹、设置恢复、冲突跳过�
     });
     const bookA = await lib1.createBook({ title: '甲书', template: 'short', parentDir: path.join(root, 'books1') });
     await lib1.saveChapter(bookA.info.id, bookA.chapters[0].id, '甲书正文第一段。\n', 0);
+    await lib1.saveOutline(bookA.info.id, bookA.chapters[0].id, '【人物】甲书主角\n\n甲书章纲独有标记。\n');
     await lib1.createSnapshot(bookA.info.id, bookA.chapters[0].id, '甲书旧稿。\n', 'manual');
     await lib1.saveInspiration(bookA.info.id, { text: '灵感一闪' });
     const bookB = await lib1.createBook({ title: '乙书', template: 'long', parentDir: path.join(root, 'books1') });
@@ -352,7 +358,7 @@ test('完整数据导出与导入：ZIP/文件夹、设置恢复、冲突跳过�
     await lib1.updateBook(bookB.info.id, { status: 'completed', tags: ['群像'] });
 
     const zipPath = path.join(root, 'transfer', '文火完整数据.zip');
-    const exported = await lib1.exportAllData(zipPath, { appVersion: '1.4.5' });
+    const exported = await lib1.exportAllData(zipPath, { appVersion: '1.5.0' });
     assert.equal(exported.bookCount, 2);
     assert.equal(exported.skippedCount, 0);
     assert.ok(fs.existsSync(zipPath));
@@ -367,6 +373,9 @@ test('完整数据导出与导入：ZIP/文件夹、设置恢复、冲突跳过�
     assert.ok(names.some((n) => n.startsWith('books/甲书/') && n.endsWith('.meta/book.sqlite')));
     assert.ok(names.some((n) => n.startsWith('books/甲书/') && n.includes('01_正文/') && n.endsWith('.md')));
     assert.ok(names.some((n) => n.startsWith('books/甲书/') && n.includes('03_灵感碎片池/')));
+    assert.ok(names.some((n) => n.startsWith('books/甲书/') && n.includes('05_章纲/') && n.endsWith('.md')));
+    const outlineEntry = names.find((n) => n.startsWith('books/甲书/') && n.includes('05_章纲/') && n.endsWith('.md'));
+    assert.match(zip.readAsText(outlineEntry), /甲书章纲独有标记/);
     assert.ok(!names.some((n) => n.toLowerCase().endsWith('.zip')));
 
     // 新电脑：先设置自己的书稿目录，再导入 ZIP
@@ -394,6 +403,7 @@ test('完整数据导出与导入：ZIP/文件夹、设置恢复、冲突跳过�
     assert.equal((await lib2.listSnapshots(bookA.info.id, bookA.chapters[0].id)).length, 1);
     const openedA = await lib2.openBook(bookA.info.id);
     assert.equal((await lib2.readChapter(bookA.info.id, openedA.chapters[0].id)).content, '甲书正文第一段。\n');
+    assert.equal((await lib2.readOutline(bookA.info.id, bookA.chapters[0].id)).content, '【人物】甲书主角\n\n甲书章纲独有标记。\n');
     const openedB = await lib2.openBook(bookB.info.id);
     assert.equal(openedB.info.status, 'completed');
     assert.deepEqual(openedB.info.tags, ['群像']);
@@ -437,5 +447,150 @@ test('完整数据导出与导入：ZIP/文件夹、设置恢复、冲突跳过�
     lib1.close();
     if (lib2) lib2.close();
     if (lib3) lib3.close();
+  }
+});
+
+test('章纲：独立 Markdown、状态字段、移动/复制/删除联动与大纲导出', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '章纲测试', template: 'long', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const bookDir = path.join(root, 'books', '章纲测试');
+    const [v1, v2] = state.volumes;
+    const ch1 = state.chapters.find((c) => c.volumeId === v1.id);
+    const ch2 = state.chapters.find((c) => c.volumeId === v2.id);
+    const outlineRel = ch1.contentPath.replace(/^01_正文\//, '05_章纲/');
+    const outlineAbs = path.join(bookDir, ...outlineRel.split('/'));
+
+    const empty = await lib.readOutline(bookId, ch1.id);
+    assert.equal(empty.content, '');
+    assert.equal(empty.hasOutline, false);
+    await assert.rejects(() => lib.buildExport(bookId, { scope: 'book', format: 'md', content: 'outline' }), /还没有章纲/);
+
+    const outline1 = '【人物】沈青梧、陆听澜\n\n【情节】青灯渡口初遇，主角得残卷。\n';
+    const saved = await lib.saveOutline(bookId, ch1.id, outline1);
+    assert.equal(saved.hasOutline, true);
+    assert.ok(saved.wordCount > 5);
+    assert.ok(fs.existsSync(outlineAbs));
+    assert.equal(fs.readFileSync(outlineAbs, 'utf8'), outline1);
+    const afterState = await lib.openBook(bookId);
+    const ch1State = afterState.chapters.find((c) => c.id === ch1.id);
+    assert.equal(ch1State.hasOutline, true);
+    assert.equal(ch1State.outlineWordCount, saved.wordCount);
+    assert.equal((await lib.readChapter(bookId, ch1.id)).content, '');
+    const db = new (await require('../electron/services/db.cjs').getSql()).Database(fs.readFileSync(path.join(bookDir, '.meta', 'book.sqlite')));
+    const dump = db.exec("SELECT chapter_id, word_count FROM chapter_outlines WHERE word_count > 0");
+    assert.equal(dump[0].values.length, 1);
+    db.close();
+
+    // 移动章节到另一卷：章纲文件随章节移动
+    await lib.saveOutline(bookId, ch2.id, '第二章章纲。\n');
+    const ch2OutlineRelOld = ch2.contentPath.replace(/^01_正文\//, '05_章纲/');
+    await lib.moveChapter(bookId, ch2.id, v1.id, 0);
+    const movedState = await lib.openBook(bookId);
+    const ch2Moved = movedState.chapters.find((c) => c.id === ch2.id);
+    const ch2OutlineRelNew = ch2Moved.contentPath.replace(/^01_正文\//, '05_章纲/');
+    assert.ok(fs.existsSync(path.join(bookDir, ...ch2OutlineRelNew.split('/'))));
+    assert.ok(!fs.existsSync(path.join(bookDir, ...ch2OutlineRelOld.split('/'))));
+    assert.equal((await lib.readOutline(bookId, ch2.id)).content, '第二章章纲。\n');
+
+    // 复制章节与复制卷：章纲一起复制
+    const dupCh = await lib.duplicateChapter(bookId, ch1.id);
+    assert.equal((await lib.readOutline(bookId, dupCh.chapterId)).content, outline1);
+    const dupVol = await lib.duplicateVolume(bookId, v1.id);
+    const dupOutlineChapters = dupVol.state.chapters.filter((c) => c.volumeId === dupVol.volumeId && c.hasOutline);
+    assert.ok(dupOutlineChapters.length >= 2);
+
+    // 导出大纲：整书 / 按章 / MD / TXT / HTML / EPUB
+    const mdAll = await lib.buildExport(bookId, { scope: 'book', format: 'md', content: 'outline' });
+    assert.match(mdAll.content, /^# 章纲测试 · 大纲/);
+    assert.match(mdAll.content, /### 第\d章/);
+    assert.match(mdAll.content, /青灯渡口初遇/);
+    assert.match(mdAll.suggestedName, /大纲\.md$/);
+    const mdOne = await lib.buildExport(bookId, { scope: 'chapter', chapterIds: [dupCh.chapterId], format: 'md', content: 'outline' });
+    assert.match(mdOne.content, /青灯渡口初遇/);
+    assert.ok(!mdOne.content.includes('第二章章纲'));
+    const txt = await lib.buildExport(bookId, { scope: 'book', format: 'txt', content: 'outline' });
+    assert.match(txt.content, /章纲测试 · 大纲/);
+    assert.ok(!/[#*]/.test(txt.content.split('\n').filter((l) => l.includes('青灯渡口'))[0] || ''));
+    const html = await lib.buildExport(bookId, { scope: 'book', format: 'html', content: 'outline' });
+    assert.match(html.content, /<title>章纲测试 · 大纲<\/title>/);
+    assert.match(html.content, /<h1 class="doc-title">章纲测试 · 大纲<\/h1>/);
+    assert.match(html.content, /article\.outline p \{ text-indent: 0; \}/);
+    const epub = await lib.buildExport(bookId, { scope: 'book', format: 'epub', content: 'outline' });
+    const epubZip = new AdmZip(Buffer.from(epub.content));
+    const opfName = epubZip.getEntries().map((e) => e.entryName).find((n) => n.endsWith('.opf'));
+    const opf = epubZip.readAsText(opfName);
+    assert.match(opf, /章纲测试 · 大纲/);
+    const xhtml = epubZip.getEntries().map((e) => e.entryName).filter((n) => n.endsWith('.xhtml'));
+    assert.ok(xhtml.some((n) => epubZip.readAsText(n).includes('青灯渡口初遇')));
+    // 正文导出不受影响：仍不包含章纲内容
+    const bookMd = await lib.buildExport(bookId, { scope: 'book', format: 'md' });
+    assert.ok(!bookMd.content.includes('青灯渡口初遇'));
+
+    // 清空章纲：文件删除、状态归零
+    const cleared = await lib.saveOutline(bookId, ch1.id, '   \n');
+    assert.equal(cleared.hasOutline, false);
+    assert.equal(cleared.wordCount, 0);
+    assert.ok(!fs.existsSync(outlineAbs));
+
+    // 彻底删除章节 → 章纲文件同步清理
+    const another = dupOutlineChapters[0];
+    assert.ok(fs.existsSync(path.join(bookDir, ...another.contentPath.replace(/^01_正文\//, '05_章纲/').split('/'))));
+    await lib.deleteChapter(bookId, another.id);
+    await assert.rejects(() => lib.readOutline(bookId, another.id), /章节不存在/);
+    await lib.purgeChapter(bookId, another.id);
+    assert.ok(!fs.existsSync(path.join(bookDir, ...another.contentPath.replace(/^01_正文\//, '05_章纲/').split('/'))));
+
+    // 单书备份 ZIP 包含 05_章纲/
+    const backupPath = path.join(root, 'backup', 'outline-book.zip');
+    await lib.backupBookTo(bookId, backupPath);
+    const backupZip = new AdmZip(backupPath);
+    assert.ok(backupZip.getEntries().some((e) => e.entryName.includes('05_章纲/') && e.entryName.endsWith('.md')));
+  } finally {
+    lib.close();
+  }
+});
+
+test('旧版 v1 书稿库自动升级到 v2：先备份、后迁移、旧章节补章纲索引行', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wenhuo-migrate-'));
+  const opts = { userDataDir: path.join(root, 'appdata'), defaultBooksDir: path.join(root, 'books') };
+  let lib = new Library(opts);
+  try {
+    await lib.init();
+    const state = await lib.createBook({ title: '旧库升级', template: 'long', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const bookDir = path.join(root, 'books', '旧库升级');
+    lib.close();
+
+    // 手工把书稿库降级为 v1：删除章纲表与索引，schema_version 写回 1
+    const dbFile = path.join(bookDir, '.meta', 'book.sqlite');
+    const SQL = await require('../electron/services/db.cjs').getSql();
+    const db = new SQL.Database(fs.readFileSync(dbFile));
+    db.exec('DROP TABLE IF EXISTS chapter_outlines; UPDATE schema_meta SET schema_version = 1 WHERE id = 1;');
+    fs.writeFileSync(dbFile, Buffer.from(db.export()));
+    db.close();
+    // 模拟旧版没有 05_章纲 目录
+    fs.rmSync(path.join(bookDir, '05_章纲'), { recursive: true, force: true });
+
+    lib = new Library(opts);
+    await lib.init();
+    const reopened = await lib.openBook(bookId);
+    assert.equal(reopened.chapters.length, 3);
+    assert.ok(fs.existsSync(path.join(bookDir, '05_章纲')));
+    const verify = new SQL.Database(fs.readFileSync(dbFile));
+    const ver = verify.exec('SELECT schema_version FROM schema_meta WHERE id = 1')[0].values[0][0];
+    assert.equal(ver, 2);
+    const rows = verify.exec('SELECT chapter_id, word_count FROM chapter_outlines')[0].values;
+    assert.equal(rows.length, 3);
+    assert.ok(rows.every((r) => Number(r[1]) === 0));
+    verify.close();
+    const backupDir = path.join(bookDir, '04_导出备份', '数据库迁移备份');
+    assert.ok(fs.existsSync(backupDir));
+    assert.ok(fs.readdirSync(backupDir).some((f) => f.endsWith('.sqlite')));
+    const outline = await lib.saveOutline(bookId, reopened.chapters[0].id, '升级后的第一条章纲。\n');
+    assert.equal(outline.hasOutline, true);
+  } finally {
+    if (lib) lib.close();
   }
 });

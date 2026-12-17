@@ -1,7 +1,7 @@
 /**
  * SQLite 访问层（sql.js / WASM）
  * 约定：sqlite 永远只存元数据、索引与快照记录；正文 Markdown 不进入数据库。
- * 服务需求：REQ-055、REQ-056、REQ-057；对应功能：FEAT-044；依据：ADR-0005、21_数据结构与文件规范
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-064；对应功能：FEAT-044、FEAT-051；依据：ADR-0005、ADR-0007、21_数据结构与文件规范
  */
 'use strict';
 
@@ -10,7 +10,7 @@ const path = require('path');
 const initSqlJs = require('sql.js');
 
 const GLOBAL_SCHEMA_VERSION = 1;
-const BOOK_SCHEMA_VERSION = 1;
+const BOOK_SCHEMA_VERSION = 2;
 
 let sqlPromise = null;
 
@@ -163,6 +163,18 @@ CREATE INDEX IF NOT EXISTS idx_chapters_deleted ON chapters(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_snapshots_chapter ON snapshots(chapter_id, created_at);
 `;
 
+const BOOK_SCHEMA_V2 = `
+CREATE TABLE IF NOT EXISTS chapter_outlines (
+  chapter_id TEXT PRIMARY KEY,
+  word_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_outlines_updated ON chapter_outlines(updated_at);
+INSERT OR IGNORE INTO chapter_outlines (chapter_id, word_count, updated_at)
+SELECT id, 0, updated_at FROM chapters;
+`;
+
 /**
  * 顺序迁移执行器。当前基线版本为 1；以后新增版本时在 MIGRATIONS 追加并写好 up 函数。
  * @param {object} db sql.js Database
@@ -182,6 +194,10 @@ function runMigrations(db, kind, options = {}) {
       {
         version: 1,
         up: (database) => database.exec(BOOK_SCHEMA_V1),
+      },
+      {
+        version: 2,
+        up: (database) => database.exec(BOOK_SCHEMA_V2),
       },
     ],
   }[kind];

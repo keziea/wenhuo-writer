@@ -1,7 +1,7 @@
 /**
  * 单本书稿存储：局部 sqlite 元数据 + 书稿目录内的 Markdown 正文
  * 铁律：正文只写入 01_正文/卷/章.md；本文件绝不把正文写入数据库。
- * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006
+ * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055、REQ-064；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044、FEAT-051；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006、ADR-0007
  */
 'use strict';
 
@@ -78,6 +78,7 @@ class BookStore {
       '02_设定资料',
       '03_灵感碎片池',
       '04_导出备份',
+      '05_章纲',
       path.join('04_导出备份', '版本快照'),
       path.join('04_导出备份', '自动备份'),
       path.join('04_导出备份', '导出'),
@@ -149,6 +150,9 @@ class BookStore {
       },
     });
     const store = new BookStore(folderPath, db);
+    for (const dir of BookStore.structureDirs()) {
+      fs.mkdirSync(path.join(folderPath, dir), { recursive: true });
+    }
     if (version !== BOOK_SCHEMA_VERSION) store._persist();
     if (!store._infoRow()) {
       db.close();
@@ -175,6 +179,22 @@ class BookStore {
 
   _abs(relPosix) {
     return path.join(this.folderPath, ...String(relPosix).split('/'));
+  }
+
+  _outlineRelFor(contentPath) {
+    const p = String(contentPath || '').replace(/\\/g, '/');
+    const prefix = '01_正文/';
+    if (!p.startsWith(prefix)) throw new Error('章节路径不在正文目录内');
+    return `05_章纲/${p.slice(prefix.length)}`;
+  }
+
+  _ensureOutlineRow(chapterId, wordCount = 0, updatedAt = nowIso()) {
+    run(
+      this.db,
+      'INSERT INTO chapter_outlines (chapter_id, word_count, updated_at) VALUES (?, ?, ?) ' +
+        'ON CONFLICT(chapter_id) DO UPDATE SET word_count = excluded.word_count, updated_at = excluded.updated_at',
+      [chapterId, wordCount, updatedAt]
+    );
   }
 
   _infoRow() {
@@ -253,6 +273,7 @@ class BookStore {
       'INSERT INTO chapters (id, volume_id, title, position, content_path, word_count, created_at, updated_at, deleted_at) VALUES (?, ?, ?, 0, ?, 0, ?, ?, NULL)',
       [chapterId, volumeId, '', rel, now, now]
     );
+    this._ensureOutlineRow(chapterId, 0, now);
     return { volumeId, chapterId };
   }
 
@@ -303,16 +324,24 @@ class BookStore {
       createdAt: v.created_at,
       updatedAt: v.updated_at,
     }));
-    const chapters = this._activeChapters().map((c) => ({
-      id: c.id,
-      volumeId: c.volume_id,
-      title: c.title || '',
-      position: c.position,
-      contentPath: c.content_path,
-      wordCount: c.word_count || 0,
-      createdAt: c.created_at,
-      updatedAt: c.updated_at,
-    }));
+    const outlineMap = new Map(
+      queryAll(this.db, 'SELECT chapter_id, word_count FROM chapter_outlines').map((o) => [o.chapter_id, o.word_count || 0])
+    );
+    const chapters = this._activeChapters().map((c) => {
+      const outlineWords = outlineMap.get(c.id) || 0;
+      return {
+        id: c.id,
+        volumeId: c.volume_id,
+        title: c.title || '',
+        position: c.position,
+        contentPath: c.content_path,
+        wordCount: c.word_count || 0,
+        outlineWordCount: outlineWords,
+        hasOutline: outlineWords > 0,
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+      };
+    });
 
     const trashVolumes = queryAll(
       this.db,
@@ -337,15 +366,20 @@ class BookStore {
     const trashChapters = queryAll(
       this.db,
       'SELECT c.*, v.title AS volume_title FROM chapters c JOIN volumes v ON v.id = c.volume_id WHERE c.deleted_at IS NOT NULL AND v.deleted_at IS NULL ORDER BY c.deleted_at DESC, c.id ASC'
-    ).map((c) => ({
-      id: c.id,
-      volumeId: c.volume_id,
-      volumeTitle: c.volume_title || '',
-      title: c.title || '',
-      position: c.position,
-      wordCount: c.word_count || 0,
-      deletedAt: c.deleted_at,
-    }));
+    ).map((c) => {
+      const outlineWords = outlineMap.get(c.id) || 0;
+      return {
+        id: c.id,
+        volumeId: c.volume_id,
+        volumeTitle: c.volume_title || '',
+        title: c.title || '',
+        position: c.position,
+        wordCount: c.word_count || 0,
+        outlineWordCount: outlineWords,
+        hasOutline: outlineWords > 0,
+        deletedAt: c.deleted_at,
+      };
+    });
 
     const totalWords = chapters.reduce((sum, c) => sum + (c.wordCount || 0), 0);
     return {
@@ -473,6 +507,7 @@ class BookStore {
       'INSERT INTO chapters (id, volume_id, title, position, content_path, word_count, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL)',
       [chapterId, volumeId, '', position, rel, now, now]
     );
+    this._ensureOutlineRow(chapterId, 0, now);
     this._bumpEdited();
     this._persist();
     return { state: this.getState(), chapterId, volumeId };
@@ -504,6 +539,14 @@ class BookStore {
       fs.mkdirSync(path.dirname(newAbs), { recursive: true });
       if (fs.existsSync(oldAbs)) fs.renameSync(oldAbs, newAbs);
       else atomicWriteFile(newAbs, '');
+      // 章跨卷移动时，同步移动同构的章纲文件（若已写）
+      const oldOutlineAbs = this._abs(this._outlineRelFor(chapter.content_path));
+      const newOutlineAbs = this._abs(this._outlineRelFor(newRel));
+      if (fs.existsSync(oldOutlineAbs)) {
+        fs.mkdirSync(path.dirname(newOutlineAbs), { recursive: true });
+        safeUnlink(newOutlineAbs);
+        fs.renameSync(oldOutlineAbs, newOutlineAbs);
+      }
       run(this.db, 'UPDATE chapters SET volume_id = ?, content_path = ?, updated_at = ? WHERE id = ?', [targetVolumeId, newRel, now, chapterId]);
       this._reindexChapters(oldVolumeId);
     }
@@ -528,6 +571,16 @@ class BookStore {
     const rel = this._allocChapterRelPath(volume.folder_name);
     const content = fs.existsSync(this._abs(row.content_path)) ? fs.readFileSync(this._abs(row.content_path), 'utf8') : '';
     atomicWriteFile(this._abs(rel), content);
+    const srcOutlineAbs = this._abs(this._outlineRelFor(row.content_path));
+    const dstOutlineAbs = this._abs(this._outlineRelFor(rel));
+    let outlineWords = 0;
+    if (fs.existsSync(srcOutlineAbs)) {
+      const outlineContent = fs.readFileSync(srcOutlineAbs, 'utf8');
+      if (outlineContent.trim()) {
+        atomicWriteFile(dstOutlineAbs, outlineContent);
+        outlineWords = countWords(outlineContent);
+      }
+    }
     const list = this._activeChapters(row.volume_id);
     const idx = list.findIndex((c) => c.id === chapterId);
     const title = row.title ? `${row.title}（副本）`.slice(0, 150) : '';
@@ -536,6 +589,7 @@ class BookStore {
       'INSERT INTO chapters (id, volume_id, title, position, content_path, word_count, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
       [newId, row.volume_id, title, 0, rel, countWords(content), now, now]
     );
+    this._ensureOutlineRow(newId, outlineWords, now);
     const after = this._activeChapters(row.volume_id).filter((c) => c.id !== newId);
     after.splice(Math.max(0, idx + 1), 0, this._getChapter(newId));
     after.forEach((c, i) => run(this.db, 'UPDATE chapters SET position = ? WHERE id = ?', [i, c.id]));
@@ -564,11 +618,22 @@ class BookStore {
       const rel = this._allocChapterRelPath(folderName);
       const content = fs.existsSync(this._abs(c.content_path)) ? fs.readFileSync(this._abs(c.content_path), 'utf8') : '';
       atomicWriteFile(this._abs(rel), content);
+      const srcOutlineAbs = this._abs(this._outlineRelFor(c.content_path));
+      const dstOutlineAbs = this._abs(this._outlineRelFor(rel));
+      let outlineWords = 0;
+      if (fs.existsSync(srcOutlineAbs)) {
+        const outlineContent = fs.readFileSync(srcOutlineAbs, 'utf8');
+        if (outlineContent.trim()) {
+          atomicWriteFile(dstOutlineAbs, outlineContent);
+          outlineWords = countWords(outlineContent);
+        }
+      }
       run(
         this.db,
         'INSERT INTO chapters (id, volume_id, title, position, content_path, word_count, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
         [newId, newVolumeId, c.title || '', idx, rel, countWords(content), now, now]
       );
+      this._ensureOutlineRow(newId, outlineWords, now);
     });
     if (!firstChapterId) {
       const rel = this._allocChapterRelPath(folderName);
@@ -579,6 +644,7 @@ class BookStore {
         'INSERT INTO chapters (id, volume_id, title, position, content_path, word_count, created_at, updated_at, deleted_at) VALUES (?, ?, ?, 0, ?, 0, ?, ?, NULL)',
         [firstChapterId, newVolumeId, '', rel, now, now]
       );
+      this._ensureOutlineRow(firstChapterId, 0, now);
     }
     const volumes = this._activeVolumes().filter((v) => v.id !== newVolumeId);
     const origIndex = volumes.findIndex((v) => v.id === volumeId);
@@ -618,6 +684,12 @@ class BookStore {
     for (const s of snapshots) safeUnlink(this._abs(s.file_path));
     run(this.db, 'DELETE FROM snapshots WHERE chapter_id = ?', [chapter.id]);
     safeUnlink(this._abs(chapter.content_path));
+    try {
+      safeUnlink(this._abs(this._outlineRelFor(chapter.content_path)));
+    } catch (_) {
+      // 兼容异常路径，不让章纲清理阻断章节彻底删除
+    }
+    run(this.db, 'DELETE FROM chapter_outlines WHERE chapter_id = ?', [chapter.id]);
   }
 
   purgeChapter(chapterId) {
@@ -672,6 +744,12 @@ class BookStore {
     const folderAbs = path.join(this.folderPath, '01_正文', row.folder_name);
     try {
       if (fs.existsSync(folderAbs) && fs.readdirSync(folderAbs).length === 0) fs.rmdirSync(folderAbs);
+    } catch (_) {
+      // ignore
+    }
+    const outlineFolderAbs = path.join(this.folderPath, '05_章纲', row.folder_name);
+    try {
+      if (fs.existsSync(outlineFolderAbs) && fs.readdirSync(outlineFolderAbs).length === 0) fs.rmdirSync(outlineFolderAbs);
     } catch (_) {
       // ignore
     }
@@ -739,6 +817,36 @@ class BookStore {
     const due = force || !last || Date.now() - timeMs(last.created_at) >= AUTO_SNAPSHOT_INTERVAL_MS;
     if (!due) return null;
     return this.createSnapshot(chapterId, oldContent, force ? 'manual' : 'auto');
+  }
+
+  readOutline(chapterId) {
+    const row = this._getChapter(chapterId);
+    if (!row || row.deleted_at) throw new Error('章节不存在');
+    const abs = this._abs(this._outlineRelFor(row.content_path));
+    const content = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
+    const meta = queryOne(this.db, 'SELECT updated_at FROM chapter_outlines WHERE chapter_id = ?', [chapterId]);
+    return {
+      id: row.id,
+      content,
+      wordCount: content.trim() ? countWords(content) : 0,
+      hasOutline: !!content.trim(),
+      updatedAt: meta && meta.updated_at ? meta.updated_at : row.updated_at,
+    };
+  }
+
+  saveOutline(chapterId, markdown) {
+    const row = this._getChapter(chapterId);
+    if (!row || row.deleted_at) throw new Error('章节不存在');
+    const content = String(markdown == null ? '' : markdown).replace(/\r\n?/g, '\n');
+    const abs = this._abs(this._outlineRelFor(row.content_path));
+    const words = content.trim() ? countWords(content) : 0;
+    const now = nowIso();
+    if (words > 0) atomicWriteFile(abs, content);
+    else safeUnlink(abs);
+    this._ensureOutlineRow(chapterId, words, now);
+    this._bumpEdited();
+    this._persist();
+    return { savedAt: now, wordCount: words, hasOutline: words > 0 };
   }
 
   saveChapter(chapterId, markdown, wordCount) {

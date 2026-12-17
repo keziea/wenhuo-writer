@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039
+ * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type Chapter, type Volume } from '../api';
@@ -331,6 +331,17 @@ function onBeforeUnload() {
       // ignore
     }
   }
+  if (store.pendingOutline !== null && store.currentBookId && store.currentChapterId) {
+    try {
+      window.wenhuo?.saveOutlineSync({
+        bookId: store.currentBookId,
+        chapterId: store.currentChapterId,
+        markdown: store.pendingOutline,
+      });
+    } catch (_) {
+      // ignore
+    }
+  }
 }
 
 onMounted(() => {
@@ -343,7 +354,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onFocusEscape, true);
   window.removeEventListener('keydown', onGlobalKeydown);
   window.removeEventListener('beforeunload', onBeforeUnload);
-  if (store.pendingMarkdown !== null) void store.flushSave();
+  if (store.pendingMarkdown !== null || store.pendingOutline !== null) void store.flushSave();
 });
 </script>
 
@@ -415,6 +426,16 @@ onBeforeUnmount(() => {
             <Icon name="code" :size="14" />
             <span class="hide-narrow">源码</span>
           </button>
+          <button
+            class="seg-btn seg-outline"
+            :class="{ active: store.editorMode === 'outline' }"
+            type="button"
+            title="本章章纲（这一章的大纲，自动保存）"
+            @click="store.setEditorMode('outline')"
+          >
+            <Icon name="outline" :size="14" />
+            <span class="hide-narrow">章纲</span>
+          </button>
         </div>
         <button
           class="btn btn-ghost top-btn"
@@ -435,7 +456,7 @@ onBeforeUnmount(() => {
         <button class="icon-btn" type="button" title="版本快照" aria-label="版本快照" @click="openSnapshotModal">
           <Icon name="history" :size="16" />
         </button>
-        <button class="icon-btn" type="button" :title="shortcutTitle('导出书稿', 'open-export')" aria-label="导出书稿" @click="openExport">
+        <button class="icon-btn" type="button" :title="shortcutTitle('导出书稿 / 章纲大纲', 'open-export')" aria-label="导出书稿与章纲" @click="openExport">
           <Icon name="export" :size="16" />
         </button>
         <span class="top-sep" aria-hidden="true" />

@@ -12,6 +12,10 @@ interface WenhuoBridge {
     ok: boolean;
     error?: string;
   };
+  saveOutlineSync(payload: { bookId: string; chapterId: string; markdown: string }): {
+    ok: boolean;
+    error?: string;
+  };
   platform: string;
 }
 

@@ -1,11 +1,11 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058；对应功能：FEAT-045；依据：ADR-0002（前后端边界）、20_技术架构
+ * 服务需求：REQ-058、REQ-064；对应功能：FEAT-045、FEAT-051；依据：ADR-0002（前后端边界）、ADR-0007、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
 export type ThemeName = 'ember' | 'parchment' | 'ink' | 'mist';
-export type EditorMode = 'preview' | 'source';
+export type EditorMode = 'preview' | 'source' | 'outline';
 export type TemplateId = 'long' | 'short';
 export type ShortcutMap = Record<string, string>;
 
@@ -69,6 +69,8 @@ export interface Chapter {
   position: number;
   contentPath?: string;
   wordCount: number;
+  outlineWordCount?: number;
+  hasOutline?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -109,6 +111,14 @@ export interface ChapterContent {
   title: string;
   content: string;
   wordCount: number;
+}
+
+export interface ChapterOutline {
+  id: string;
+  content: string;
+  wordCount: number;
+  hasOutline: boolean;
+  updatedAt: string;
 }
 
 export interface Snapshot {
@@ -254,6 +264,7 @@ export const api = {
     volumeIds?: string[];
     chapterIds?: string[];
     format: 'md' | 'txt' | 'epub' | 'html';
+    content?: 'book' | 'outline';
   }) => call<{ path: string } | null>('books:export', payload),
   searchBook: (bookId: string, query: string, options: { isRegex: boolean; caseSensitive: boolean }) =>
     call<SearchResult>('books:search', { bookId, query, options }),
@@ -290,6 +301,13 @@ export const api = {
     call<{ state: BookState; chapterId: string }>('chapters:restore', { bookId, chapterId }),
   purgeChapter: (bookId: string, chapterId: string) => call<BookState>('chapters:purge', { bookId, chapterId }),
   readChapter: (bookId: string, chapterId: string) => call<ChapterContent>('chapters:read', { bookId, chapterId }),
+  readOutline: (bookId: string, chapterId: string) => call<ChapterOutline>('chapters:readOutline', { bookId, chapterId }),
+  saveOutline: (bookId: string, chapterId: string, markdown: string) =>
+    call<{ savedAt: string; wordCount: number; hasOutline: boolean }>('chapters:saveOutline', {
+      bookId,
+      chapterId,
+      markdown,
+    }),
   saveChapter: (bookId: string, chapterId: string, markdown: string, wordCount: number) =>
     call<{ savedAt: string; wordCount: number; snapshotCreated: boolean }>('chapters:save', {
       bookId,
@@ -323,4 +341,6 @@ export const api = {
   setFullscreen: (flag: boolean) => call<boolean>('window:setFullscreen', { flag }),
   saveChapterSync: (payload: { bookId: string; chapterId: string; markdown: string; wordCount: number }) =>
     window.wenhuo.saveChapterSync(payload),
+  saveOutlineSync: (payload: { bookId: string; chapterId: string; markdown: string }) =>
+    window.wenhuo.saveOutlineSync(payload),
 };

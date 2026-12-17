@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018 → REQ-025；对应功能：FEAT-010 → FEAT-013、FEAT-024
+ * 服务需求：REQ-018 → REQ-025、REQ-060、REQ-064；对应功能：FEAT-010 → FEAT-013、FEAT-024、FEAT-047、FEAT-051
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { api, type BookState, type Chapter, type Volume } from '../api';
@@ -604,6 +604,9 @@ onBeforeUnmount(() => {
                     <span class="row-seq">第{{ row.chapterIndex + 1 }}章</span>
                     <span v-if="row.chapter.title" class="row-title">{{ row.chapter.title }}</span>
                   </span>
+                  <span v-if="row.chapter.hasOutline" class="row-outline-mark" title="本章已写章纲" aria-label="本章已写章纲">
+                    <Icon name="outline" :size="12" />
+                  </span>
                   <span v-if="row.chapter.wordCount" class="row-words">{{ row.chapter.wordCount }}</span>
                   <button class="row-more icon-btn sm" type="button" title="更多操作" @click="openMore($event, row)">
                     <Icon name="more" :size="15" />
@@ -924,6 +927,25 @@ onBeforeUnmount(() => {
 .chapter-row:hover .row-more,
 .chapter-row:focus-within .row-more {
   opacity: 1;
+}
+
+.row-outline-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 1px;
+  border-radius: 6px;
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-soft) 78%, transparent);
+  opacity: 0.85;
+}
+
+.chapter-row.active .row-outline-mark {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-panel));
 }
 
 .volume-row:hover .row-edit {

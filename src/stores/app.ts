@@ -1,6 +1,6 @@
 /**
  * 全局应用状态：启动引导、书架、当前书稿、编辑器保存链路
- * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039
+ * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051
  */
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
@@ -82,11 +82,21 @@ export const useAppStore = defineStore('app', () => {
   const pendingMarkdown = ref<string | null>(null);
   const currentWordCount = ref(0);
 
+  // 章纲独立保存链路：与正文并行，互不覆盖；内容存于 05_章纲 下的独立 Markdown
+  const outlineContent = ref('');
+  const outlineRevision = ref(0);
+  const outlineWordCount = ref(0);
+  const outlineSaveState = ref<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const lastOutlineSavedAt = ref('');
+  const pendingOutline = ref<string | null>(null);
+
   const cards = ref<SettingCard[]>([]);
   const inspirations = ref<Inspiration[]>([]);
 
   let saveTimer: number | null = null;
   let savingPromise: Promise<boolean> | null = null;
+  let outlineSaveTimer: number | null = null;
+  let outlineSavingPromise: Promise<boolean> | null = null;
 
   const currentBookId = computed(() => currentBook.value?.info.id || null);
   const currentChapter = computed(
@@ -114,7 +124,17 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  function updateChapterInBook(chapterId: string, patch: Partial<{ wordCount: number; title: string; updatedAt: string }>) {
+  function clearOutlineSaveTimer() {
+    if (outlineSaveTimer !== null) {
+      window.clearTimeout(outlineSaveTimer);
+      outlineSaveTimer = null;
+    }
+  }
+
+  function updateChapterInBook(
+    chapterId: string,
+    patch: Partial<{ wordCount: number; outlineWordCount: number; hasOutline: boolean; title: string; updatedAt: string }>
+  ) {
     const ch = currentBook.value?.chapters.find((c) => c.id === chapterId);
     if (ch) Object.assign(ch, patch);
   }
@@ -180,6 +200,12 @@ export const useAppStore = defineStore('app', () => {
     pendingMarkdown.value = null;
     contentRevision.value += 1;
     currentWordCount.value = 0;
+    outlineContent.value = '';
+    pendingOutline.value = null;
+    outlineRevision.value += 1;
+    outlineWordCount.value = 0;
+    outlineSaveState.value = 'saved';
+    lastOutlineSavedAt.value = '';
     cards.value = [];
     inspirations.value = [];
     saveState.value = 'saved';
@@ -210,18 +236,34 @@ export const useAppStore = defineStore('app', () => {
       currentWordCount.value = 0;
       pendingMarkdown.value = null;
       saveState.value = 'saved';
+      outlineContent.value = '';
+      outlineRevision.value += 1;
+      outlineWordCount.value = 0;
+      pendingOutline.value = null;
+      outlineSaveState.value = 'saved';
+      lastOutlineSavedAt.value = '';
       return;
     }
-    const res = await api.readChapter(bookId, chapterId);
+    const [res, outline] = await Promise.all([api.readChapter(bookId, chapterId), api.readOutline(bookId, chapterId)]);
     if (currentChapterId.value !== chapterId || currentBookId.value !== bookId) return;
     chapterContent.value = res.content;
     contentRevision.value += 1;
     pendingMarkdown.value = null;
     currentWordCount.value = res.wordCount;
-    updateChapterInBook(chapterId, { wordCount: res.wordCount });
+    updateChapterInBook(chapterId, {
+      wordCount: res.wordCount,
+      outlineWordCount: outline.wordCount,
+      hasOutline: outline.hasOutline,
+    });
     saveState.value = 'saved';
     writeLastChapter(bookId, chapterId);
     lastSavedAt.value = res.wordCount >= 0 ? new Date().toISOString() : lastSavedAt.value;
+    outlineContent.value = outline.content;
+    outlineRevision.value += 1;
+    pendingOutline.value = null;
+    outlineWordCount.value = outline.wordCount;
+    outlineSaveState.value = 'saved';
+    lastOutlineSavedAt.value = outline.updatedAt || new Date().toISOString();
   }
 
   async function selectChapter(chapterId: string | null) {
@@ -249,6 +291,11 @@ export const useAppStore = defineStore('app', () => {
       currentChapterId.value = first;
       pendingMarkdown.value = null;
       currentWordCount.value = 0;
+      outlineContent.value = '';
+      pendingOutline.value = null;
+      outlineWordCount.value = 0;
+      outlineSaveState.value = 'saved';
+      lastOutlineSavedAt.value = '';
       editorMode.value = 'preview';
       focusMode.value = false;
       leftOpen.value = true;
@@ -297,6 +344,72 @@ export const useAppStore = defineStore('app', () => {
     saveTimer = window.setTimeout(() => {
       void flushSave();
     }, AUTOSAVE_DELAY);
+  }
+
+  function queueOutlineSave(markdown: string) {
+    if (!currentChapterId.value || !currentBook.value) return;
+    const wc = markdown.trim() ? countWords(markdown) : 0;
+    outlineContent.value = markdown;
+    pendingOutline.value = markdown;
+    outlineWordCount.value = wc;
+    updateChapterInBook(currentChapterId.value, { outlineWordCount: wc, hasOutline: wc > 0 });
+    outlineSaveState.value = 'dirty';
+    clearOutlineSaveTimer();
+    outlineSaveTimer = window.setTimeout(() => {
+      void flushOutlineSave();
+    }, AUTOSAVE_DELAY);
+  }
+
+  async function flushOutlineSave(): Promise<boolean> {
+    clearOutlineSaveTimer();
+    while (outlineSavingPromise) {
+      const ok = await outlineSavingPromise;
+      if (!ok) return false;
+      clearOutlineSaveTimer();
+    }
+    while (pendingOutline.value !== null && currentBook.value && currentChapterId.value) {
+      const bookId = currentBook.value.info.id;
+      const chapterId = currentChapterId.value;
+      const md = pendingOutline.value;
+      pendingOutline.value = null;
+      outlineSaveState.value = 'saving';
+      const task = (async (): Promise<boolean> => {
+        try {
+          const res = await api.saveOutline(bookId, chapterId, md);
+          const book = currentBook.value;
+          if (book && book.info.id === bookId) {
+            const ch = book.chapters.find((c) => c.id === chapterId);
+            if (ch) {
+              ch.outlineWordCount = res.wordCount;
+              ch.hasOutline = res.hasOutline;
+              ch.updatedAt = res.savedAt;
+            }
+            book.info.lastEditedAt = res.savedAt;
+            book.info.updatedAt = res.savedAt;
+            book.info.savedAt = res.savedAt;
+            if (currentChapterId.value === chapterId) {
+              outlineWordCount.value = res.wordCount;
+              lastOutlineSavedAt.value = res.savedAt;
+              outlineSaveState.value = pendingOutline.value === null ? 'saved' : 'dirty';
+            }
+          }
+          return true;
+        } catch (err) {
+          if (pendingOutline.value === null) pendingOutline.value = md;
+          outlineSaveState.value = 'error';
+          toast.error(`章纲保存失败：${err instanceof Error ? err.message : String(err)}`);
+          return false;
+        }
+      })();
+      outlineSavingPromise = task;
+      const ok = await task;
+      outlineSavingPromise = null;
+      if (!ok) return false;
+    }
+    if (currentBook.value && currentChapterId.value && pendingOutline.value === null && outlineSaveState.value !== 'error') {
+      outlineSaveState.value = 'saved';
+    }
+    return true;
   }
 
   async function flushSave(): Promise<boolean> {
@@ -348,6 +461,8 @@ export const useAppStore = defineStore('app', () => {
     if (currentBook.value && currentChapterId.value && pendingMarkdown.value === null && saveState.value !== 'error') {
       saveState.value = 'saved';
     }
+    const outlineOk = await flushOutlineSave();
+    if (!outlineOk) return false;
     return true;
   }
 
@@ -473,6 +588,12 @@ export const useAppStore = defineStore('app', () => {
     currentWordCount,
     currentVolumeWords,
     bookWords,
+    outlineContent,
+    outlineRevision,
+    outlineWordCount,
+    outlineSaveState,
+    lastOutlineSavedAt,
+    pendingOutline,
     cards,
     inspirations,
     bootstrap,
@@ -487,7 +608,9 @@ export const useAppStore = defineStore('app', () => {
     applyBookState,
     applyBookStateEnsureChapter,
     queueSave,
+    queueOutlineSave,
     flushSave,
+    flushOutlineSave,
     saveNow,
     markExternalContent,
     reloadCurrentChapter,

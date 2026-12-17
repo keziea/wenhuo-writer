@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049；依据：ADR-0002、ADR-0006
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051；依据：ADR-0002、ADR-0006、ADR-0007
  */
 'use strict';
 
@@ -268,9 +268,10 @@ function registerIpc() {
     return library.backupBookTo(id, result.filePath);
   });
 
-  handle('books:export', async ({ bookId, scope, volumeId, volumeIds, chapterIds, format }) => {
+  handle('books:export', async ({ bookId, scope, volumeId, volumeIds, chapterIds, format, content }) => {
     const id = requireString(bookId, '书稿编号');
-    const built = await library.buildExport(id, { scope, volumeId, volumeIds, chapterIds, format });
+    const isOutline = content === 'outline';
+    const built = await library.buildExport(id, { scope, volumeId, volumeIds, chapterIds, format, content: isOutline ? 'outline' : 'book' });
     fs.mkdirSync(built.defaultDir, { recursive: true });
     const filtersByFormat = {
       md: [{ name: 'Markdown', extensions: ['md'] }],
@@ -280,7 +281,7 @@ function registerIpc() {
     };
     const fmt = ['md', 'txt', 'epub', 'html'].includes(format) ? format : 'md';
     const result = await dialog.showSaveDialog(mainWindow, {
-      title: '导出书稿',
+      title: isOutline ? '导出章纲大纲' : '导出书稿',
       defaultPath: path.join(built.defaultDir, built.suggestedName),
       filters: filtersByFormat[fmt],
     });
@@ -379,6 +380,12 @@ function registerIpc() {
   handle('chapters:save', async ({ bookId, chapterId, markdown, wordCount }) =>
     library.saveChapter(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'), markdown, wordCount)
   );
+  handle('chapters:readOutline', async ({ bookId, chapterId }) =>
+    library.readOutline(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'))
+  );
+  handle('chapters:saveOutline', async ({ bookId, chapterId, markdown }) =>
+    library.saveOutline(requireString(bookId, '书稿编号'), requireString(chapterId, '章编号'), markdown)
+  );
 
   // 关闭窗口前同步落盘：只允许写当前已缓存书稿的正文文件
   ipcMain.on('chapter:save-sync', (event, payload) => {
@@ -390,6 +397,22 @@ function registerIpc() {
         return;
       }
       const result = cached.store.saveChapter(chapterId, markdown, wordCount);
+      event.returnValue = { ok: true, ...result };
+    } catch (err) {
+      event.returnValue = { ok: false, error: err.message };
+    }
+  });
+
+  // 关闭窗口前同步落盘：只允许写当前已缓存书稿的章纲文件
+  ipcMain.on('chapter:outline-save-sync', (event, payload) => {
+    try {
+      const { bookId, chapterId, markdown } = payload || {};
+      const cached = library && library.cache.get(bookId);
+      if (!cached) {
+        event.returnValue = { ok: false, error: '书稿未打开' };
+        return;
+      }
+      const result = cached.store.saveOutline(chapterId, markdown);
       event.returnValue = { ok: true, ...result };
     } catch (err) {
       event.returnValue = { ok: false, error: err.message };
