@@ -2,7 +2,7 @@
  * 打包产物冒烟测试：直接启动 release/win-unpacked/文火.exe，验证 asar 解包后的 sql.js WASM 可工作
  * 覆盖：启动进书架 → 离线拦截 → 开新书（空书名）→ 输入并自动保存 → Markdown 落盘且 sqlite 不含正文
  * 运行：node tests\smoke-packaged.cjs
- * 服务需求：REQ-015、REQ-016、REQ-031、REQ-054、REQ-055、REQ-058、REQ-067；对应功能：FEAT-007、FEAT-009、FEAT-017、FEAT-043、FEAT-044、FEAT-045、FEAT-052、FEAT-054（打包产物冒烟）
+ * 服务需求：REQ-015、REQ-016、REQ-031、REQ-054、REQ-055、REQ-058、REQ-067、REQ-068；对应功能：FEAT-007、FEAT-009、FEAT-017、FEAT-043、FEAT-044、FEAT-045、FEAT-052、FEAT-054、FEAT-055（打包产物冒烟）
  */
 'use strict';
 
@@ -59,7 +59,7 @@ function walk(dir, out = []) {
 
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     assert(boot.paths.userDataDir.toLowerCase().startsWith(SMOKE_DIR.toLowerCase()), '用户数据目录未隔离');
-    assert.strictEqual(boot.version, '1.8.0');
+    assert.strictEqual(boot.version, '1.9.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -95,6 +95,16 @@ function walk(dir, out = []) {
     const target = mds.find((f) => f.includes(`${path.sep}第01卷${path.sep}`) && path.basename(f) === '第0001章.md');
     assert(target, '找不到打包版生成的第01卷/第0001章.md');
     assert(fs.readFileSync(target, 'utf8').includes('打包版冒烟：文火离线写作测试。'), 'Markdown 未落盘正文');
+    const dailyText = (await page.textContent('.daily-goal')) || '';
+    assert(dailyText.includes('今日') && dailyText.includes('/ 2,000'), `打包版底栏应显示今日写作进度与默认目标：${dailyText}`);
+    const dailyTotal = await page.evaluate(() => {
+      try {
+        return Number(JSON.parse(window.localStorage.getItem('wenhuo:daily-words') || '{}').total) || 0;
+      } catch (_) {
+        return 0;
+      }
+    });
+    assert(dailyTotal > 0, '打包版保存后应累计今日写作字数');
 
     const dbs = walk(BOOKS_DIR).filter((f) => f.endsWith('book.sqlite'));
     assert(dbs.length >= 1, '找不到 book.sqlite');
@@ -108,10 +118,10 @@ function walk(dir, out = []) {
     await page.keyboard.press('Escape');
     await page.waitForSelector('.palette-panel', { state: 'detached', timeout: 4000 });
     const clipBack = await page.evaluate(async () => {
-      await window.wenhuo.invoke('clipboard:writeText', { text: '文火V180剪贴板' });
+      await window.wenhuo.invoke('clipboard:writeText', { text: '文火V190剪贴板' });
       return window.wenhuo.invoke('clipboard:readText');
     });
-    assert.strictEqual(clipBack, '文火V180剪贴板', '打包版剪贴板 IPC 应能读写纯文本');
+    assert.strictEqual(clipBack, '文火V190剪贴板', '打包版剪贴板 IPC 应能读写纯文本');
     log('5. 打包版 Ctrl+K 命令面板与剪贴板 IPC 正常');
 
     assert.strictEqual(pageErrors.length, 0, `页面错误：${pageErrors.join(' | ')}`);

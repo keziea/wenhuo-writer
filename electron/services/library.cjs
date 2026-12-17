@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011
  */
 'use strict';
 
@@ -75,6 +75,7 @@ const DEFAULT_SETTINGS = {
     intervalMinutes: 30,
     retention: 7,
   },
+  dailyGoal: 2000,
 };
 
 const THEMES = new Set(['ember', 'parchment', 'ink', 'mist']);
@@ -305,6 +306,7 @@ class Library {
     settings.lineHeight = Math.min(2.6, Math.max(1.4, Number(settings.lineHeight) || DEFAULT_SETTINGS.lineHeight));
     settings.pageMargin = Math.min(180, Math.max(16, Number(settings.pageMargin) || DEFAULT_SETTINGS.pageMargin));
     settings.editorWidth = Math.min(1000, Math.max(520, Number(settings.editorWidth) || DEFAULT_SETTINGS.editorWidth));
+    settings.dailyGoal = Math.min(20000, Math.max(0, Math.round(Number(settings.dailyGoal) || 0)));
     const shortcuts = { ...DEFAULT_SHORTCUTS };
     if (isPlainObject(raw && raw.shortcuts)) {
       for (const key of Object.keys(DEFAULT_SHORTCUTS)) {

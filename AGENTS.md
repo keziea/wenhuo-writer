@@ -49,11 +49,11 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **文火 V1.8.0**（`package.json` version `1.8.0`） |
-| 已交付范围 | REQ-001 → REQ-067（67 条）；FEAT-001 → FEAT-054（54 条，全部「已完成」）；V1.5.0 新增章纲与大纲导出；**V1.6.0 按 ADR-0008 新增设定卡片体系与关系图谱**；**V1.7.0 按 ADR-0009 新增卷纲（每卷独立大纲）**；**V1.8.0 按 ADR-0010 新增写作台顺手度升级**：`CommandPalette.vue`（Ctrl+K 命令面板：快捷动作/卷纲/跳转到章节搜索与键盘操作）、`QuickStylePopover.vue`（顶栏 Aa 排版速调浮层：四主题/字号 14–28/行距/栏宽即时生效并自动保存）、`ShortcutsHelp.vue`（F1 快捷键与写作小贴士，读取当前自定义绑定）、章纲/卷纲工具条「复制模板/粘贴」与空状态「新建第一章」；默认快捷键 15 → 17 条（`open-command` Ctrl+K、`open-help` F1），旧设置自动补键；主进程仅新增 `clipboard:writeText/readText` 纯文本 IPC；局部库 v3、全局库 v1 与书稿文件格式均未变，不新增 AI/联网能力；存储层测试 12/12、端到端 32 个检查点、打包冒烟 5 步与 `npm run check:repo` 通过；V1.8.0 安装版与绿色便携版已发布公开 Gitee 发行版 |
+| 当前版本 | **文火 V1.9.0**（`package.json` version `1.9.0`） |
+| 已交付范围 | REQ-001 → REQ-068（68 条）；FEAT-001 → FEAT-055（55 条，全部「已完成」）；V1.5.0 新增章纲与大纲导出；**V1.6.0 按 ADR-0008 新增设定卡片体系与关系图谱**；**V1.7.0 按 ADR-0009 新增卷纲（每卷独立大纲）**；**V1.8.0 按 ADR-0010 新增写作台顺手度升级**：`CommandPalette.vue`（Ctrl+K 命令面板：快捷动作/卷纲/跳转到章节搜索与键盘操作）、`QuickStylePopover.vue`（顶栏 Aa 排版速调浮层：四主题/字号 14–28/行距/栏宽即时生效并自动保存）、`ShortcutsHelp.vue`（F1 快捷键与写作小贴士，读取当前自定义绑定）、章纲/卷纲工具条「复制模板/粘贴」与空状态「新建第一章」；默认快捷键 15 → 17 条（`open-command` Ctrl+K、`open-help` F1），旧设置自动补键；主进程仅新增 `clipboard:writeText/readText` 纯文本 IPC；局部库 v3、全局库 v1 与书稿文件格式均未变，不新增 AI/联网能力；存储层测试 12/12、端到端 32 个检查点、打包冒烟 5 步与 `npm run check:repo` 通过；**V1.9.0 按 ADR-0011 完成流畅度与写作手感升级**：输入期间停止每键回写章节/卷索引，本卷/全书字数用 `liveWordDelta` 差量补偿；ProseMirror 文档序列化 80ms 节流 + `editorBridge.flushPendingEdit` 在切章/保存/关窗/销毁前同步冲刷 + `pendingWordCount` 缓存去掉重复字数统计；Vite `manualChunks` 拆分 vue/editor/vendor 长缓存包；底栏新增「今日 N / 目标」进度（本机 `localStorage` 键 `wenhuo:daily-words` 自然日累计落盘后新增正文）与设置每日字数目标 `dailyGoal`（默认 2000、0–20000，滑杆 0–10000）；修复章纲视图点当前章行回预览、章纲/卷纲视图灵感插入正文自动切回预览；局部库 v3、全局库 v1、书稿文件格式与快捷键 17 条均未变，不新增 AI/联网能力；存储层测试 12/12、端到端全部阶段（含 17g）、打包冒烟 5 步与 `npm run check:repo` 通过；V1.9.0 安装版与绿色便携版已发布公开 Gitee 发行版 |
 | 技术栈 | Electron 37 + Vue 3 + Vite 7 + TypeScript + Pinia + ProseMirror + sql.js + adm-zip |
-| 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-054 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-055** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-068** 起在 `10_需求规格说明书.md` 登记需求 |
-| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-019（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-007 已由 v1→v2 与 v1/v2→v3 迁移测试关闭，KI-016 为章纲功能边界，KI-017 为设定卡片与图谱功能边界，KI-018 为卷纲功能边界，KI-019 为命令面板/排版速调/大纲模板功能边界；KI-012 状态更新至 V1.8.0 发行版） |
+| 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-055 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-056** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-069** 起在 `10_需求规格说明书.md` 登记需求 |
+| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-020（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-004 主包 >500 kB 已由 V1.9.0 分包消除；KI-007 已由 v1→v2 与 v1/v2→v3 迁移测试关闭，KI-016 为章纲功能边界，KI-017 为设定卡片与图谱功能边界，KI-018 为卷纲功能边界，KI-019 为命令面板/排版速调/大纲模板功能边界，KI-020 为今日写作进度统计口径边界；KI-012 状态更新至 V1.9.0 发行版） |
 | 已知阻塞项 | 无 |
 
 ## 5. 关键命令速查
@@ -62,12 +62,12 @@
 Set-Location -LiteralPath '<项目目录>'
 npm test                       # 存储层测试 tests\storage.test.cjs（12 项）
 npx vite build                 # 构建渲染层到 dist/
-node tests\e2e.cjs             # Electron 端到端冒烟（32 个检查点，隔离 .e2e/）
+node tests\e2e.cjs             # Electron 端到端冒烟（全部阶段，隔离 .e2e/）
 npm run dev                    # 开发模式（Vite + Electron）
 npm run icon                   # 由 build\icon.svg 生成 build\icon.png 与 build\icon.ico
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（5 步）
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.8.0.exe（build\installer.nsh 自定义目录页：完整「浏览...」按钮、即时显示并追加 wenhuo-writer 子目录）
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.9.0.exe（build\installer.nsh 自定义目录页：完整「浏览...」按钮、即时显示并追加 wenhuo-writer 子目录）
 npm run check:repo             # 发布前仓库清洁审计（当前文件与 Git 历史）
 ```
 
@@ -89,11 +89,11 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 | 章纲（每章独立大纲）与大纲导出 | `electron/services/bookStore.cjs`（`readOutline/saveOutline/_outlineRelFor`）、`db.cjs`（v2 `chapter_outlines`）、`library.cjs`（`buildExport content:'outline'`）、`EditorPane.vue`（outline 视图）、`WriterView.vue`、`SidebarTree.vue`、`ExportModal.vue`、`stores/app.ts` | ADR-0007、10 §10 REQ-064、21、22 §6、30 §3、31 |
 | 卷纲（每卷独立大纲）与卷纲/章纲合并导出 | `electron/services/bookStore.cjs`（`readVolumeOutline/saveVolumeOutline/_volumeOutlineRelFor/_ensureVolumeOutlineRow`、复制卷与彻底删除联动）、`db.cjs`（v3 `volume_outlines`）、`library.cjs`（`readVolumeOutline/saveVolumeOutline`、`buildExport content:'outline'` 合并卷纲）、`main.cjs`/`preload.cjs`（`volumes:readOutline/saveOutline`、`volume:outline-save-sync`）、`src/api.ts`、`stores/app.ts`（`volumeOutline*` 状态、`openVolumeOutline`、`flushVolumeOutlineSave`）、`EditorPane.vue`（volume-outline 视图与卷名编辑）、`WriterView.vue`（第 4 视图分段）、`SidebarTree.vue`（`.row-outline-btn` 与「写本卷卷纲」）、`ExportModal.vue` | ADR-0009、10 §10 REQ-066、21、22 §6、30 §3、31 |
 | 写作台顺手工具（命令面板、Aa 排版速调、F1 帮助、大纲模板复制粘贴、空状态开写） | `src/components/CommandPalette.vue`、`QuickStylePopover.vue`、`ShortcutsHelp.vue`、`WriterView.vue`（顶栏入口与动作映射）、`EditorPane.vue`（`.outline-io` 与空状态按钮）、`shortcuts.ts`、`electron/main.cjs`（`clipboard:writeText/readText`）、`src/api.ts`（`writeClipboardText/readClipboardText`） | ADR-0010、10 §10 REQ-067、20 §4.5、22 §7、30 §3、31 §1 |
-| 自动保存、关窗保存 | `src/stores/app.ts`、`electron/main.cjs`、`bookStore.cjs` | 20 §4 |
+| 自动保存、关窗保存与输入性能 | `src/stores/app.ts`（`queueSave/flushSave`、`liveWordDelta`、`pendingWordCount`、`todayWords/dailyGoal`）、`src/components/EditorPane.vue`（`pendingDoc` 80ms 节流、`commitPendingDoc`、`.daily-goal`）、`src/utils/editorBridge.ts`、`WriterView.vue`（`onBeforeUnload` 冲刷）、`vite.config.ts`（`manualChunks`）、`electron/main.cjs`、`bookStore.cjs` | 20 §4–5、ADR-0011 |
 | 快照、检索替换 | `SnapshotModal.vue`、`ReplaceModal.vue`、`bookStore.cjs`、`library.cjs` | 10 §5、31 |
 | 设定卡片体系、固定模板与关系图谱 | `electron/services/cards.cjs`、`library.cjs`（`listCardTypes/saveCardTypes/saveCards/parseCardTemplate`）、`AuxPanel.vue`、`CardEditorModal.vue`、`TypeManagerModal.vue`、`CardDetailModal.vue`、`RelationGraph.vue`、`RelationGraphModal.vue`、`src/utils/cardRelations.ts`、`src/utils/cardTemplates.ts` | ADR-0008、10 §11 REQ-065、21（`_types.json`）、22 §6、30 §3 |
 | 辅助面板（设定/灵感）、导出、备份、数据迁移 | `AuxPanel.vue`、`ExportModal.vue`、`DataTransferModal.vue`、`text.cjs`、`library.cjs`（`buildExport`：整书/按卷/按章 × MD/TXT/HTML/EPUB 3；`exportAllData`/`importAllData`：完整数据 ZIP/文件夹） | 10 §9（REQ-061/062）、20 §4.1、22 §7、31 |
-| 主题、排版、快捷键 | `src/style.css`（四主题令牌）、`src/App.vue`、`src/utils/shortcuts.ts`、`SettingsModal.vue` | 22、31 §1 |
+| 主题、排版、快捷键、每日目标 | `src/style.css`（四主题令牌）、`src/App.vue`、`src/utils/shortcuts.ts`、`SettingsModal.vue`（字体与排版分组含 `dailyGoal` 滑杆）、`electron/services/library.cjs`（`_normalizeSettings`） | 22、31 §1、ADR-0011 |
 | 品牌标识与图标 | `src/components/BrandMark.vue`、`build/icon.svg`、`scripts/build-icon.cjs` | 22、23 §5 |
 | 发布、打包瘦身与仓库清洁 | `README.md`、`docs/assets/readme/`、`scripts/after-pack.cjs`、`scripts/check-repo-clean.cjs`、`build/installer.nsh`、`package.json`（`build` 与 `check:repo`） | 23 §5、`KNOWN_ISSUES.md` KI-012 |
 | 数据库 DDL 与迁移 | `electron/services/db.cjs` | 21（修改须走 ADR 流程） |
@@ -107,4 +107,4 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 - 主题键：`ember`（默认炉火）、`parchment`（暖纸，旧键 `paper` 自动迁移）、`ink`（玄墨）、`mist`（雾白）。
 - 章纲、卷纲与局部库：每本 `book.sqlite` 当前 `BOOK_SCHEMA_VERSION=3`（全局 `library.sqlite` 仍为 1）；`chapter_outlines` 与 `volume_outlines` 只存 `id / word_count / updated_at`，章纲正文永远是 `05_章纲/第NN卷/第NNNN章.md`、卷纲正文永远是 `05_章纲/第NN卷/_卷纲.md` 独立 `.md`；改 `21_数据结构与文件规范.md` 与 schema 必须新增 ADR、迁移与旧库升级测试（v1→v3、v2→v3 均已在存储测试覆盖）。
 - 设定卡片与类型：`02_设定资料/_types.json` 为 `{ version:1, types:[{name,fields,order}] }`（ADR-0008）；单张卡片 JSON 为 `{ id, kind, title, fields:[{key,value}], order, createdAt, updatedAt }`，`kind`「未分类」保留；保存未知类型自动登记，删除类型时卡片迁移到「未分类」；前端通过 IPC 写卡片前必须 JSON 深拷贝，不能直接传 Vue 响应式 Proxy。
-- 文档元信息：`docs/INDEX.md` 提供全部文档的一句话摘要、状态与行数。
+- 设置与今日进度：`AppSettings` 新增 `dailyGoal`（默认 2000，主进程规范 0–20000，0 关闭目标），与既有设置同存 `library.sqlite` 的 `app_settings`（不改 schema）；今日写作字数仅存本机 `window.localStorage` 键 `wenhuo:daily-words`（`{date,total}`，跨日归零），不进书稿目录/sqlite/导出包。\n- 文档元信息：`docs/INDEX.md` 提供全部文档的一句话摘要、状态与行数。

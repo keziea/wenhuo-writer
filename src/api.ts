@@ -1,6 +1,6 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
@@ -29,6 +29,8 @@ export interface AppSettings {
   lastOpenedBookId: string;
   shortcuts: ShortcutMap;
   autoBackup: AutoBackupSettings;
+  /** 每日写作字数目标；0 表示只显示今日字数、不显示目标进度 */
+  dailyGoal: number;
 }
 
 export interface BookInfo {

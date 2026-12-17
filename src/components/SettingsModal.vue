@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-043、REQ-046 → REQ-049；对应功能：FEAT-034、FEAT-037、FEAT-038、FEAT-039
+ * 服务需求：REQ-043、REQ-046 → REQ-049、REQ-068；对应功能：FEAT-034、FEAT-037、FEAT-038、FEAT-039、FEAT-055
  */
 import { computed, onBeforeUnmount, ref } from 'vue';
 import Modal from './Modal.vue';
@@ -277,6 +277,11 @@ onBeforeUnmount(() => {
               <span class="field-label">正文栏宽 <b>{{ draft.editorWidth }}px</b></span>
               <input v-model.number="draft.editorWidth" type="range" min="560" max="960" step="20" />
               <span class="field-hint">栏宽是正文区域的最大宽度；窗口更窄时会自动收缩。</span>
+            </label>
+            <label class="field">
+              <span class="field-label">每日字数目标 <b>{{ draft.dailyGoal > 0 ? `${draft.dailyGoal} 字` : '关闭' }}</b></span>
+              <input v-model.number="draft.dailyGoal" type="range" min="0" max="10000" step="100" />
+              <span class="field-hint">底栏「今日」进度只统计落盘后正文新增的字数，删改不回退；拖到最左（0）可关闭目标，只保留今日字数。</span>
             </label>
           </div>
 

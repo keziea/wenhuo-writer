@@ -2,7 +2,7 @@
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、卷纲与章纲、快照回滚、
  * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011
  */
 'use strict';
 
@@ -308,8 +308,13 @@ test('目录迁移、设置持久化与重新打开', async () => {
   const { lib, root } = await makeLibrary();
   try {
     assert.equal(lib.getSettings().theme, 'ember'); // 默认暖色炉火主题
+    assert.equal(lib.getSettings().dailyGoal, 2000); // V1.9.0 默认每日 2000 字目标
     const settings = lib.updateSettings({ theme: 'parchment', lineHeight: 2.0, autoBackup: { enabled: false, retention: 5 } });
     assert.equal(settings.theme, 'parchment');
+    assert.equal(lib.updateSettings({ dailyGoal: 0 }).dailyGoal, 0); // 0 表示关闭目标
+    assert.equal(lib.updateSettings({ dailyGoal: -30 }).dailyGoal, 0);
+    assert.equal(lib.updateSettings({ dailyGoal: 5000 }).dailyGoal, 5000);
+    assert.equal(lib.updateSettings({ dailyGoal: 999999 }).dailyGoal, 20000);
     assert.equal(lib.updateSettings({ theme: 'paper' }).theme, 'parchment'); // 旧版宣纸键自动迁移为暖纸
     assert.equal(settings.autoBackup.intervalMinutes, 30);
     const state = await lib.createBook({ title: '迁移测试', template: 'short', parentDir: path.join(root, 'books') });

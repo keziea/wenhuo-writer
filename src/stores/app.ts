@@ -1,9 +1,10 @@
 /**
  * 全局应用状态：启动引导、书架、当前书稿、编辑器保存链路
- * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065、REQ-066；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052、FEAT-053；依据：ADR-0008、ADR-0009
+ * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065、REQ-066、REQ-068；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052、FEAT-053、FEAT-055；依据：ADR-0008、ADR-0009、ADR-0011
  */
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import { editorBridge } from '../utils/editorBridge';
 import {
   api,
   type AppSettings,
@@ -33,10 +34,34 @@ const FALLBACK_SETTINGS: AppSettings = {
   lastOpenedBookId: '',
   shortcuts: { ...DEFAULT_SHORTCUT_MAP },
   autoBackup: { enabled: false, intervalMinutes: 30, retention: 7 },
+  dailyGoal: 2000,
 };
 
 const AUTOSAVE_DELAY = 700;
 const LAST_CHAPTER_PREFIX = 'wenhuo:last-chapter:';
+const DAILY_WORDS_KEY = 'wenhuo:daily-words';
+
+/** 今日写作进度只存本机界面存储（按自然日重置），不进入书稿目录，也不随导出迁移。 */
+function todayDateKey(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function readTodayLog(): { date: string; total: number } {
+  try {
+    const raw = window.localStorage.getItem(DAILY_WORDS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.date === todayDateKey() && Number.isFinite(Number(parsed.total))) {
+        return { date: parsed.date, total: Math.max(0, Math.floor(Number(parsed.total))) };
+      }
+    }
+  } catch (_) {
+    // 存储不可用时退回内存统计
+  }
+  return { date: todayDateKey(), total: 0 };
+}
 
 /** 每本书上次停留的章节只记在本机界面存储里，不进书稿数据，也不随导出迁移。 */
 function readLastChapter(bookId: string): string {
@@ -81,7 +106,13 @@ export const useAppStore = defineStore('app', () => {
   const saveState = ref<'saved' | 'dirty' | 'saving' | 'error'>('saved');
   const lastSavedAt = ref('');
   const pendingMarkdown = ref<string | null>(null);
+  let pendingWordCount: number | null = null;
   const currentWordCount = ref(0);
+
+  // 今日写作进度：只在正文落盘成功后按新增字数累计，避免每次按键写状态/写存储
+  const dailyLog = readTodayLog();
+  const todayWords = ref(dailyLog.total);
+  const dailyGoal = computed(() => Math.max(0, Number(settings.value.dailyGoal) || 0));
 
   // 章纲独立保存链路：与正文并行，互不覆盖；内容存于 05_章纲 下的独立 Markdown
   const outlineContent = ref('');
@@ -123,15 +154,55 @@ export const useAppStore = defineStore('app', () => {
   const volumeOutlineVolume = computed(
     () => currentBook.value?.volumes.find((v) => v.id === volumeOutlineVolumeId.value) || null
   );
+  // 当前正在编辑的章节尚未落盘，书稿索引里的 wordCount 还是上次保存值；
+  // 用“实时字数 − 已保存字数”的差量补偿本卷/全书合计，避免每敲一键都改 chapters 触发侧栏整树重绘。
+  const liveWordDelta = computed(() => {
+    const ch = currentChapter.value;
+    if (!ch) return 0;
+    return currentWordCount.value - (ch.wordCount || 0);
+  });
   const currentVolumeWords = computed(() => {
     if (!currentBook.value || !currentChapter.value) return 0;
     const vid = currentChapter.value.volumeId;
-    return currentBook.value.chapters.filter((c) => c.volumeId === vid).reduce((s, c) => s + (c.wordCount || 0), 0);
+    const saved = currentBook.value.chapters
+      .filter((c) => c.volumeId === vid)
+      .reduce((s, c) => s + (c.wordCount || 0), 0);
+    return Math.max(0, saved + liveWordDelta.value);
   });
   const bookWords = computed(() => {
     if (!currentBook.value) return 0;
-    return currentBook.value.chapters.reduce((s, c) => s + (c.wordCount || 0), 0);
+    const saved = currentBook.value.chapters.reduce((s, c) => s + (c.wordCount || 0), 0);
+    return Math.max(0, saved + liveWordDelta.value);
   });
+
+  function addDailyWords(delta: number) {
+    if (!Number.isFinite(delta) || delta <= 0) return;
+    const today = todayDateKey();
+    if (dailyLog.date !== today) {
+      dailyLog.date = today;
+      dailyLog.total = 0;
+    }
+    dailyLog.total += Math.round(delta);
+    todayWords.value = dailyLog.total;
+    try {
+      window.localStorage.setItem(DAILY_WORDS_KEY, JSON.stringify(dailyLog));
+    } catch (_) {
+      // 忽略存储失败，内存中仍保留本次会话的统计
+    }
+  }
+
+  function syncTodayWordsDate() {
+    const today = todayDateKey();
+    if (dailyLog.date === today) return;
+    dailyLog.date = today;
+    dailyLog.total = 0;
+    todayWords.value = 0;
+    try {
+      window.localStorage.setItem(DAILY_WORDS_KEY, JSON.stringify(dailyLog));
+    } catch (_) {
+      // ignore
+    }
+  }
 
   function clearSaveTimer() {
     if (saveTimer !== null) {
@@ -240,6 +311,7 @@ export const useAppStore = defineStore('app', () => {
     currentChapterId.value = null;
     chapterContent.value = '';
     pendingMarkdown.value = null;
+    pendingWordCount = null;
     contentRevision.value += 1;
     currentWordCount.value = 0;
     outlineContent.value = '';
@@ -279,6 +351,7 @@ export const useAppStore = defineStore('app', () => {
       contentRevision.value += 1;
       currentWordCount.value = 0;
       pendingMarkdown.value = null;
+      pendingWordCount = null;
       saveState.value = 'saved';
       outlineContent.value = '';
       outlineRevision.value += 1;
@@ -293,6 +366,7 @@ export const useAppStore = defineStore('app', () => {
     chapterContent.value = res.content;
     contentRevision.value += 1;
     pendingMarkdown.value = null;
+    pendingWordCount = null;
     currentWordCount.value = res.wordCount;
     updateChapterInBook(chapterId, {
       wordCount: res.wordCount,
@@ -312,22 +386,28 @@ export const useAppStore = defineStore('app', () => {
 
   async function selectChapter(chapterId: string | null) {
     const same = chapterId === currentChapterId.value;
-    if (same && editorMode.value !== 'volume-outline') return;
+    // 点在正在写的这一章上也不应该卡在章纲视图里，应回到正文预览
+    if (same && editorMode.value !== 'volume-outline' && editorMode.value !== 'outline') return;
     const ok = await flushSave();
     if (!ok) return;
     if (editorMode.value === 'volume-outline') {
       editorMode.value = 'preview';
       resetVolumeOutlineState(true);
+    } else if (same && editorMode.value === 'outline') {
+      // 只有点在当前章本身时才退出章纲回正文；切到别的章仍停留在章纲视图，方便连续写多章大纲
+      editorMode.value = 'preview';
     }
     if (same) return;
     currentChapterId.value = chapterId;
     pendingMarkdown.value = null;
+    pendingWordCount = null;
     await loadCurrentChapter();
   }
 
   async function openBookById(bookId: string) {
     const ok = await flushSave();
     if (!ok) return;
+    syncTodayWordsDate();
     // 从专注模式里开新书 / 切换书稿时，同步退出原生全屏，避免界面已退出专注但窗口仍全屏
     if (focusMode.value) await setFocusMode(false);
     try {
@@ -340,6 +420,7 @@ export const useAppStore = defineStore('app', () => {
         : state.chapters[0]?.id || null;
       currentChapterId.value = first;
       pendingMarkdown.value = null;
+      pendingWordCount = null;
       currentWordCount.value = 0;
       outlineContent.value = '';
       pendingOutline.value = null;
@@ -408,8 +489,9 @@ export const useAppStore = defineStore('app', () => {
     const wc = typeof wordCount === 'number' ? wordCount : countWords(markdown);
     chapterContent.value = markdown;
     pendingMarkdown.value = markdown;
+    pendingWordCount = wc;
     currentWordCount.value = wc;
-    updateChapterInBook(currentChapterId.value, { wordCount: wc });
+    // 性能：输入期间只更新当前章节实时字数，章节索引与侧栏在 700ms 落盘后再一次性更新
     saveState.value = 'dirty';
     clearSaveTimer();
     saveTimer = window.setTimeout(() => {
@@ -423,7 +505,7 @@ export const useAppStore = defineStore('app', () => {
     outlineContent.value = markdown;
     pendingOutline.value = markdown;
     outlineWordCount.value = wc;
-    updateChapterInBook(currentChapterId.value, { outlineWordCount: wc, hasOutline: wc > 0 });
+    // 性能：章纲输入期间不写章节索引，落盘成功后由 flushOutlineSave 统一更新字数与“有纲”标记
     outlineSaveState.value = 'dirty';
     clearOutlineSaveTimer();
     outlineSaveTimer = window.setTimeout(() => {
@@ -489,7 +571,7 @@ export const useAppStore = defineStore('app', () => {
     volumeOutlineContent.value = markdown;
     pendingVolumeOutline.value = markdown;
     volumeOutlineWordCount.value = wc;
-    updateVolumeInBook(volumeOutlineVolumeId.value, { outlineWordCount: wc, hasOutline: wc > 0 });
+    // 性能：卷纲输入期间不写卷索引，落盘成功后由 flushVolumeOutlineSave 统一回填
     volumeOutlineSaveState.value = 'dirty';
     clearVolumeOutlineSaveTimer();
     volumeOutlineSaveTimer = window.setTimeout(() => {
@@ -583,6 +665,8 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function flushSave(): Promise<boolean> {
+    // 正文编辑器启用 80ms 序列化节流；任何落盘/切章/关窗前先把未提交的 ProseMirror 文档同步冲刷进待保存队列
+    editorBridge.flushPendingEdit();
     clearSaveTimer();
     while (savingPromise) {
       const ok = await savingPromise;
@@ -593,8 +677,9 @@ export const useAppStore = defineStore('app', () => {
       const bookId = currentBook.value.info.id;
       const chapterId = currentChapterId.value;
       const md = pendingMarkdown.value;
-      const wc = countWords(md);
+      const wc = pendingWordCount ?? countWords(md);
       pendingMarkdown.value = null;
+      pendingWordCount = null;
       saveState.value = 'saving';
       const task = (async (): Promise<boolean> => {
         try {
@@ -602,10 +687,12 @@ export const useAppStore = defineStore('app', () => {
           const book = currentBook.value;
           if (book && book.info.id === bookId) {
             const ch = book.chapters.find((c) => c.id === chapterId);
+            const prevWords = ch ? ch.wordCount || 0 : 0;
             if (ch) {
               ch.wordCount = res.wordCount;
               ch.updatedAt = res.savedAt;
             }
+            if (res.wordCount > prevWords) addDailyWords(res.wordCount - prevWords);
             book.info.lastEditedAt = res.savedAt;
             book.info.updatedAt = res.savedAt;
             book.info.savedAt = res.savedAt;
@@ -617,7 +704,10 @@ export const useAppStore = defineStore('app', () => {
           }
           return true;
         } catch (err) {
-          if (pendingMarkdown.value === null) pendingMarkdown.value = md;
+          if (pendingMarkdown.value === null) {
+            pendingMarkdown.value = md;
+            pendingWordCount = wc;
+          }
           saveState.value = 'error';
           toast.error(`自动保存失败：${err instanceof Error ? err.message : String(err)}`);
           return false;
@@ -650,6 +740,7 @@ export const useAppStore = defineStore('app', () => {
     }
     chapterContent.value = content;
     pendingMarkdown.value = null;
+    pendingWordCount = null;
     contentRevision.value += 1;
     currentWordCount.value = countWords(content);
     if (currentChapterId.value) {
@@ -796,6 +887,8 @@ export const useAppStore = defineStore('app', () => {
     lastSavedAt,
     pendingMarkdown,
     currentWordCount,
+    todayWords,
+    dailyGoal,
     currentVolumeWords,
     bookWords,
     outlineContent,

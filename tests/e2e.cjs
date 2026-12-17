@@ -2,7 +2,7 @@
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
  * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-066 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009）
+ * 服务需求：REQ-001 → REQ-068 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011）
  */
 'use strict';
 
@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.7.0');
+    assert.strictEqual(boot.version, '1.9.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -839,6 +839,61 @@ async function waitWriter(page) {
     await waitFor(async () => (await page.locator('.modal').count()) === 0);
     await waitFor(async () => (await page.locator('.toast').count()) === 0, 8000);
     log('17f. V1.8.0 写作台顺手度：Ctrl+K 命令面板、Aa 排版速调、F1 快捷键帮助与章纲/卷纲模板复制粘贴均通过');
+
+    // ===== V1.9.0 流畅度与写作手感：今日进度、节流落盘回填索引、当前章退出章纲、章纲内插入正文自动回预览 =====
+    await page.waitForSelector('.editor-status .daily-goal');
+    const readToday = async () => {
+      const raw = (await page.textContent('.daily-goal')) || '';
+      const m = raw.replace(/,/g, '').match(/今日\s*(\d+)/);
+      return { raw, value: m ? Number(m[1]) : 0 };
+    };
+    const beforeDaily = await readToday();
+    assert(beforeDaily.raw.includes('/ 2,000'), `底栏应显示默认每日目标 2,000，实际：${beforeDaily.raw}`);
+    const flowMark = '流畅度验证今日新增';
+    const bodyHas = (mark) =>
+      walk(BOOKS_DIR).some(
+        (f) => f.endsWith('.md') && !f.includes(`${path.sep}05_章纲${path.sep}`) && fs.readFileSync(f, 'utf8').includes(mark)
+      );
+    await page.click('.ProseMirror');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(flowMark);
+    await waitFor(async () => {
+      const state = (await page.textContent('.save-state').catch(() => '')) || '';
+      return state.includes('已保存') && bodyHas(flowMark);
+    }, 8000);
+    const afterDaily = await readToday();
+    assert(afterDaily.value > beforeDaily.value, `今日字数应从 ${beforeDaily.value} 增长，实际 ${afterDaily.value}`);
+    const todayLog = await page.evaluate(() => window.localStorage.getItem('wenhuo:daily-words'));
+    assert(todayLog && JSON.parse(todayLog).total >= afterDaily.value, '今日写作进度应持久化到本机界面存储');
+    // 保存后章节索引字数与底栏当前章字数一致（验证停止每键回写后，落盘时仍会回填侧栏）
+    const activeWords = (await page.textContent('.chapter-row.active .row-words').catch(() => '')) || '';
+    const footerWords = (await page.evaluate(() => document.querySelector('.word-stats')?.textContent || '')) || '';
+    const footerFirstNum = Number(footerWords.replace(/,/g, '').match(/本章\s*(\d+)/)?.[1] || 0);
+    assert(Number(activeWords.trim()) === footerFirstNum, `侧栏当前章字数 ${activeWords} 应与底栏本章 ${footerFirstNum} 一致`);
+    // 1) 在章纲视图点当前章行：应回到正文预览
+    await page.click('.mode-switch .seg-btn:has-text("章纲")');
+    await page.waitForSelector('.outline-view [aria-label="本章章纲编辑器"]');
+    await page.click('.chapter-row.active');
+    await page.waitForSelector('.editor-paper.preview .pm-host');
+    await sleep(250);
+    assert.strictEqual(await page.locator('[aria-label="本章章纲编辑器"]').isVisible(), false, '章纲视图点当前章行后应回到正文预览');
+    // 2) 章纲视图点灵感「插入正文」：应切回预览并把内容插入可见正文、自动保存
+    await page.click('.mode-switch .seg-btn:has-text("章纲")');
+    await page.waitForSelector('.outline-view [aria-label="本章章纲编辑器"]');
+    await page.click('.aux-tab:has-text("灵感")');
+    await page.waitForSelector('.insp-card button[title="插入到当前章节末尾"]');
+    await page.locator('.insp-card button[title="插入到当前章节末尾"]').first().click();
+    await waitFor(async () => {
+      const visible = await page.locator('.editor-paper.preview .pm-host').isVisible().catch(() => false);
+      const outlineVisible = await page.locator('[aria-label="本章章纲编辑器"]').isVisible().catch(() => false);
+      return visible && !outlineVisible;
+    }, 8000);
+    await waitFor(async () => {
+      const state = (await page.textContent('.save-state').catch(() => '')) || '';
+      return state.includes('已保存') && bodyHas('灵感句');
+    }, 8000);
+    await waitFor(async () => (await page.locator('.toast').count()) === 0, 8000);
+    log('17g. V1.9.0 流畅度与写作手感：今日目标进度、节流落盘索引一致、当前章退出章纲与章纲内插入正文回预览均通过');
 
     // 导出（stub 保存对话框）：整书 Markdown、按章 TXT、整书 EPUB
     const exportPath = path.join(E2E_DIR, 'export-book.md');

@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-Setup-1.8.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.8.0 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-1.8.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-Setup-1.9.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.9.0 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-1.9.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-Setup-1.8.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-Setup-1.9.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.8.0/Wenhuo-1.8.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-1.9.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.8.0 · 写作台顺手度升级：命令面板、排版速调与大纲模板复制粘贴</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.9.0 · 流畅度与写作手感升级：今日写作目标、输入减负与细节修复</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.8.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.9.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.8.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.8.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.9.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.9.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -79,7 +79,9 @@
 - **紧凑章节头**：写作区顶部不再留一大块空白——「第1章」、可选章节名、当前卷标签和格式按钮排成一行，下一行直接开写；正文无首行缩进，左边缘与章节头对齐。
 - **卷和卷名由你定**：想写几卷就点「新增一卷」；每卷行常显铅笔，双击或右键也能设置卷名，留空也可以。卷名会同步写入章节头与导出文件。
 - **状态只是标签**：连载 / 搁置 / 完结随时切换，任何状态都不锁稿；完结之后照样可以改字、加章、移动。归档是独立字段，可随时恢复。
-- **自动保存不掉字**：停笔 700ms 静默保存，关闭窗口时同步落盘当前章；本章 / 本卷 / 全书三档字数实时显示；支持专注模式与 Markdown 源码视图；每本书自动记住上次停留的章节，重启后接着写。
+- **自动保存不掉字**：停笔 700ms 静默保存，关闭窗口时同步落盘当前章；本章 / 本卷 / 全书三档字数即时显示；支持专注模式与 Markdown 源码视图；每本书自动记住上次停留的章节，重启后接着写。
+- **今日写作进度（V1.9.0）**：编辑器底栏常显「今日 N / 目标」小进度条，按自然日落盘后正文新增字数（只存本机界面存储，不进书稿目录或导出包）；默认目标 2000 字，可在「设置 → 字体与排版」拖动调整（0–10000，拖到 0 只记今日字数不设目标）。
+- **输入流畅度（V1.9.0）**：输入期间不再每敲一键改写章节索引重绘目录树，字数改用增量差量实时计算、700ms 落盘后回填侧栏；ProseMirror 文档序列化改 80ms 节流并在切章/保存/关窗前同步冲刷；构建拆分 Vue / 编辑器 / 依赖长缓存包，主包从 641 kB 降到约 236 kB。
 - **输入细节打磨**：中文输入法选词回车不会误触发章节名提交或保存；多层弹窗按 Esc 只关闭最上层；连续操作提示只在底部显示最新一条，不遮挡标题与按钮；「引用」块再点一次即可取消。
 - **版本与检索**：自动 / 手动快照（每章最多 60 份，可预览回滚，回滚前自动留档）；跨卷全文检索与正则替换，替换前自动备份快照。
 - **设定与灵感**：右侧辅助面板可建人物 / 地点 / 宗门 / 境界 / 法器 / 功法等设定卡（自定义字段），也可随手记灵感碎片并一键插入当前章末尾。
@@ -97,8 +99,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.8.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.8.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.8.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.9.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.9.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.9.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -112,14 +114,34 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.8.0.exe` | `6386bc3c44c2fe8cbb31c0a44b882bc60eba511c7fee61c84f74c0d3f409d9c5` |
-| `Wenhuo-1.8.0-Portable.7z` | `7ff5db5dd53497ad1f67bdbb21adf5b2af3f1769f8a009a33320a8a7674efd78` |
+| `Wenhuo-Setup-1.9.0.exe` | `5a8c8db603f8580fe6e1c8e2a474a4feb74cbc87af716e41950aafa153aba397` |
+| `Wenhuo-1.9.0-Portable.7z` | `6e5fcf415e22c47d54134e7b105d8aa433705b84b2e16867b5cc75d7891ab29b` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.9.0 · 2026-12-17
+
+**性能与流畅度**
+- **输入减负**：输入期间不再每敲一键改写章节索引、重算全书字数并重绘目录树；正文落盘后再回填侧栏索引，本卷/全书合计通过「实时字数 − 已保存字数」差量补偿，底栏本章 / 本卷 / 全书仍即时准确；章纲/卷纲输入同样不再每键改索引，落盘时统一回填字数与已写标记。
+- **编辑器节流**：ProseMirror 文档序列化由每键全量执行改为 80ms 节流提交最新文档，切章、切视图、手动保存与关闭窗口前由 `editorBridge.flushPendingEdit` 同步冲刷；保存复用已缓存的待保存字数，去掉重复全量 `countWords` 扫描。
+- **构建分包**：`vite.config.ts` 将 Vue 运行时、ProseMirror 编辑器与其他依赖拆为独立 chunk（vue 78.89 kB / editor 226.88 kB / vendor 102.08 kB / index 235.55 kB，gzip 74.98 kB），消除 >500 kB 主包警告。
+
+**新增**
+- **今日写作进度**：编辑器底栏新增「今日 N / 目标」小进度条；按自然日累计落盘后正文新增字数，仅存本机 `localStorage`（`wenhuo:daily-words`），不进书稿目录、sqlite 或导出包；达到目标高亮。
+- **每日字数目标**：设置 → 字体与排版新增滑杆（0–10000，默认 2000，拖到 0 关闭目标只保留今日字数）；`AppSettings.dailyGoal` 由主进程规范化并持久化，不改数据库 schema。
+
+**修复**
+- 章纲视图点当前章行现在会回到正文预览；切到其他章仍停留在章纲视图，方便连续写多章大纲。
+- 在章纲/卷纲视图点灵感「插入正文」会自动切回轻预览并把内容插入可见正文末尾并保存，不再悄悄写进看不见的正文。
+- 保存链路新增 `pendingWordCount` 缓存，切章/重载/失败恢复时与 `pendingMarkdown` 同步重置。
+
+**验证与发布**
+- 存储层测试 12/12（补 `dailyGoal` 默认值、0/负值/超限规范化断言）、端到端全部阶段 `ALL PASSED`（新增 17g：底栏今日进度与本地持久化、落盘后侧栏字数一致、当前章行退出章纲、章纲内灵感插入自动回预览，0 页面错误）、打包产物冒烟 5 步（补今日进度断言）、`npm run check:repo` 通过。
+- 安装版与绿色便携版升级 V1.9.0，重渲染下载卡片与 SHA-256，同步发布到公开 Gitee 发行版。
 
 ### V1.8.0 · 2026-12-17
 
@@ -218,11 +240,11 @@ npm install
 npm run dev                    # 开发模式：Vite (127.0.0.1:5173) + Electron
 npm test                       # 存储层测试（tests\storage.test.cjs，12 项）
 npx vite build                 # 仅构建渲染层到 dist/
-node tests\e2e.cjs             # Electron 端到端冒烟（32 个检查点，隔离 .e2e/）
+node tests\e2e.cjs             # Electron 端到端冒烟（隔离 .e2e/）
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（5 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.8.0.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.9.0.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 

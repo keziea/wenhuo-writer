@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064、REQ-066、REQ-067；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051、FEAT-053、FEAT-054
+ * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064、REQ-066、REQ-067、REQ-068；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051、FEAT-053、FEAT-054、FEAT-055
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type Chapter, type Volume } from '../api';
@@ -9,6 +9,7 @@ import { useToastStore } from '../stores/toast';
 import { countWords } from '../utils/wordCount';
 import { formatShortcut, normalizeShortcutEvent, shortcutCaptureState, DEFAULT_SHORTCUT_MAP } from '../utils/shortcuts';
 import { modalStack } from '../utils/modalStack';
+import { editorBridge } from '../utils/editorBridge';
 import { statusLabel } from '../utils/format';
 import SidebarTree from './SidebarTree.vue';
 import EditorPane from './EditorPane.vue';
@@ -370,6 +371,8 @@ async function onDrop(e: DragEvent) {
 }
 
 function onBeforeUnload() {
+  // 关窗前先把正文编辑器里节流中的最新文档同步提交到待保存队列，确保同步落盘拿到最后几十毫秒的输入
+  editorBridge.flushPendingEdit();
   if (store.pendingMarkdown !== null && store.currentBookId && store.currentChapterId) {
     try {
       window.wenhuo?.saveChapterSync({

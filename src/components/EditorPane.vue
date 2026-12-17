@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054；依据：ADR-0003、ADR-0007、ADR-0009
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -36,6 +36,32 @@ const VOLUME_OUTLINE_CUES = ['卷定位', '主线', '关键事件', '人物走�
 
 let view: EditorView | null = null;
 let suppressEditorUpdate = false;
+// 性能：ProseMirror 每次 docChanged 不再立即全量序列化，80ms 节流提交最新文档；切章/保存/关窗前由 commitPendingDoc 同步冲刷
+const DOC_COMMIT_DELAY = 80;
+let pendingDoc: EditorState['doc'] | null = null;
+let docCommitTimer: number | null = null;
+
+function clearDocCommitTimer() {
+  if (docCommitTimer !== null) {
+    window.clearTimeout(docCommitTimer);
+    docCommitTimer = null;
+  }
+}
+
+function commitPendingDoc() {
+  clearDocCommitTimer();
+  if (!pendingDoc) return;
+  const doc = pendingDoc;
+  pendingDoc = null;
+  const md = docToMarkdown(doc);
+  store.queueSave(md, countWords(md));
+}
+
+function scheduleDocCommit(doc: EditorState['doc']) {
+  pendingDoc = doc;
+  if (docCommitTimer !== null) return;
+  docCommitTimer = window.setTimeout(commitPendingDoc, DOC_COMMIT_DELAY);
+}
 
 const chapterOrdinal = computed(() => {
   const ch = store.currentChapter;
@@ -75,6 +101,17 @@ const volumeOutlineChapterCount = computed(() => {
   return store.currentBook.chapters.filter((c) => c.volumeId === vol.id).length;
 });
 
+const dailyPercent = computed(() => {
+  const goal = store.dailyGoal;
+  if (!goal) return 0;
+  return Math.min(100, Math.max(0, Math.round((store.todayWords / goal) * 100)));
+});
+const dailyGoalTitle = computed(() => {
+  const base = `今日已写 ${store.todayWords} 字`;
+  return store.dailyGoal > 0
+    ? `${base} / 目标 ${store.dailyGoal} 字（可在 设置 → 字体与排版 调整每日字数目标）`
+    : `${base}（可在 设置 → 字体与排版 开启每日字数目标）`;
+});
 const activeSaveState = computed(() => {
   if (store.editorMode === 'outline') return store.outlineSaveState;
   if (store.editorMode === 'volume-outline') return store.volumeOutlineSaveState;
@@ -148,6 +185,8 @@ function placeholderPlugin() {
 }
 
 function destroyEditor() {
+  // 销毁前先冲刷尚未序列化的最新文档，避免切章/切视图/关窗丢失最后几十毫秒的输入
+  commitPendingDoc();
   if (view) {
     view.destroy();
     view = null;
@@ -182,8 +221,7 @@ function createEditor() {
       const next = view.state.apply(tr);
       view.updateState(next);
       if (tr.docChanged && !suppressEditorUpdate) {
-        const md = docToMarkdown(next.doc);
-        store.queueSave(md, countWords(md));
+        scheduleDocCommit(next.doc);
       }
     },
   });
@@ -497,9 +535,15 @@ function format(kind: 'bold' | 'italic' | 'h2' | 'paragraph' | 'quote') {
   view.focus();
 }
 
-function insertTextAtEnd(text: string) {
+async function insertTextAtEnd(text: string) {
   const clean = String(text || '').trim();
   if (!clean || !store.currentChapterId) return;
+  // 在章纲/卷纲视图里点「插入正文」时，先切回正文预览再插入，避免用户看不到内容被悄悄写进正文
+  if (store.editorMode === 'outline' || store.editorMode === 'volume-outline') {
+    await store.setEditorMode('preview');
+    await nextTick();
+    await nextTick();
+  }
   if (store.editorMode === 'source') {
     const next = `${sourceText.value.trimEnd()}${sourceText.value.trim() ? '\n\n' : ''}${clean}\n`;
     sourceText.value = next;
@@ -507,13 +551,13 @@ function insertTextAtEnd(text: string) {
     void nextTick(() => autoGrowSource());
     return;
   }
-  if (store.editorMode === 'outline') {
+  if (!view) {
+    // 预览编辑器尚在挂载时退回 Markdown 追加，随后 createEditor 会从 store.chapterContent 重建
     const base = store.chapterContent;
     const next = `${base.trimEnd()}${base.trim() ? '\n\n' : ''}${clean}\n`;
     store.queueSave(next, countWords(next));
     return;
   }
-  if (!view) return;
   const lines = clean
     .split(/\r?\n/)
     .map((s) => s.trim())
@@ -590,11 +634,14 @@ watch(
 
 onMounted(() => {
   editorBridge.insertText = insertTextAtEnd;
+  editorBridge.flushPendingEdit = commitPendingDoc;
   if (store.currentChapterId) activateCurrentMode(true);
 });
 
 onBeforeUnmount(() => {
+  commitPendingDoc();
   editorBridge.insertText = () => {};
+  editorBridge.flushPendingEdit = () => {};
   destroyEditor();
 });
 </script>
@@ -818,6 +865,20 @@ onBeforeUnmount(() => {
             <i aria-hidden="true" />
             <span>全书 <b>{{ formatNumber(store.bookWords) }}</b></span>
           </template>
+          <i aria-hidden="true" />
+          <span
+            class="daily-goal"
+            :class="{ reached: store.dailyGoal > 0 && store.todayWords >= store.dailyGoal }"
+            :title="dailyGoalTitle"
+          >
+            <span v-if="store.dailyGoal > 0" class="daily-bar" aria-hidden="true">
+              <em class="daily-fill" :style="{ width: `${dailyPercent}%` }" />
+            </span>
+            <span>
+              今日 <b>{{ formatNumber(store.todayWords) }}</b>
+              <template v-if="store.dailyGoal > 0"> / {{ formatNumber(store.dailyGoal) }}</template>
+            </span>
+          </span>
         </div>
         <div class="save-state" :class="activeSaveState">
           <Icon
@@ -1440,6 +1501,37 @@ onBeforeUnmount(() => {
   opacity: 0.7;
 }
 
+.daily-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.daily-goal.reached b {
+  color: var(--green);
+}
+
+.daily-bar {
+  display: inline-block;
+  width: 46px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-faint) 24%, transparent);
+  overflow: hidden;
+}
+
+.daily-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.28s var(--ease, ease);
+}
+
+.daily-goal.reached .daily-fill {
+  background: var(--green);
+}
+
 .save-state {
   justify-self: end;
   display: flex;
@@ -1475,6 +1567,12 @@ onBeforeUnmount(() => {
     grid-template-columns: auto 1fr auto;
   }
   .status-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 1020px) {
+  .daily-bar {
     display: none;
   }
 }

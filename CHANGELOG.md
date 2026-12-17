@@ -2,6 +2,34 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.9.0] — 2026-12-17
+
+流畅度与写作手感升级。按 ADR-0011 在不改动数据库 schema、书稿目录与文件格式的前提下，减轻输入链路负担、拆分构建长缓存包、新增今日写作目标，并修复章纲视图两处逻辑瑕疵。
+
+### 性能与流畅度
+
+- **停止每键回写章节索引**：`stores/app.ts` 的 `queueSave` 不再每敲一键调用 `updateChapterInBook({ wordCount })`，`queueOutlineSave` / `queueVolumeOutlineSave` 也不再每键改章节/卷索引；700ms 落盘成功后统一回填字数与已写标记，输入期间目录树不再因索引变化整棵重绘。新增 `liveWordDelta = currentWordCount − currentChapter.wordCount`，`currentVolumeWords` / `bookWords` 用差量补偿，底栏本章/本卷/全书字数仍即时准确。
+- **编辑器序列化节流**：`EditorPane.vue` 的 ProseMirror `dispatchTransaction` 改为记录最新 `pendingDoc`，以 80ms 节流调用 `commitPendingDoc` 序列化并 `queueSave(md, countWords(md))`；`editorBridge` 新增 `flushPendingEdit`，在 `destroyEditor`、切章/切视图 `flushSave`、`WriterView` 关窗前同步冲刷，确保不丢最后几十毫秒输入。
+- **保存字数复用**：`flushSave` 新增 `pendingWordCount` 缓存（与 `pendingMarkdown` 同步设置/清空/失败恢复），落盘时不再重复 `countWords(md)` 全量扫描；切章、重载、外部刷新同样重置缓存。
+- **构建分包**：`vite.config.ts` 的 `rollupOptions.output.manualChunks` 将 Vue 运行时、ProseMirror 编辑器与其余依赖拆为 `vue` / `editor` / `vendor` 独立 chunk；`vite build` 输出 `index 235.55 kB (gzip 74.98 kB)`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`，原主包 641.22 kB/gzip 219.50 kB 的 >500 kB 告警消失。
+
+### 新增
+
+- **今日写作进度**：`stores/app.ts` 按自然日在本机 `localStorage`（键 `wenhuo:daily-words`）累计正文落盘后新增字数，跨日期自动归零；不进入书稿目录、sqlite、快照、备份或完整数据包。`EditorPane.vue` 底部状态栏新增 `.daily-goal`：显示「今日 N / 目标」和 46×4 进度条，达标变绿，窄屏 ≤1020px 隐藏进度条保留数字。
+- **每日字数目标设置**：`AppSettings` 与主进程 `DEFAULT_SETTINGS` 新增 `dailyGoal`（默认 2000，规范化 0–20000、0 表示关闭目标）；`SettingsModal.vue` 字体与排版分组新增「每日字数目标」滑杆（0–10000 步进 100）与说明。
+- **术语与 ADR**：新增 `docs/L0_宪法/adr/ADR-0011-流畅度与写作手感升级.md`；`01_术语表.md` 升 1.6 新增 TERM-43「今日写作进度」；`00_项目宪法.md` 未修改。
+
+### 修复
+
+- **当前章行退出章纲**：在章纲视图点击当前章所在行，现在回到正文预览（`selectChapter` 仅对同章生效）；点击其它章仍保留章纲视图，便于连续写多章大纲。
+- **章纲/卷纲视图插入正文可见**：`insertTextAtEnd` 在 `outline` / `volume-outline` 视图收到灵感「插入正文」时先 `setEditorMode('preview')` 切回轻预览并等待视图挂载，再把文本插入正文末尾，不再悄悄修改用户看不到的正文；若视图尚未挂载则退回 Markdown 追加并在重建后可见。
+
+### 验证
+
+- `node --test tests/storage.test.cjs` 12/12 通过（新增 `dailyGoal` 默认 2000、0/负数归 0、5000 保留、999999 截到 20000 断言）；`node tests/e2e.cjs` 33 个检查点 `ALL PASSED`（0 页面错误，新增 17g：底栏今日目标默认 2,000 与保存后增量、localStorage 持久化、落盘后侧栏当前章字数与底栏一致、章纲视图点当前章回正文、章纲视图灵感插入自动回预览并保存）；`npx vite build` 成功（153 modules、分包输出无 >500 kB 警告）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（补打包版今日进度显示与 localStorage 断言）；`npm run check:repo` 输出 `PASS`。
+- 版本与产物：`package.json` / `package-lock.json` 升至 `1.9.0`；`Wenhuo-Setup-1.9.0.exe`（95,821,737 B，SHA-256 `5a8c8db603f8580fe6e1c8e2a474a4feb74cbc87af716e41950aafa153aba397`）、`Wenhuo-1.9.0-Portable.7z`（78,787,058 B，顶层 `Wenhuo-1.9.0-Portable/`，SHA-256 `6e5fcf415e22c47d54134e7b105d8aa433705b84b2e16867b5cc75d7891ab29b`）；`release\win-unpacked` 目录版 312,328,001 B；Gitee 发行版 `v1.9.0` 两个附件匿名直链 HTTP 200。
+- **文档与素材**：重渲染 V1.9.0 下载卡片；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/21/22/23/30/31 同步；`00_项目宪法.md` 未修改。
+
 ## [1.8.0] — 2026-12-17
 
 写作台顺手度升级。按 ADR-0010 在不改动任何数据库 schema、书稿目录与文件格式的前提下，把写作页高频操作收拢到顺手位置：Ctrl+K 命令面板、Aa 排版速调浮层、F1 快捷键与写作小贴士、章纲/卷纲模板复制与剪贴板粘贴、空书稿空状态「新建第一章」，并为旧设置自动补全新增的 2 条默认快捷键。
