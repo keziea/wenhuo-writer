@@ -1,6 +1,6 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068、REQ-069；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055、FEAT-056；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、ADR-0012、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
@@ -253,6 +253,24 @@ export interface DataImportResult {
   targetDir: string;
 }
 
+export interface AiTemplateExportResult {
+  path: string;
+  fileCount: number;
+  totalBytes: number;
+}
+
+export interface AiTemplateImportResult {
+  bookId: string;
+  title: string;
+  folderPath: string;
+  volumeCount: number;
+  chapterCount: number;
+  cardCount: number;
+  inspirationCount: number;
+  warnings: string[];
+  skippedFiles: string[];
+}
+
 function cleanError(error: unknown): Error {
   let message = error instanceof Error ? error.message : String(error ?? '未知错误');
   message = message.replace(/^Error invoking remote method '[^']+':\s*/i, '');
@@ -291,6 +309,11 @@ export const api = {
   backupBook: (bookId: string) => call<{ path: string; title: string } | null>('books:backup', { bookId }),
   exportAllData: () => call<DataExportResult | null>('data:exportAll'),
   importAllData: (mode: 'zip' | 'folder') => call<DataImportResult | null>('data:importAll', { mode }),
+  getAiTemplatePrompt: () => call<string>('aiTemplate:prompt'),
+  exportAiTemplate: () => call<AiTemplateExportResult | null>('aiTemplate:export'),
+  importAiTemplateFile: () => call<AiTemplateImportResult | null>('aiTemplate:importFile'),
+  importAiTemplateFolder: () => call<AiTemplateImportResult | null>('aiTemplate:importFolder'),
+  importAiTemplatePaste: (text: string) => call<AiTemplateImportResult>('aiTemplate:importPaste', { text }),
   exportBook: (payload: {
     bookId: string;
     scope: 'book' | 'volume' | 'chapter';

@@ -3,25 +3,25 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-Setup-1.9.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.9.0 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-1.9.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.10.0/Wenhuo-Setup-1.10.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.10.0 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.10.0/Wenhuo-1.10.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-Setup-1.9.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.10.0/Wenhuo-Setup-1.10.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.9.0/Wenhuo-1.9.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.10.0/Wenhuo-1.10.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.9.0 · 流畅度与写作手感升级：今日写作目标、输入减负与细节修复</b> · Windows 10 / 11 x64 · 完全离线 · 零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.10.0 · AI 书稿模板包：一份模板交给任意 AI 写整本书，写完导回文火直接阅读与续写</b> · Windows 10 / 11 x64 · 完全离线 · 零内置 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.9.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.10.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.9.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.9.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.10.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.10.0)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
-**文火（Wenhuo Writer）** 是一款完全离线、零 AI、本地优先的 Windows 桌面小说写作软件。它不催你起名，不锁你的稿子，不替你写字，也不把你的文字传到任何地方——只负责把炉火拨旺，让你坐下来就能写。
+**文火（Wenhuo Writer）** 是一款完全离线、零内置 AI、本地优先的 Windows 桌面小说写作软件。它不催你起名，不锁你的稿子，不替你写字，也不把你的文字传到任何地方——只负责把炉火拨旺，让你坐下来就能写。想借用外部 AI 写整本书时，可用 V1.10.0「AI 书稿模板包」导出标准模板交给任意 AI，写完导回文火直接阅读。
 
 每一本书都是一个独立的书稿文件夹，正文永远是标准 `.md` 文件；SQLite 只保存卷章索引与元数据，不保存正文。哪怕哪天软件打不开了，用记事本照样能打开你写下的每一个字。
 
@@ -92,15 +92,16 @@
 - **写作台顺手度（V1.8.0）**：`Ctrl+K` 或顶栏「跳转」打开命令面板，一处搜索章节、卷纲与快捷动作；顶栏「Aa」打开排版速调浮层，主题、字号（14–28px）、行间距与栏宽即时生效并自动保存；`F1` 或顶栏信息图标速查当前快捷键与写作小贴士；章纲/卷纲工具条新增「复制模板」「粘贴」，把带小标题的标准模板发给外部 AI，写完粘回即自动保存；空书稿中央「新建第一章」一键开写。
 - **多格式、按范围导出**：支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）；范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号会原样写入；导出内容可选「书稿正文 / 大纲（卷纲 + 章纲）」——整书/按卷按「卷 → 卷纲 → 各章章纲」合并（卷纲独立成页并排在章纲前），按章只导出章纲，未写内容自动跳过。
 - **完整数据迁移**：书架顶栏「数据迁移」把全部书稿（正文、章纲、卷纲、局部库、设定卡片与类型、灵感、快照、封面）与软件设置打包成一个 ZIP；换电脑、重装或刷机后，从 ZIP 或解压后的文件夹一键导入，本机同编号书稿自动跳过，不覆盖现有内容。
-- **彻底离线**：无 AI、无联网、无遥测、无自动更新、无外链字体与脚本；主进程默认拦截一切非本地请求。断网后所有功能照常可用。
+- **AI 书稿模板包（V1.10.0）**：书架顶栏「AI 书稿模板」→「导出完整模板（ZIP）」，得到 9 个纯文本文件的标准模板（逐文件说明、给 AI 的一句话提示词、`wenhuo-book.json` 清单、目录骨架、正文/卷纲/章纲占位、设定类型与固定模板示例），交给任意 AI 就能照着写整本书；AI 写完后用「选择文件（ZIP / 文本包）」「选择文件夹」或直接「粘贴 AI 回复」导回文火，自动校验并生成真实书稿文件夹（正文、卷纲、章纲、设定卡片、灵感与局部库），成功后可一键打开；失败完整回滚，全程不联网、不内置 AI。
+- **彻底离线**：无内置 AI、无模型、无联网、无遥测、无自动更新、无外链字体与脚本；主进程默认拦截一切非本地请求（AI 书稿模板包也只在本机读写纯文本）。断网后所有功能照常可用。
 - **目录树与回收站**：卷 / 章拖拽排序、跨卷移动、复制、重命名、删除；删除进入本书回收站，可恢复或彻底清理；支持把外部 `.txt` / `.md` 拖入写作页自动成章。
 
 ## 下载与安装
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.9.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.9.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.9.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.10.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.10.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.10.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -114,14 +115,26 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.9.0.exe` | `5a8c8db603f8580fe6e1c8e2a474a4feb74cbc87af716e41950aafa153aba397` |
-| `Wenhuo-1.9.0-Portable.7z` | `6e5fcf415e22c47d54134e7b105d8aa433705b84b2e16867b5cc75d7891ab29b` |
+| `Wenhuo-Setup-1.10.0.exe` | `9c37157e3da0ff7b151c635ca9f98e2a740dbbf0ac3f0f974b6c26d1c4b0ee7d` |
+| `Wenhuo-1.10.0-Portable.7z` | `a3ec102439d6efad5e7a00a5def6e89bfd202bb5020b5684d7a27c15473f98b0` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.10.0 · 2026-12-17
+
+**新增：AI 书稿模板包（导出完整模板与导入 AI 写好的书稿工程）**
+- **导出完整模板（ZIP）**：书架顶栏新增「AI 书稿模板」入口，打开三步式宽弹窗（导出模板 → 交给任意 AI 创作 → 导回文火打开）；导出 `文火AI书稿模板/` ZIP，共 9 个纯文本文件：`先读我-给AI的完整说明.md`（逐文件格式、命名、正文规则、卷纲/章纲模板、设定模板、自检与导入步骤）、`给AI的一句话提示词.txt`、`wenhuo-book.json` 清单骨架、`示例-单文件输出格式.txt`、空正文、卷纲/章纲模板、`_types.json` 默认四类型与 `卡片清单.md`；另可一键「复制给 AI 的提示词」。
+- **三种导入方式**：选择文件（ZIP 或 `.txt/.md` 单文件文本包）、选择文件夹（自动定位含 `wenhuo-book.json` 的工程根，外层多包一层也行）、粘贴 AI 回复（按 `===WENHUO-FILE: 相对路径===` 与 `===WENHUO-END===` 拆文件，兼容代码围栏，忽略 `.meta` 与 `.sqlite`）。
+- **校验与回滚**：校验 `kind=wenhuo-ai-book-template`、`schemaVersion=1`、卷目录 `第NN卷`、正文 `01_正文/第NN卷/第NNNN章.md`、路径安全与 200 卷/5000 章/500 灵感上限；正文、卷纲、章纲、设定类型、卡片（复用固定模板解析）与灵感写入新书稿文件夹并生成局部库 v3，失败删除半成品并撤销登记；成功后显示卷/章/卡片/灵感统计与「打开《书名》」。
+- **边界与兼容**：不内置 AI 或联网解析，不改数据库 schema、书稿文件格式与 17 条快捷键；按 ADR-0012 将宪法 CONST-002 表述修订为「完全离线、零内置 AI」（AI 字样仅用于交接外部 AI 的本地纯文本模板）。
+
+**验证与发布**
+- 存储层测试 13/13（新增 AI 模板 ZIP 9 文件导出、原样导入、文本包正文/卷纲/章纲/类型/卡片/灵感落盘、嵌套文件夹导入、非法 kind 回滚）、端到端全部阶段 `ALL PASSED`（新增步骤 22：导出模板 ZIP、复制提示词、粘贴导入并打开书稿，0 页面错误）、打包产物冒烟 5 步（补 AI 模板提示词 IPC）、`npm run check:repo` 通过。
+- 安装版与绿色便携版升级 V1.10.0，同步发布到公开 Gitee 发行版。
 
 ### V1.9.0 · 2026-12-17
 
@@ -238,13 +251,13 @@ git clone https://gitee.com/azs_A/wenhuo-writer.git
 cd wenhuo-writer
 npm install
 npm run dev                    # 开发模式：Vite (127.0.0.1:5173) + Electron
-npm test                       # 存储层测试（tests\storage.test.cjs，12 项）
+npm test                       # 存储层测试（tests\storage.test.cjs，13 项）
 npx vite build                 # 仅构建渲染层到 dist/
 node tests\e2e.cjs             # Electron 端到端冒烟（隔离 .e2e/）
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（5 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.9.0.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.10.0.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 

@@ -2,7 +2,7 @@
  * 打包产物冒烟测试：直接启动 release/win-unpacked/文火.exe，验证 asar 解包后的 sql.js WASM 可工作
  * 覆盖：启动进书架 → 离线拦截 → 开新书（空书名）→ 输入并自动保存 → Markdown 落盘且 sqlite 不含正文
  * 运行：node tests\smoke-packaged.cjs
- * 服务需求：REQ-015、REQ-016、REQ-031、REQ-054、REQ-055、REQ-058、REQ-067、REQ-068；对应功能：FEAT-007、FEAT-009、FEAT-017、FEAT-043、FEAT-044、FEAT-045、FEAT-052、FEAT-054、FEAT-055（打包产物冒烟）
+ * 服务需求：REQ-015、REQ-016、REQ-031、REQ-054、REQ-055、REQ-058、REQ-067、REQ-068、REQ-069；对应功能：FEAT-007、FEAT-009、FEAT-017、FEAT-043、FEAT-044、FEAT-045、FEAT-052、FEAT-054、FEAT-055、FEAT-056（打包产物冒烟，依赖 ADR-0012）
  */
 'use strict';
 
@@ -59,7 +59,7 @@ function walk(dir, out = []) {
 
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     assert(boot.paths.userDataDir.toLowerCase().startsWith(SMOKE_DIR.toLowerCase()), '用户数据目录未隔离');
-    assert.strictEqual(boot.version, '1.9.0');
+    assert.strictEqual(boot.version, '1.10.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -118,11 +118,13 @@ function walk(dir, out = []) {
     await page.keyboard.press('Escape');
     await page.waitForSelector('.palette-panel', { state: 'detached', timeout: 4000 });
     const clipBack = await page.evaluate(async () => {
-      await window.wenhuo.invoke('clipboard:writeText', { text: '文火V190剪贴板' });
+      await window.wenhuo.invoke('clipboard:writeText', { text: '文火V110剪贴板' });
       return window.wenhuo.invoke('clipboard:readText');
     });
-    assert.strictEqual(clipBack, '文火V190剪贴板', '打包版剪贴板 IPC 应能读写纯文本');
-    log('5. 打包版 Ctrl+K 命令面板与剪贴板 IPC 正常');
+    assert.strictEqual(clipBack, '文火V110剪贴板', '打包版剪贴板 IPC 应能读写纯文本');
+    const aiPrompt = await page.evaluate(() => window.wenhuo.invoke('aiTemplate:prompt'));
+    assert(String(aiPrompt).includes('文火 AI 书稿模板') && String(aiPrompt).includes('wenhuo-book.json'), '打包版 AI 模板提示词 IPC 应返回完整提示词');
+    log('5. 打包版 Ctrl+K 命令面板、剪贴板与 AI 模板提示词 IPC 正常');
 
     assert.strictEqual(pageErrors.length, 0, `页面错误：${pageErrors.join(' | ')}`);
     log('ALL PASSED');

@@ -2,6 +2,23 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.10.0] — 2026-12-17
+
+AI 书稿模板包：导出完整模板交给任意 AI 写整本书，再把 AI 写好的工程导回文火直接阅读与续写。按 ADR-0012 实施；不改数据库 schema、书稿文件格式与快捷键，不新增任何模型或网络依赖；同步把宪法 CONST-002 表述修订为「完全离线、零内置 AI」（AI 字样仅用于交接外部 AI 的本地纯文本模板）。
+
+### 新增
+
+- **模板工程**：新增 `electron/templates/ai-book/` 9 个 UTF-8 纯文本文件——`先读我-给AI的完整说明.md`（逐文件格式、命名规则、正文 Markdown 规则、卷纲/章纲模板、设定类型与固定模板示例、自检清单、作者导入步骤）、`给AI的一句话提示词.txt`、`wenhuo-book.json`（1 卷 1 章骨架）、`示例-单文件输出格式.txt`、空正文 `01_正文/第01卷/第0001章.md`、`05_章纲/第01卷/_卷纲.md` 与 `第0001章.md`、`02_设定资料/_types.json`（默认四类型）、`02_设定资料/卡片清单.md`（仅注释示例）。
+- **模板解析服务**：新增 `electron/services/aiTemplate.cjs`：`assertSafeRelPath`（拒绝盘符/绝对路径/空段/`.`/`..`/超过 16 层）、`listTemplateEntries`、`readAiTemplatePrompt`、`normalizeManifest`（校验 `kind=wenhuo-ai-book-template`、`schemaVersion=1`、卷目录 `^第\d{2,3}卷$`、正文 `01_正文/<卷>/第NNNN章.md`、章文件 `^第\d{4,5}章\.md$`、上限 200 卷/5000 章/500 灵感）、`parseBundle`（解析 `===WENHUO-FILE: 相对路径===` 与 `===WENHUO-END===` 单文件文本包，兼容 Markdown 代码围栏，拒绝重复/越界路径，忽略 `.meta` 与 `.sqlite`）、`writeBundleFiles`、`locateProjectRoot`（向下最多 4 层定位清单）、`isEmptyCardMarkdown`。
+- **建书稿与导出导入**：`bookStore.createFromProject` 按清单一次性生成真实书稿文件夹、卷章、章纲/卷纲独立 `.md`、局部库 v3 与索引；`library.exportAiTemplate` 用 adm-zip 原子打包 `文火AI书稿模板/` ZIP；`library.importAiTemplate` 支持 ZIP（`extractZipSafely`）、文件夹（`locateProjectRoot`）与单文件文本包三种来源，读取正文/卷纲/章纲/`_types.json`/`卡片清单.md`（复用 `parseCardTemplate`），写入类型/卡片/灵感并登记书架，任一步失败关闭缓存、删除半成品目录、撤销登记并清理临时目录，返回 `{bookId,title,folderPath,volumeCount,chapterCount,cardCount,inspirationCount,warnings,skippedFiles}`。
+- **本地 IPC 与前端**：`electron/main.cjs` 新增 `aiTemplate:prompt/export/importFile/importFolder/importPaste` 5 个本地纯文本 IPC（导出默认文件名 `文火AI书稿模板-<时间戳>.zip`）；`src/api.ts` 新增类型与方法；`ShelfView.vue` 顶栏新增「AI 书稿模板」入口与弹窗键盘守卫；新增 `src/components/AiTemplateModal.vue` 宽弹窗：三步流程条（导出模板 → 交给任意 AI 创作 → 导回文火打开）、导出 ZIP 与复制提示词、文件/文件夹/粘贴三页签导入、错误与成功统计（卷/章/卡片/灵感/路径/警告/忽略文件）及「打开《书名》」按钮。
+- **规范与文档**：新增 `docs/L0_宪法/adr/ADR-0012-AI书稿模板包与导入.md`；`00_项目宪法.md` 升 1.2（CONST-002 改为「完全离线、零内置 AI」并明确 AI 模板包边界）；`01_术语表.md` 升 1.7 新增 TERM-44「AI 书稿模板包」、TERM-45「单文件文本包」，并修复旧表中 3 处字面 `\n`；新增 REQ-069 / FEAT-056；同步 10/11/12/20/21/22/23/30/31、README、PROGRESS、AGENTS、KNOWN_ISSUES、docs/INDEX。
+
+### 验证
+
+- `node --test tests/storage.test.cjs` 13/13 通过（新增第 13 项：模板 ZIP 9 文件与顶层目录、原样导入、单文件文本包正文/卷纲/章纲/类型/卡片/灵感落盘并忽略 `.meta`/`.sqlite`、嵌套文件夹工程根定位、非法 `kind` 与缺文件标记报错回滚、书架无残留）；`node tests/e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误，新增步骤 22：导出模板 ZIP、复制提示词后剪贴板校验、粘贴含代码围栏文本包导入、正文与局部库落盘、点「打开《书名》」进入写作页正文可见）；`npm run build:renderer` 成功（156 modules，`index 246.84 kB / gzip 78.28 kB`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 130.19 kB，无 >500 kB 告警）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（版本断言 1.10.0，新增 `aiTemplate:prompt` 断言）。
+- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.10.0`；`release\win-unpacked` 312,392,944 B；`Wenhuo-Setup-1.10.0.exe` 95,836,521 B（SHA-256 `9c37157e3da0ff7b151c635ca9f98e2a740dbbf0ac3f0f974b6c26d1c4b0ee7d`）；`Wenhuo-1.10.0-Portable.7z` 78,795,537 B（顶层 `Wenhuo-1.10.0-Portable/`，24 个文件，SHA-256 `a3ec102439d6efad5e7a00a5def6e89bfd202bb5020b5684d7a27c15473f98b0`）；重渲染 V1.10.0 下载卡片；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.10.0` 双附件上传并匿名直链 HTTP 200、仓库 `private=false`。
+
 ## [1.9.0] — 2026-12-17
 
 流畅度与写作手感升级。按 ADR-0011 在不改动数据库 schema、书稿目录与文件格式的前提下，减轻输入链路负担、拆分构建长缓存包、新增今日写作目标，并修复章纲视图两处逻辑瑕疵。

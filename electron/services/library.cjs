@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012
  */
 'use strict';
 
@@ -34,6 +34,18 @@ const {
   CARD_TITLE_MAX,
   BATCH_MAX,
 } = require('./cards.cjs');
+const {
+  AI_TEMPLATE_DIR_NAME,
+  AI_TEMPLATE_MANIFEST,
+  AI_CARD_LIST_FILE,
+  AI_CARD_TYPES_FILE,
+  listTemplateEntries,
+  normalizeManifest,
+  parseBundle,
+  writeBundleFiles,
+  locateProjectRoot,
+  isEmptyCardMarkdown,
+} = require('./aiTemplate.cjs');
 
 const CARD_TYPES_FILE = '_types.json';
 
@@ -1291,6 +1303,236 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
         settingsRestored,
         targetDir,
       };
+    } finally {
+      if (tempDir) {
+        try {
+          fs.rmSync(tempDir, { recursive: true, force: true });
+        } catch (_) {
+          // ignore
+        }
+      }
+    }
+  }
+
+  // ---------- AI 书稿模板包：导出完整模板 / 导入 AI 写好的工程（REQ-069 / FEAT-056） ----------
+
+  async exportAiTemplate(destPath) {
+    if (!destPath) throw new Error('缺少模板导出路径');
+    const absDest = path.resolve(String(destPath));
+    fs.mkdirSync(path.dirname(absDest), { recursive: true });
+    const entries = listTemplateEntries();
+    const zip = new AdmZip();
+    for (const entry of entries) {
+      zip.addFile(`${AI_TEMPLATE_DIR_NAME}/${entry.relPath}`, entry.buffer);
+    }
+    const tmp = `${absDest}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      zip.writeZip(tmp);
+      fs.renameSync(tmp, absDest);
+    } catch (err) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch (_) {
+        // ignore
+      }
+      throw err;
+    }
+    return {
+      path: absDest,
+      fileCount: entries.length,
+      totalBytes: fs.statSync(absDest).size,
+    };
+  }
+
+  /**
+   * 导入 AI 书稿工程：支持 ZIP、解压后的文件夹与单文件文本包（直接文本）。
+   * 流程：定位工程根 → 校验 wenhuo-book.json → 读取正文/章纲/卷纲/设定/灵感 → 生成书稿文件夹与 .meta/book.sqlite → 登记书架。
+   */
+  async importAiTemplate(source = {}) {
+    const type = source && source.type;
+    if (!['zip', 'folder', 'text'].includes(type)) throw new Error('不支持的 AI 模板导入方式');
+    let tempDir = '';
+    let skippedFiles = [];
+    const warnings = [];
+    let destFolder = '';
+    let registeredId = '';
+    let store = null;
+    try {
+      let root = '';
+      if (type === 'text') {
+        const parsed = parseBundle(source.text);
+        skippedFiles = parsed.skipped || [];
+        tempDir = path.join(this.userDataDir, `ai-template-${process.pid}-${Date.now()}`);
+        fs.rmSync(tempDir, { recursive: true, force: true });
+        writeBundleFiles(parsed.files, tempDir);
+        root = tempDir;
+      } else {
+        const sourcePath = String(source.path || '').trim();
+        if (!sourcePath) throw new Error('缺少导入文件路径');
+        const absSource = path.resolve(sourcePath);
+        if (!fs.existsSync(absSource)) throw new Error('所选内容不存在，可能已被移动或删除');
+        const stat = fs.statSync(absSource);
+        if (type === 'zip') {
+          if (!stat.isFile() || path.extname(absSource).toLowerCase() !== '.zip') {
+            throw new Error('请选择 .zip 压缩包；如果是 AI 回复的单文件文本，请保存为 .txt / .md 后改用文件导入或直接粘贴');
+          }
+          tempDir = path.join(this.userDataDir, `ai-template-${process.pid}-${Date.now()}`);
+          fs.rmSync(tempDir, { recursive: true, force: true });
+          extractZipSafely(absSource, tempDir);
+          root = tempDir;
+        } else {
+          if (!stat.isDirectory()) throw new Error('请选择解压后的模板工程文件夹');
+          root = absSource;
+        }
+      }
+
+      const projectRoot = locateProjectRoot(root);
+      if (!projectRoot) {
+        throw new Error(`所选内容中找不到 ${AI_TEMPLATE_MANIFEST}：请使用文火「AI 模板」导出的完整模板创建书稿，并保持文件名与目录结构不变`);
+      }
+      const manifestFile = path.join(projectRoot, AI_TEMPLATE_MANIFEST);
+      let rawManifest;
+      try {
+        rawManifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8').replace(/^\uFEFF/, ''));
+      } catch (err) {
+        throw new Error(`${AI_TEMPLATE_MANIFEST} 不是合法的 JSON：${err.message}`);
+      }
+      const manifest = normalizeManifest(rawManifest);
+      const rootAbs = path.resolve(projectRoot);
+
+      const readText = (rel, label, { optional = true } = {}) => {
+        const abs = path.resolve(rootAbs, ...rel.split('/'));
+        if (abs !== rootAbs && !abs.startsWith(`${rootAbs}${path.sep}`)) {
+          throw new Error(`${label}路径越界：「${rel}」`);
+        }
+        if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+          if (optional) {
+            if (label.includes('正文')) warnings.push(`缺少正文文件「${rel}」，已按空章导入`);
+            return '';
+          }
+          throw new Error(`缺少必需文件「${rel}」`);
+        }
+        return fs.readFileSync(abs, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+      };
+
+      const volumes = manifest.volumes.map((volume, vi) => {
+        const volumeOutlineContent = readText(volume.volumeOutlinePath, `第 ${vi + 1} 卷卷纲`);
+        return {
+          title: volume.title,
+          folderName: volume.folderName,
+          outlineContent: volumeOutlineContent,
+          chapters: volume.chapters.map((chapter, ci) => {
+            const isMissing = !fs.existsSync(path.resolve(rootAbs, ...chapter.contentPath.split('/')));
+            const content = readText(chapter.contentPath, `第 ${vi + 1} 卷第 ${ci + 1} 章正文`);
+            if (isMissing) {
+              // readText 内部已按 optional 返回并追加提示
+            }
+            return {
+              title: chapter.title,
+              contentPath: chapter.contentPath,
+              content,
+              outlineContent: readText(chapter.outlinePath, `第 ${vi + 1} 卷第 ${ci + 1} 章章纲`),
+            };
+          }),
+        };
+      });
+
+      // 设定资料：_types.json 与 卡片清单.md 均可省略
+      let importedTypes = null;
+      const typesText = readText(AI_CARD_TYPES_FILE, '设定类型');
+      if (typesText.trim()) {
+        let rawTypes;
+        try {
+          rawTypes = JSON.parse(typesText);
+        } catch (err) {
+          throw new Error(`${AI_CARD_TYPES_FILE} 不是合法的 JSON：${err.message}`);
+        }
+        const list = Array.isArray(rawTypes) ? rawTypes : rawTypes && Array.isArray(rawTypes.types) ? rawTypes.types : null;
+        if (!list) throw new Error(`${AI_CARD_TYPES_FILE} 格式应为 { "version": 1, "types": [...] }`);
+        importedTypes = normalizeTypes(list);
+      }
+
+      let importedCards = [];
+      const cardsText = readText(AI_CARD_LIST_FILE, '设定卡片清单');
+      if (cardsText.trim() && !isEmptyCardMarkdown(cardsText)) {
+        const parsedCards = parseCardTemplate(cardsText, '人物');
+        if (parsedCards.errors.length) {
+          throw new Error(`${AI_CARD_LIST_FILE} 解析失败：${parsedCards.errors.join('；')}`);
+        }
+        for (const w of parsedCards.warnings || []) warnings.push(`设定卡片：${w}`);
+        importedCards = parsedCards.cards || [];
+      }
+
+      // 创建真实书稿目录与局部库
+      const targetDir = path.resolve(String(this.settings.defaultSaveDir || this.defaultBooksDir));
+      fs.mkdirSync(targetDir, { recursive: true });
+      const baseName = sanitizeFileName(manifest.title || 'AI 书稿', 'AI 书稿');
+      destFolder = uniqueFolderPath(targetDir, baseName);
+      const bookId = createId('b');
+      store = await BookStore.createFromProject({
+        folderPath: destFolder,
+        bookId,
+        title: manifest.title,
+        status: manifest.status,
+        tags: manifest.tags,
+        volumes,
+      });
+      this.cache.set(bookId, { folderPath: destFolder, store });
+      run(this.db, 'INSERT INTO book_registry (book_id, folder_path, added_at, last_opened_at) VALUES (?, ?, ?, NULL)', [
+        bookId,
+        destFolder,
+        nowIso(),
+      ]);
+      this._persistGlobal();
+      registeredId = bookId;
+
+      if (importedTypes) await this.saveCardTypes(bookId, importedTypes);
+      if (importedCards.length) {
+        await this.saveCards(
+          bookId,
+          importedCards.map((c) => ({ kind: c.kind, title: c.title, order: c.order, fields: c.fields }))
+        );
+      }
+      for (const item of manifest.inspirations) {
+        await this.saveInspiration(bookId, { text: item.text, pinned: item.pinned });
+      }
+
+      const state = store.getState();
+      return {
+        bookId,
+        title: state.info.title || '未命名书稿',
+        folderPath: destFolder,
+        volumeCount: state.volumes.length,
+        chapterCount: state.chapters.length,
+        cardCount: importedCards.length,
+        inspirationCount: manifest.inspirations.length,
+        warnings,
+        skippedFiles,
+      };
+    } catch (err) {
+      if (store) {
+        try {
+          this._closeCache(registeredId || '');
+        } catch (_) {
+          // ignore
+        }
+      }
+      if (registeredId) {
+        try {
+          run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [registeredId]);
+          this._persistGlobal();
+        } catch (_) {
+          // ignore
+        }
+      }
+      if (destFolder) {
+        try {
+          fs.rmSync(destFolder, { recursive: true, force: true });
+        } catch (_) {
+          // ignore
+        }
+      }
+      throw err;
     } finally {
       if (tempDir) {
         try {

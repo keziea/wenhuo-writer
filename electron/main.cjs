@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012
  */
 'use strict';
 
@@ -9,6 +9,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu, clipboard } =
 const fs = require('fs');
 const path = require('path');
 const { Library, sanitizeFileName } = require('./services/library.cjs');
+const { readAiTemplatePrompt } = require('./services/aiTemplate.cjs');
 const { atomicWriteFile, nowIso } = require('./services/db.cjs');
 
 const isDev = process.argv.includes('--dev');
@@ -323,6 +324,43 @@ function registerIpc() {
     if (result.canceled || !result.filePaths[0]) return null;
     return library.importAllData(result.filePaths[0], { mode: fromFolder ? 'folder' : 'zip' });
   });
+
+  // V1.10.0：AI 书稿模板包（REQ-069 / FEAT-056）——仅本机打包/解析纯文本，不联网、不调用 AI
+  handle('aiTemplate:prompt', async () => readAiTemplatePrompt());
+  handle('aiTemplate:export', async () => {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
+    const defaultPath = path.join(app.getPath('documents'), `文火AI书稿模板-${stamp}.zip`);
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '导出完整 AI 书稿模板',
+      defaultPath,
+      filters: [{ name: 'ZIP 模板包', extensions: ['zip'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    return library.exportAiTemplate(result.filePath);
+  });
+  handle('aiTemplate:importFile', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择 AI 写好的书稿工程（ZIP 或单文件文本包）',
+      properties: ['openFile'],
+      buttonLabel: '导入此书稿',
+      filters: [{ name: 'AI 书稿工程（ZIP / 文本包）', extensions: ['zip', 'txt', 'md'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const file = result.filePaths[0];
+    const ext = path.extname(file).toLowerCase();
+    if (ext === '.zip') return library.importAiTemplate({ type: 'zip', path: file });
+    return library.importAiTemplate({ type: 'text', text: fs.readFileSync(file, 'utf8') });
+  });
+  handle('aiTemplate:importFolder', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择 AI 写好的书稿工程文件夹',
+      properties: ['openDirectory'],
+      buttonLabel: '导入此书稿',
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return library.importAiTemplate({ type: 'folder', path: result.filePaths[0] });
+  });
+  handle('aiTemplate:importPaste', async ({ text } = {}) => library.importAiTemplate({ type: 'text', text: String(text || '') }));
 
   handle('books:search', async ({ bookId, query, options }) =>
     library.searchBook(requireString(bookId, '书稿编号'), query, options || {})

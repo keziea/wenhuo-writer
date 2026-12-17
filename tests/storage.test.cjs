@@ -1,8 +1,8 @@
 /**
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、卷纲与章纲、快照回滚、
- * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011
+ * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入。
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012
  */
 'use strict';
 
@@ -880,6 +880,187 @@ test('设定卡片 V1.6.0：类型自定义与排序、固定模板批量导入�
     const names = zip.getEntries().map((e) => e.entryName.replace(/\\/g, '/'));
     assert.ok(names.some((n) => n.endsWith('02_设定资料/_types.json')));
     assert.ok(names.some((n) => n.includes('02_设定资料/card_') && n.endsWith('.json')));
+  } finally {
+    lib.close();
+  }
+});
+
+test('AI 书稿模板包：导出模板 ZIP、导入文本包/文件夹/ZIP 与失败回滚', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const { readAiTemplatePrompt } = require('../electron/services/aiTemplate.cjs');
+    assert.match(readAiTemplatePrompt(), /文火 AI 书稿模板/);
+
+    // 1. 导出模板 ZIP：9 个文件齐全、顶层目录为「文火AI书稿模板」
+    const zipPath = path.join(root, 'out', 'ai-template.zip');
+    const exported = await lib.exportAiTemplate(zipPath);
+    assert.ok(fs.existsSync(zipPath));
+    assert.equal(exported.fileCount, 9);
+    assert.ok(exported.totalBytes > 0);
+    const exportedZip = new AdmZip(zipPath);
+    const exportedNames = exportedZip.getEntries().map((e) => e.entryName.replace(/\\/g, '/'));
+    for (const rel of [
+      '先读我-给AI的完整说明.md',
+      '给AI的一句话提示词.txt',
+      'wenhuo-book.json',
+      '示例-单文件输出格式.txt',
+      '01_正文/第01卷/第0001章.md',
+      '05_章纲/第01卷/_卷纲.md',
+      '05_章纲/第01卷/第0001章.md',
+      '02_设定资料/_types.json',
+      '02_设定资料/卡片清单.md',
+    ]) {
+      assert.ok(exportedNames.includes(`文火AI书稿模板/${rel}`), `模板应含 ${rel}`);
+    }
+
+    // 2. 原样导入导出的模板 ZIP：空正文 + 仅注释卡片清单，也应当能生成可用书稿
+    const fromZip = await lib.importAiTemplate({ type: 'zip', path: zipPath });
+    assert.equal(fromZip.volumeCount, 1);
+    assert.equal(fromZip.chapterCount, 1);
+    assert.equal(fromZip.cardCount, 0);
+    assert.ok(fs.existsSync(path.join(fromZip.folderPath, '.meta', 'book.sqlite')));
+
+    // 3. 导入 AI 回复的单文件文本包：正文、卷纲、章纲、类型、卡片、灵感全部落盘
+    const manifest = {
+      kind: 'wenhuo-ai-book-template',
+      schemaVersion: 1,
+      book: { title: '山海旧灯', status: 'serializing', tags: ['玄幻'] },
+      volumes: [
+        {
+          folderName: '第01卷',
+          title: '第一卷 山门',
+          chapters: [
+            { title: '第一章 夜雨', file: '01_正文/第01卷/第0001章.md' },
+            { title: '第二章 旧约', file: '01_正文/第01卷/第0002章.md' },
+          ],
+        },
+      ],
+      inspirations: ['旧灯每十年亮一次。'],
+    };
+    const cardList = [
+      '【类型】人物',
+      '【名称】陈砚',
+      '【顺序】1',
+      '【字段】',
+      '身份：青灯宗宗主',
+      '简介：十年前下山查案，今日归山。',
+      '',
+      '---',
+      '',
+      '【类型】地点',
+      '【名称】木川郡',
+      '【顺序】1',
+      '【字段】',
+      '上级地点：',
+      '类型：郡',
+    ].join('\n');
+    const types = {
+      version: 1,
+      types: [
+        { name: '人物', fields: ['身份', '简介'], order: 0 },
+        { name: '地点', fields: ['上级地点', '类型'], order: 1 },
+      ],
+    };
+    const bundle = [
+      '===WENHUO-FILE: wenhuo-book.json===',
+      JSON.stringify(manifest, null, 2),
+      '===WENHUO-FILE: 01_正文/第01卷/第0001章.md===',
+      '第一段正文。',
+      '',
+      '第二段正文。',
+      '===WENHUO-FILE: 01_正文/第01卷/第0002章.md===',
+      '第二章正文。',
+      '===WENHUO-FILE: 05_章纲/第01卷/_卷纲.md===',
+      '## 主线',
+      '卷纲内容。',
+      '===WENHUO-FILE: 05_章纲/第01卷/第0001章.md===',
+      '## 人物',
+      '陈砚。',
+      '===WENHUO-FILE: 02_设定资料/_types.json===',
+      JSON.stringify(types),
+      '===WENHUO-FILE: 02_设定资料/卡片清单.md===',
+      cardList,
+      '===WENHUO-FILE: .meta/book.sqlite===',
+      '应当被忽略',
+      '===WENHUO-FILE: 04_导出备份/notes.txt===',
+      '非书稿文件',
+      '===WENHUO-END===',
+    ].join('\n');
+    const imported = await lib.importAiTemplate({ type: 'text', text: bundle });
+    assert.equal(imported.title, '山海旧灯');
+    assert.equal(imported.volumeCount, 1);
+    assert.equal(imported.chapterCount, 2);
+    assert.equal(imported.cardCount, 2);
+    assert.equal(imported.inspirationCount, 1);
+    assert.ok(imported.skippedFiles.includes('.meta/book.sqlite'));
+    assert.ok(fs.existsSync(path.join(imported.folderPath, '01_正文', '第01卷', '第0001章.md')));
+    assert.ok(fs.existsSync(path.join(imported.folderPath, '.meta', 'book.sqlite')));
+    assert.equal(
+      fs.readFileSync(path.join(imported.folderPath, '01_正文', '第01卷', '第0001章.md'), 'utf8'),
+      '第一段正文。\n\n第二段正文。'
+    );
+    assert.ok(!fs.existsSync(path.join(imported.folderPath, '.meta', 'book.sqlite.tmp')));
+
+    const state = await lib.openBook(imported.bookId);
+    assert.equal(state.info.title, '山海旧灯');
+    assert.equal(state.volumes[0].title, '第一卷 山门');
+    assert.equal(state.chapters.length, 2);
+    const ch1 = state.chapters.find((c) => c.title === '第一章 夜雨');
+    const ch2 = state.chapters.find((c) => c.title === '第二章 旧约');
+    assert.ok(ch1 && ch2);
+    assert.equal((await lib.readChapter(imported.bookId, ch1.id)).content, '第一段正文。\n\n第二段正文。');
+    assert.equal((await lib.readChapter(imported.bookId, ch2.id)).content, '第二章正文。');
+    assert.match((await lib.readOutline(imported.bookId, ch1.id)).content, /陈砚/);
+    assert.match((await lib.readOutline(imported.bookId, ch2.id)).content, /^$/);
+    assert.match((await lib.readVolumeOutline(imported.bookId, state.volumes[0].id)).content, /卷纲内容/);
+    const cards = await lib.listCards(imported.bookId);
+    assert.equal(cards.length, 2);
+    assert.ok(cards.some((c) => c.kind === '人物' && c.title === '陈砚'));
+    assert.ok(cards.some((c) => c.kind === '地点' && c.title === '木川郡'));
+    const cardTypes = await lib.listCardTypes(imported.bookId);
+    assert.ok(cardTypes.some((t) => t.name === '人物'));
+    assert.ok(cardTypes.some((t) => t.name === '地点'));
+    assert.deepEqual((await lib.listInspirations(imported.bookId)).map((i) => i.text), ['旧灯每十年亮一次。']);
+
+    // 4. 文件夹导入：多包一层目录也能定位工程根
+    const folderRoot = path.join(root, 'folder-import');
+    const nestedProject = path.join(folderRoot, '外层', '工程');
+    fs.mkdirSync(path.join(nestedProject, '01_正文', '第02卷'), { recursive: true });
+    fs.writeFileSync(
+      path.join(nestedProject, 'wenhuo-book.json'),
+      JSON.stringify({
+        kind: 'wenhuo-ai-book-template',
+        schemaVersion: 1,
+        book: { title: '文件夹导入书', status: 'paused', tags: ['测试'] },
+        volumes: [
+          {
+            folderName: '第02卷',
+            title: '第二卷 风起',
+            chapters: [{ title: '第一章 风起', file: '01_正文/第02卷/第0001章.md' }],
+          },
+        ],
+      }),
+      'utf8'
+    );
+    fs.writeFileSync(path.join(nestedProject, '01_正文', '第02卷', '第0001章.md'), '风从山下来。', 'utf8');
+    const fromFolder = await lib.importAiTemplate({ type: 'folder', path: folderRoot });
+    assert.equal(fromFolder.title, '文件夹导入书');
+    assert.equal(fromFolder.volumeCount, 1);
+    assert.equal(fromFolder.chapterCount, 1);
+    const folderState = await lib.openBook(fromFolder.bookId);
+    assert.equal((await lib.readChapter(fromFolder.bookId, folderState.chapters[0].id)).content, '风从山下来。');
+
+    // 5. 失败回滚：非法 kind 报错且书架不残留半成品
+    const beforeCount = (await lib.listBooks()).length;
+    await assert.rejects(
+      () => lib.importAiTemplate({ type: 'text', text: '===WENHUO-FILE: wenhuo-book.json===\n{"kind":"wrong"}\n===WENHUO-END===' }),
+      /kind 必须是/
+    );
+    assert.equal((await lib.listBooks()).length, beforeCount);
+    assert.ok(!fs.existsSync(path.join(imported.folderPath, '.meta', 'book.sqlite.tmp')));
+
+    // 6. 文本包缺少文件标记时给出可读报错
+    await assert.rejects(() => lib.importAiTemplate({ type: 'text', text: '这不是模板包' }), /没有找到文件标记/);
   } finally {
     lib.close();
   }

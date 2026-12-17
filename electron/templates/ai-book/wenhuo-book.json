@@ -1,0 +1,22 @@
+{
+  "kind": "wenhuo-ai-book-template",
+  "schemaVersion": 1,
+  "book": {
+    "title": "书名（可留空）",
+    "status": "serializing",
+    "tags": []
+  },
+  "volumes": [
+    {
+      "folderName": "第01卷",
+      "title": "第一卷 卷名（可留空）",
+      "chapters": [
+        {
+          "title": "第一章 章名（可留空）",
+          "file": "01_正文/第01卷/第0001章.md"
+        }
+      ]
+    }
+  ],
+  "inspirations": []
+}

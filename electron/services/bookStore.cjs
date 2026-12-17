@@ -119,6 +119,65 @@ class BookStore {
     return store;
   }
 
+  /**
+   * 从已校验的 AI 书稿模板工程一次性建立书稿：卷/章结构与顺序取自 manifest，
+   * 正文写 01_正文/...、章纲写 05_章纲/...、卷纲写 05_章纲/.../_卷纲.md，元数据只存 sqlite。
+   * 服务需求：REQ-069；对应功能：FEAT-056；依据：ADR-0012
+   */
+  static async createFromProject({ folderPath, bookId, title, status, tags, volumes }) {
+    const id = bookId || createId('b');
+    const statusValue = STATUSES.has(status) ? status : 'serializing';
+    fs.mkdirSync(folderPath, { recursive: true });
+    for (const dir of BookStore.structureDirs()) {
+      fs.mkdirSync(path.join(folderPath, dir), { recursive: true });
+    }
+    const db = await createEmptyDatabase('book');
+    const now = nowIso();
+    run(
+      db,
+      'INSERT INTO book_info (id, title, status, tags_json, template, archived, cover_file, created_at, updated_at, last_edited_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)',
+      [id, String(title || '').trim().slice(0, 120), statusValue, JSON.stringify(normalizeTags(tags)), 'long', null, now, now, now]
+    );
+    const store = new BookStore(folderPath, db);
+    const list = Array.isArray(volumes) ? volumes : [];
+    list.forEach((volume, vi) => {
+      const volumeId = createId('v');
+      const folderName = String(volume.folderName || '').trim();
+      run(
+        db,
+        'INSERT INTO volumes (id, title, folder_name, position, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
+        [volumeId, String(volume.title || '').trim().slice(0, 120), folderName, vi, now, now]
+      );
+      store._ensureVolumeOutlineRow(volumeId, 0, now);
+      const volumeOutline = String(volume.outlineContent || '').replace(/\r\n?/g, '\n');
+      if (volumeOutline.trim()) {
+        atomicWriteFile(store._abs(store._volumeOutlineRelFor(folderName)), volumeOutline);
+        store._ensureVolumeOutlineRow(volumeId, countWords(volumeOutline), now);
+      }
+      const chapters = Array.isArray(volume.chapters) ? volume.chapters : [];
+      chapters.forEach((chapter, ci) => {
+        const chapterId = createId('c');
+        const contentPath = String(chapter.contentPath || '').replace(/\\/g, '/');
+        const content = String(chapter.content || '').replace(/\r\n?/g, '\n');
+        const words = content.trim() ? countWords(content) : 0;
+        atomicWriteFile(store._abs(contentPath), content);
+        run(
+          db,
+          'INSERT INTO chapters (id, volume_id, title, position, content_path, word_count, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
+          [chapterId, volumeId, String(chapter.title || '').trim().slice(0, 150), ci, contentPath, words, now, now]
+        );
+        store._ensureOutlineRow(chapterId, 0, now);
+        const outline = String(chapter.outlineContent || '').replace(/\r\n?/g, '\n');
+        if (outline.trim()) {
+          atomicWriteFile(store._abs(store._outlineRelFor(contentPath)), outline);
+          store._ensureOutlineRow(chapterId, countWords(outline), now);
+        }
+      });
+    });
+    store._persist();
+    return store;
+  }
+
   static async open(folderPath) {
     const dbFile = path.join(folderPath, '.meta', 'book.sqlite');
     if (!fs.existsSync(folderPath)) throw new Error('书稿文件夹不存在');

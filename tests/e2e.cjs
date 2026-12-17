@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-068 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011）
+ * 服务需求：REQ-001 → REQ-069 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012）
  */
 'use strict';
 
@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.9.0');
+    assert.strictEqual(boot.version, '1.10.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -992,6 +992,87 @@ async function waitWriter(page) {
     await page.click('.modal-foot .btn-primary');
     await waitFor(async () => (await page.locator('.modal').count()) === 0);
     log('21. 数据迁移：导出完整 ZIP，导入同包时安全跳过已有书稿');
+
+    // V1.10.0 AI 书稿模板包：导出模板 ZIP → 复制提示词 → 粘贴单文件文本包导入 → 打开导入的书稿
+    await page.click('.shelf-top button[data-testid="open-ai-template"]');
+    await page.waitForSelector('.modal:has-text("AI 书稿模板")');
+    const aiTplZip = path.join(E2E_DIR, 'ai-template.zip');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+    }, aiTplZip);
+    await page.click('[data-testid="ai-export-btn"]');
+    await waitFor(() => fs.existsSync(aiTplZip) && fs.statSync(aiTplZip).size > 0);
+    await page.waitForSelector('[data-testid="ai-export-result"]');
+    const tplZip = new AdmZip(aiTplZip);
+    const tplNames = tplZip.getEntries().map((e) => e.entryName.replace(/\\/g, '/'));
+    assert.strictEqual(tplNames.length, 9, `AI 模板应恰好含 9 个文件：${tplNames.join(', ')}`);
+    assert(tplNames.includes('文火AI书稿模板/wenhuo-book.json'), 'AI 模板缺少 wenhuo-book.json');
+    assert(tplNames.includes('文火AI书稿模板/先读我-给AI的完整说明.md'), 'AI 模板缺少说明文档');
+    assert(tplNames.includes('文火AI书稿模板/02_设定资料/卡片清单.md'), 'AI 模板缺少设定卡片模板');
+
+    await page.click('[data-testid="ai-copy-prompt-btn"]');
+    await waitFor(async () => {
+      const clip = await app.evaluate(({ clipboard }) => clipboard.readText());
+      return clip.includes('文火 AI 书稿模板') && clip.includes('wenhuo-book.json');
+    });
+
+    const aiBookTitle = 'AI模板导入验证书';
+    const aiBundle = [
+      '```',
+      '===WENHUO-FILE: wenhuo-book.json===',
+      JSON.stringify({
+        kind: 'wenhuo-ai-book-template',
+        schemaVersion: 1,
+        book: { title: aiBookTitle, status: 'serializing', tags: ['AI导入'] },
+        volumes: [
+          {
+            folderName: '第01卷',
+            title: '第一卷 灯下',
+            chapters: [{ title: '第一章 AI 导入章', file: '01_正文/第01卷/第0001章.md' }],
+          },
+        ],
+        inspirations: ['导入验证灵感一条。'],
+      }),
+      '===WENHUO-FILE: 01_正文/第01卷/第0001章.md===',
+      'AI 导入正文第一行。',
+      '',
+      'AI 导入正文第二段。',
+      '===WENHUO-FILE: 05_章纲/第01卷/_卷纲.md===',
+      '## 主线',
+      'AI 导入卷纲。',
+      '===WENHUO-FILE: 05_章纲/第01卷/第0001章.md===',
+      '## 人物',
+      'AI 导入章纲。',
+      '===WENHUO-FILE: 02_设定资料/卡片清单.md===',
+      '【类型】人物',
+      '【名称】导入人物甲',
+      '【顺序】1',
+      '【字段】',
+      '身份：测试人物',
+      '简介：用于验证 AI 模板导入。',
+      '===WENHUO-FILE: 02_设定资料/_types.json===',
+      JSON.stringify({ version: 1, types: [{ name: '人物', fields: ['身份', '简介'], order: 0 }] }),
+      '===WENHUO-END===',
+      '```',
+    ].join('\n');
+    await page.click('[data-testid="ai-tab-paste"]');
+    await page.fill('[data-testid="ai-paste-input"]', aiBundle);
+    await page.click('[data-testid="ai-import-paste-btn"]');
+    await page.waitForSelector('[data-testid="ai-import-result"]');
+    const aiResultText = await page.textContent('[data-testid="ai-import-result"]');
+    assert(aiResultText.includes(aiBookTitle), `导入结果应显示书名：${aiResultText}`);
+    assert(aiResultText.includes('1') && aiResultText.includes('张设定卡片') && aiResultText.includes('条灵感'), `导入统计异常：${aiResultText}`);
+    await page.screenshot({ path: path.join(E2E_DIR, '09-ai-template.png') });
+    const aiChapterFile = path.join(BOOKS_DIR, aiBookTitle, '01_正文', '第01卷', '第0001章.md');
+    assert(fs.existsSync(aiChapterFile), '导入后正文文件应真实落盘');
+    assert.strictEqual(fs.readFileSync(aiChapterFile, 'utf8'), 'AI 导入正文第一行。\n\nAI 导入正文第二段。');
+    assert(fs.existsSync(path.join(BOOKS_DIR, aiBookTitle, '.meta', 'book.sqlite')), '导入书稿应生成局部库');
+
+    await page.click('[data-testid="ai-open-imported-btn"]');
+    await waitWriter(page);
+    await waitFor(async () => (await page.textContent('.ProseMirror')).includes('AI 导入正文第一行'));
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    log('22. AI 书稿模板包：导出模板 ZIP、复制提示词、粘贴导入并打开书稿全部通过');
 
     await page.screenshot({ path: path.join(E2E_DIR, '05-writer-after-relaunch.png') });
     await app.close();

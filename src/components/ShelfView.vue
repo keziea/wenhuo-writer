@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049
+ * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type BookStatus, type BookSummary } from '../api';
@@ -13,6 +13,7 @@ import NewBookModal from './NewBookModal.vue';
 import BookMetaModal from './BookMetaModal.vue';
 import SettingsModal from './SettingsModal.vue';
 import DataTransferModal from './DataTransferModal.vue';
+import AiTemplateModal from './AiTemplateModal.vue';
 import ContextMenu, { type MenuEntry } from './ContextMenu.vue';
 import Icon from './Icon.vue';
 import BrandMark from './BrandMark.vue';
@@ -28,12 +29,13 @@ const archiveMode = ref(false);
 const showNewBook = ref(false);
 const showSettings = ref(false);
 const showDataTransfer = ref(false);
+const showAiTemplate = ref(false);
 const metaModal = ref<{ book: BookSummary; focus: 'title' | 'status' | 'tags' | 'all' } | null>(null);
 const menu = ref<{ x: number; y: number; book: BookSummary; items: MenuEntry[] } | null>(null);
 
 function onShelfKeydown(e: KeyboardEvent) {
   if (shortcutCaptureState.active || e.defaultPrevented) return;
-  if (showNewBook.value || showSettings.value || showDataTransfer.value || metaModal.value || menu.value) return;
+  if (showNewBook.value || showSettings.value || showDataTransfer.value || showAiTemplate.value || metaModal.value || menu.value) return;
   const combo = normalizeShortcutEvent(e);
   if (!combo) return;
   const map = store.settings.shortcuts || DEFAULT_SHORTCUT_MAP;
@@ -235,6 +237,9 @@ function emptyDesc(): string {
             <Icon name="x" :size="13" />
           </button>
         </div>
+        <button class="btn btn-ghost" type="button" title="导出完整 AI 书稿模板给任意 AI 写作，或导入 AI 按模板写好的书稿" data-testid="open-ai-template" @click="showAiTemplate = true">
+          <Icon name="spark" :size="16" /><span class="hide-narrow">AI 书稿模板</span>
+        </button>
         <button class="btn btn-ghost" type="button" title="导出或导入全部书稿与设置（换机、重装、刷机）" @click="showDataTransfer = true">
           <Icon name="archive" :size="16" /><span class="hide-narrow">数据迁移</span>
         </button>
@@ -348,6 +353,7 @@ function emptyDesc(): string {
     <NewBookModal v-if="showNewBook" @close="showNewBook = false" />
     <SettingsModal v-if="showSettings" @close="showSettings = false" />
     <DataTransferModal v-if="showDataTransfer" @close="showDataTransfer = false" />
+    <AiTemplateModal v-if="showAiTemplate" @close="showAiTemplate = false" />
     <BookMetaModal
       v-if="metaModal"
       :book="metaModal.book"
