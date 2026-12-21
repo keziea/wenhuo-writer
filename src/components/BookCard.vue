@@ -31,6 +31,7 @@ function openMenu(e: MouseEvent) {
 <template>
   <article
     class="book-card"
+    :data-book-id="props.book.id"
     tabindex="0"
     role="button"
     :aria-label="`打开书稿 ${cardTitle}`"

@@ -2,7 +2,7 @@
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、卷纲与章纲、快照回滚、
  * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013
  */
 'use strict';
 
@@ -1061,6 +1061,96 @@ test('AI 书稿模板包：导出模板 ZIP、导入文本包/文件夹/ZIP 与�
 
     // 6. 文本包缺少文件标记时给出可读报错
     await assert.rejects(() => lib.importAiTemplate({ type: 'text', text: '这不是模板包' }), /没有找到文件标记/);
+  } finally {
+    lib.close();
+  }
+});
+
+test('V1.11.0 外部删除容错与重名自动编号：失效登记自动清理、同名复用原名、序号 002/003/004', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    // 1. 开新书重名：原有文件夹保留，后续依次追加 002、003、004…
+    const parentDir = path.join(root, 'books-dup');
+    const created = [];
+    for (let i = 0; i < 4; i += 1) {
+      const state = await lib.createBook({ title: '重名测试', template: 'short', parentDir });
+      created.push(lib.getRegistryEntry(state.info.id).folder_path);
+    }
+    assert.deepEqual(
+      created.map((p) => path.basename(p)),
+      ['重名测试', '重名测试002', '重名测试003', '重名测试004']
+    );
+    for (const dir of created) {
+      assert.ok(fs.existsSync(path.join(dir, '.meta', 'book.sqlite')), `书稿目录应真实存在：${dir}`);
+    }
+    assert.equal(new Set(created).size, 4, '每本重名书稿都应使用独立文件夹');
+
+    // 空书名同样按序号递增
+    const unnamed = [];
+    for (let i = 0; i < 3; i += 1) {
+      const state = await lib.createBook({ title: '', template: 'short', parentDir });
+      unnamed.push(path.basename(lib.getRegistryEntry(state.info.id).folder_path));
+    }
+    assert.deepEqual(unnamed, ['未命名书稿', '未命名书稿002', '未命名书稿003']);
+
+    // AI 模板导入重名也沿用同一序号规则（把默认保存目录指向同一父目录）
+    lib.updateSettings({ defaultSaveDir: parentDir });
+    const manifest = {
+      kind: 'wenhuo-ai-book-template',
+      schemaVersion: 1,
+      book: { title: '重名测试' },
+      volumes: [{ folderName: '第01卷', title: '', chapters: [{ title: '', file: '01_正文/第01卷/第0001章.md' }] }],
+    };
+    const tplImport = await lib.importAiTemplate({
+      type: 'text',
+      text: [
+        '===WENHUO-FILE: wenhuo-book.json===',
+        JSON.stringify(manifest),
+        '===WENHUO-FILE: 01_正文/第01卷/第0001章.md===',
+        '模板导入正文。',
+        '===WENHUO-END===',
+      ].join('\n'),
+    });
+    assert.equal(path.basename(tplImport.folderPath), '重名测试005');
+
+    // 2. 软件打开期间，书稿文件夹在外部被整个删除
+    const victim = await lib.createBook({ title: '外部删除测试', template: 'short', parentDir });
+    const victimId = victim.info.id;
+    const victimDir = lib.getRegistryEntry(victimId).folder_path;
+    await lib.openBook(victimId);
+    assert.equal(lib.getSettings().lastOpenedBookId, victimId);
+    await lib.saveChapter(victimId, victim.chapters[0].id, '外部删除前的正文', 8);
+    // 缓存里仍持有该书稿（模拟软件一直开着）
+    assert.ok(lib.cache.has(victimId));
+    fs.rmSync(victimDir, { recursive: true, force: true });
+    assert.ok(!fs.existsSync(victimDir));
+
+    // 刷新书架：失效登记与缓存被清理，上次书稿记录清空，不再报错
+    const books = await lib.listBooks();
+    assert.ok(!books.some((b) => b.id === victimId), '已外部删除的书稿不应出现在书架列表');
+    assert.equal(lib.getRegistryEntry(victimId), null, '失效书稿登记应被自动移除');
+    assert.ok(!lib.cache.has(victimId), '失效书稿的缓存连接应被关闭');
+    assert.equal(lib.getSettings().lastOpenedBookId, '', '指向失效书稿的「上次打开」应清空');
+    await assert.rejects(() => lib.getBook(victimId), /书稿不在书库中/);
+
+    // 3. 在原来的目录里用同样的书名重新开新书：直接复用原文件夹名，书架只出现一条
+    const recreated = await lib.createBook({ title: '外部删除测试', template: 'short', parentDir });
+    assert.equal(lib.getRegistryEntry(recreated.info.id).folder_path, victimDir, '失效登记清理后应复用原文件夹名');
+    assert.ok(fs.existsSync(path.join(victimDir, '.meta', 'book.sqlite')));
+    const afterRecreate = await lib.listBooks();
+    assert.equal(afterRecreate.filter((b) => b.title === '外部删除测试').length, 1, '重建后书架只应有一条同名书稿');
+    assert.equal(afterRecreate.filter((b) => b.folderPath === victimDir).length, 1, '同一路径不应出现两条登记');
+    assert.equal((await lib.openBook(recreated.info.id)).info.id, recreated.info.id);
+
+    // 4. 只删掉 .meta/book.sqlite 也视为失效登记，随后同名开新书因文件夹仍在而追加 002
+    const broken = await lib.createBook({ title: '元数据丢失测试', template: 'short', parentDir });
+    const brokenDir = lib.getRegistryEntry(broken.info.id).folder_path;
+    fs.rmSync(path.join(brokenDir, '.meta', 'book.sqlite'), { force: true });
+    const list2 = await lib.listBooks();
+    assert.ok(!list2.some((b) => b.id === broken.info.id), '元数据丢失的书稿不应出现在书架列表');
+    assert.equal(lib.getRegistryEntry(broken.info.id), null, '元数据丢失的书稿登记应被移除');
+    const broken2 = await lib.createBook({ title: '元数据丢失测试', template: 'short', parentDir });
+    assert.equal(path.basename(lib.getRegistryEntry(broken2.info.id).folder_path), '元数据丢失测试002');
   } finally {
     lib.close();
   }

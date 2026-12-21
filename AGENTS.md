@@ -45,29 +45,29 @@
    - 打包相关改动须跑 `npm run build` / `npm run dist` 并在 `PROGRESS.md` 记录产物路径。
 6. 提交前自检：红线检查表（`00_项目宪法.md` §7）、术语一致性、单份文档 ≤300 行（超出必须拆分并更新 `docs/INDEX.md`）、`npm run check:repo`；每次版本更新与 Bug 修复须同步写入 `README.md`「更新与修复记录」。
 
-## 4. 当前项目状态（2026-12-17）
+## 4. 当前项目状态（2026-12-21）
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **文火 V1.10.0**（`package.json` version `1.10.0`） |
-| 已交付范围 | REQ-001 → REQ-069（69 条）；FEAT-001 → FEAT-056（56 条，全部「已完成」）；V1.5.0 新增章纲与大纲导出；**V1.6.0 按 ADR-0008 新增设定卡片体系与关系图谱**；**V1.7.0 按 ADR-0009 新增卷纲（每卷独立大纲）**；**V1.8.0 按 ADR-0010 新增写作台顺手度升级**（`CommandPalette.vue` Ctrl+K 命令面板、`QuickStylePopover.vue` Aa 排版速调、`ShortcutsHelp.vue` F1 帮助、模板复制粘贴、空状态新建第一章，快捷键 17 条）；**V1.10.0 按 ADR-0011 完成流畅度与写作手感升级**（输入期停止每键写索引 + `liveWordDelta` 差量字数、ProseMirror 80ms 节流 + `editorBridge.flushPendingEdit` 冲刷 + `pendingWordCount` 复用、Vite `manualChunks` 分包、底栏今日写作进度 `wenhuo:daily-words` 与 `dailyGoal` 每日目标、章纲视图两处修复）；**V1.10.0 按 ADR-0012 新增 AI 书稿模板包**：书架顶栏「AI 书稿模板」三步式弹窗（`AiTemplateModal.vue`）；`electron/templates/ai-book/` 9 个纯文本模板（完整说明、提示词、`wenhuo-book.json` 清单、示例、空正文、卷纲/章纲、`_types.json`、`卡片清单.md`）；`aiTemplate.cjs` 校验清单/路径/卷章命名/上限并解析单文件文本包；`library.exportAiTemplate` 原子打包 `文火AI书稿模板/` ZIP；`importAiTemplate` 支持 ZIP（`extractZipSafely`）、文件夹（`locateProjectRoot` 最多 4 层）与粘贴单文件文本包（`===WENHUO-FILE: 路径===` / `===WENHUO-END===`，兼容代码围栏、忽略 `.meta`/`.sqlite`），读取正文/卷纲/章纲/类型/卡片（复用固定模板解析）/灵感，由 `bookStore.createFromProject` 生成真实书稿文件夹与局部库 v3，失败完整回滚；主进程新增 `aiTemplate:prompt/export/importFile/importFolder/importPaste` 5 个本地纯文本 IPC；CONST-002 按 ADR-0012 修订为「完全离线、零内置 AI」（无模型/联网调用，允许本地纯文本模板交接外部 AI）；局部库 v3、全局库 v1、书稿文件格式与快捷键 17 条均未变；存储层测试 13/13、端到端全部阶段（含步骤 22）、打包冒烟 5 步与 `npm run check:repo` 通过；V1.10.0 安装版与绿色便携版已发布公开 Gitee 发行版 `v1.10.0` |
+| 当前版本 | **文火 V1.11.0**（`package.json` version `1.11.0`） |
+| 已交付范围 | REQ-001 → REQ-070（70 条）；FEAT-001 → FEAT-057（57 条，全部「已完成」）；V1.5.0 新增章纲与大纲导出；**V1.6.0 按 ADR-0008 新增设定卡片体系与关系图谱**；**V1.7.0 按 ADR-0009 新增卷纲（每卷独立大纲）**；**V1.8.0 按 ADR-0010 新增写作台顺手度升级**（`CommandPalette.vue` Ctrl+K 命令面板、`QuickStylePopover.vue` Aa 排版速调、`ShortcutsHelp.vue` F1 帮助、模板复制粘贴、空状态新建第一章，快捷键 17 条）；**V1.9.0 按 ADR-0011 完成流畅度与写作手感升级**（输入期停止每键写索引 + `liveWordDelta` 差量字数、ProseMirror 80ms 节流 + `editorBridge.flushPendingEdit` 冲刷 + `pendingWordCount` 复用、Vite `manualChunks` 分包、底栏今日写作进度 `wenhuo:daily-words` 与 `dailyGoal` 每日目标、章纲视图两处修复）；**V1.10.0 按 ADR-0012 新增 AI 书稿模板包**：书架顶栏「AI 书稿模板」三步式弹窗（`AiTemplateModal.vue`）；`electron/templates/ai-book/` 9 个纯文本模板（完整说明、提示词、`wenhuo-book.json` 清单、示例、空正文、卷纲/章纲、`_types.json`、`卡片清单.md`）；`aiTemplate.cjs` 校验清单/路径/卷章命名/上限并解析单文件文本包；`library.exportAiTemplate` 原子打包 `文火AI书稿模板/` ZIP；`importAiTemplate` 支持 ZIP（`extractZipSafely`）、文件夹（`locateProjectRoot` 最多 4 层）与粘贴单文件文本包（`===WENHUO-FILE: 路径===` / `===WENHUO-END===`，兼容代码围栏、忽略 `.meta`/`.sqlite`），读取正文/卷纲/章纲/类型/卡片（复用固定模板解析）/灵感，由 `bookStore.createFromProject` 生成真实书稿文件夹与局部库 v3，失败完整回滚；主进程新增 `aiTemplate:prompt/export/importFile/importFolder/importPaste` 5 个本地纯文本 IPC；CONST-002 按 ADR-0012 修订为「完全离线、零内置 AI」（无模型/联网调用，允许本地纯文本模板交接外部 AI）；**V1.11.0 按 ADR-0013 新增书稿重名自动编号与外部删除容错**：`library.cjs` 的 `duplicateOrdinalSuffix` / `uniqueFolderPath` / `exportAllData` 将重名目录改为原名末尾追加 `002`、`003`、`004…`（空书名 `未命名书稿002…`，开新书/AI 模板导入/完整数据迁移统一）；新增 `getRegistryEntry`、`_isBookRegistrationUsable`、`pruneStaleRegistry` 自愈清理失效登记（关闭缓存、删 `book_registry` 行、清 `lastOpenedBookId`），`getBook` 缺失文件夹抛 `BOOK_FOLDER_MISSING`；`main.cjs` `confirmDeleteBook` 对已失效书稿文件夹弹「移除失效书稿记录」确认后 `unregisterBook`，文件夹存在但缺 `.meta/book.sqlite` 仍可整夹入系统回收站；`ShelfView.vue` 提示区分失效移除与移入回收站，`stores/app.ts` 打开失败自动 `refreshBooks`，`BookCard.vue` 增 `data-book-id`；局部库 v3、全局库 v1、书稿文件格式与快捷键 17 条均未变；存储层测试 14/14、端到端全部阶段（含步骤 22–25）、打包冒烟 5 步与 `npm run check:repo` 通过；V1.11.0 安装版与绿色便携版已发布公开 Gitee 发行版 `v1.11.0` |
 | 技术栈 | Electron 37 + Vue 3 + Vite 7 + TypeScript + Pinia + ProseMirror + sql.js + adm-zip |
-| 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-056 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-057** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-070** 起在 `10_需求规格说明书.md` 登记需求 |
-| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-021（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-004 主包 >500 kB 已由 V1.10.0 分包消除；KI-007 已由 v1→v2 与 v1/v2→v3 迁移测试关闭，KI-016 为章纲功能边界，KI-017 为设定卡片与图谱功能边界，KI-018 为卷纲功能边界，KI-019 为命令面板/排版速调/大纲模板功能边界，KI-020 为今日写作进度统计口径边界，KI-021 为 AI 书稿模板包保真与格式边界；KI-012 状态更新至 V1.10.0 发行版） |
+| 下一步待做功能编号 | **无未完成功能编号**（FEAT-001 → FEAT-057 全部已完成）。若新增功能，先新增 ADR（如涉及红线），再从 **FEAT-058** 起登记到 `11_功能清单.md` 与 `12_版本路线图.md`，并从 **REQ-071** 起在 `10_需求规格说明书.md` 登记需求 |
+| 待办事项 | 见 `KNOWN_ISSUES.md` 的 KI-001 → KI-022（非阻断项：高刷物理屏实测报告、打包 exe 完整端到端、代码签名等；KI-004 主包 >500 kB 已由 V1.9.0 分包消除；KI-007 已由 v1→v2 与 v1/v2→v3 迁移测试关闭，KI-016 为章纲功能边界，KI-017 为设定卡片与图谱功能边界，KI-018 为卷纲功能边界，KI-019 为命令面板/排版速调/大纲模板功能边界，KI-020 为今日写作进度统计口径边界，KI-021 为 AI 书稿模板包保真与格式边界，KI-022 为 V1.11.0 重名编号与外部删除容错功能边界；KI-012 状态更新至 V1.11.0 发行版） |
 | 已知阻塞项 | 无 |
 
 ## 5. 关键命令速查
 
 ```powershell
 Set-Location -LiteralPath '<项目目录>'
-npm test                       # 存储层测试 tests\storage.test.cjs（13 项）
+npm test                       # 存储层测试 tests\storage.test.cjs（14 项）
 npx vite build                 # 构建渲染层到 dist/
 node tests\e2e.cjs             # Electron 端到端冒烟（全部阶段，隔离 .e2e/）
 npm run dev                    # 开发模式（Vite + Electron）
 npm run icon                   # 由 build\icon.svg 生成 build\icon.png 与 build\icon.ico
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（5 步）
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.10.0.exe（build\installer.nsh 自定义目录页：完整「浏览...」按钮、即时显示并追加 wenhuo-writer 子目录）
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.11.0.exe（build\installer.nsh 自定义目录页：完整「浏览...」按钮、即时显示并追加 wenhuo-writer 子目录）
 npm run check:repo             # 发布前仓库清洁审计（当前文件与 Git 历史）
 ```
 
@@ -83,6 +83,7 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 | 想改什么 | 去哪个文件 | 必读文档 |
 |---|---|---|
 | 书架、筛选、排序、归档、右键 | `src/components/ShelfView.vue`、`BookCard.vue`、`BookRow.vue`、`VirtualBookGrid.vue`、`BookMetaModal.vue` | 10 §2、22 §7 |
+| 书稿删除失效容错、重名自动编号与失效登记 | `electron/services/library.cjs`（`duplicateOrdinalSuffix`/`uniqueFolderPath`/`getRegistryEntry`/`_isBookRegistrationUsable`/`pruneStaleRegistry`/`unregisterBook`）、`electron/main.cjs`（`confirmDeleteBook`）、`src/components/ShelfView.vue`（删除提示）、`src/api.ts`（`deleteBook`）、`src/stores/app.ts`（`openBookById`/`refreshBooks`）、`src/components/BookCard.vue` | ADR-0013、10 REQ-013/REQ-070、21、22 §9、30 |
 | 开新书与目录模板 | `src/components/NewBookModal.vue`、`electron/services/bookStore.cjs`、`library.cjs` | 21、ADR-0006 |
 | 目录树、拖拽、回收站 | `src/components/SidebarTree.vue`、`MoveChapterModal.vue`、`MoveVolumeModal.vue` | 10 §4、22 §7 |
 | 编辑器、章节头、Markdown 往返、字数 | `src/components/EditorPane.vue`、`src/utils/wordCount.ts`、`electron/services/text.cjs` | ADR-0003、20 §4–5、22 §7 |
@@ -108,4 +109,6 @@ $env:ELECTRON_MIRROR = 'https://npmmirror.com/mirrors/electron/'
 - 主题键：`ember`（默认炉火）、`parchment`（暖纸，旧键 `paper` 自动迁移）、`ink`（玄墨）、`mist`（雾白）。
 - 章纲、卷纲与局部库：每本 `book.sqlite` 当前 `BOOK_SCHEMA_VERSION=3`（全局 `library.sqlite` 仍为 1）；`chapter_outlines` 与 `volume_outlines` 只存 `id / word_count / updated_at`，章纲正文永远是 `05_章纲/第NN卷/第NNNN章.md`、卷纲正文永远是 `05_章纲/第NN卷/_卷纲.md` 独立 `.md`；改 `21_数据结构与文件规范.md` 与 schema 必须新增 ADR、迁移与旧库升级测试（v1→v3、v2→v3 均已在存储测试覆盖）。
 - 设定卡片与类型：`02_设定资料/_types.json` 为 `{ version:1, types:[{name,fields,order}] }`（ADR-0008）；单张卡片 JSON 为 `{ id, kind, title, fields:[{key,value}], order, createdAt, updatedAt }`，`kind`「未分类」保留；保存未知类型自动登记，删除类型时卡片迁移到「未分类」；前端通过 IPC 写卡片前必须 JSON 深拷贝，不能直接传 Vue 响应式 Proxy。
-- 设置与今日进度：`AppSettings` 新增 `dailyGoal`（默认 2000，主进程规范 0–20000，0 关闭目标），与既有设置同存 `library.sqlite` 的 `app_settings`（不改 schema）；今日写作字数仅存本机 `window.localStorage` 键 `wenhuo:daily-words`（`{date,total}`，跨日归零），不进书稿目录/sqlite/导出包。\n- 文档元信息：`docs/INDEX.md` 提供全部文档的一句话摘要、状态与行数。
+- 设置与今日进度：`AppSettings` 新增 `dailyGoal`（默认 2000，主进程规范 0–20000，0 关闭目标），与既有设置同存 `library.sqlite` 的 `app_settings`（不改 schema）；今日写作字数仅存本机 `window.localStorage` 键 `wenhuo:daily-words`（`{date,total}`，跨日归零），不进书稿目录/sqlite/导出包。
+- 文档元信息：`docs/INDEX.md` 提供全部文档的一句话摘要、状态与行数。
+- 重名编号与失效登记：同一目录同名书稿文件夹依次为 `原名`、`原名002`、`原名003`…（空书名 `未命名书稿`、`未命名书稿002`…），历史 ` (2)` 旧目录不改名；`book_registry` 行以 `book.sqlite` 存在为可用判据，失效登记由 `pruneStaleRegistry` 自愈清理并只写全局库。

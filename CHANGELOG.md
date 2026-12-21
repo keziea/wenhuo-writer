@@ -2,6 +2,27 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.11.0] — 2026-12-21
+
+书稿重名自动编号与外部删除容错。按 ADR-0013 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿文件格式与快捷键，不新增任何联网或 AI 能力。
+
+### 新增
+
+- **同名书稿自动编号**：`library.cjs` 新增 `duplicateOrdinalSuffix(n)`（`002`、`003`、`004`… 序号，超过 999 自然扩展为四位），`uniqueFolderPath` 与 `exportAllData` 的重名目录从旧版 ` (2)`、` (3)` 改为在原名称末尾追加三位序号；同一目录第一本保持原名，第二本起依次为 `原名002`、`原名003`、`原名004`… 持续递增；空书名依次为 `未命名书稿`、`未命名书稿002`、`未命名书稿003`…；开新书、AI 书稿模板导入（ZIP/文件夹/单文件文本包）与完整数据导入导出统一适用；历史遗留的 ` (2)` 旧目录保留原名不改动。
+- **外部删除容错与失效登记自愈**：`library.cjs` 新增 `getRegistryEntry`、`_isBookRegistrationUsable`（判定 `书稿文件夹/.meta/book.sqlite` 存在）、`pruneStaleRegistry`（关闭内存缓存、删除失效 `book_registry` 行、清空 `lastOpenedBookId`，只写全局库不碰磁盘其他文件）；`listBooks`、`createBook`、`importAiTemplate`、`importAllData` 入口先调用自愈清理；`getBook` 在书稿文件夹缺失时抛出带 `err.code='BOOK_FOLDER_MISSING'` 的错误。
+- **删除失效书稿记录**：`main.cjs` 的 `confirmDeleteBook` 改为先查 `library.getRegistryEntry`：书稿文件夹已不存在时弹出标题为「移除失效书稿记录」的确认框（按钮 取消 / 从书架移除），取消返回 `{deleted:false}`，确认后调用 `unregisterBook` 返回 `{deleted:true, missing:true}`；文件夹存在但缺少 `.meta/book.sqlite` 时仍可整夹 `shell.trashItem` 移入系统回收站并返回 `{incomplete:true}`；`trashItem` 报错但目录已消失时按失效记录处理。`books:list`、`books:delete` 等 IPC 名称不变。
+- **前端反馈与刷新**：`ShelfView.vue` 删除成功提示区分「书稿文件夹已不存在，已从书架移除记录」与「书稿文件夹已移入系统回收站」；`api.ts` 的 `deleteBook` 返回类型新增 `missing?`、`incomplete?`；`stores/app.ts` 的 `openBookById` 打开失败后自动 `refreshBooks()`；`BookCard.vue` 增补 `data-book-id` 便于定位卡片。
+- **规范与文档**：新增 `docs/L0_宪法/adr/ADR-0013-书稿重名编号与外部删除容错.md`；新增 REQ-070 / FEAT-057 并同步修订 REQ-013 验收标准；`21_数据结构与文件规范.md` 升 1.9，修正书稿文件夹命名规则（消除文档写 `-2/-3` 与代码写 ` (2)` 的长期冲突）与失效登记删除语义；同步 00/01/10/11/12/20/22/23/30/31、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX，重渲染 V1.11.0 下载卡片。
+
+### 修复
+
+- **外部删除书稿文件夹后软件内无法删除、无法在原目录同名新建**：软件打开期间从资源管理器外部删除/移走某本书稿文件夹后，书架右键「删除」不再因 `getBook` 报「书稿文件夹不存在」而失败；确认「移除失效书稿记录」即从书架移除并自愈清理登记，之后在原目录用同名开新书可直接复用原文件夹名，不再出现残留失效登记导致新书无法登记或重复/幽灵条目的问题。
+
+### 验证
+
+- `node --test tests/storage.test.cjs` 14/14 通过（新增第 14 项：同名书稿 `原名/002/003/004` 编号、空书名 `未命名书稿/002/003` 编号、AI 模板导入接续 `重名测试005` 编号、外部删除后失效登记清理/缓存关闭/`lastOpenedBookId` 清空/同目录同名复用原路径且登记仅 1 条、仅删 `book.sqlite` 判失效）；`node tests/e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误；版本断言 1.11.0；新增步骤 23 重名自动编号 `重名自动编号验证`/`002`/`003` 且无 ` (2)`、步骤 24 外部删除后删除弹出「移除失效书稿记录」并提示「书稿文件夹已不存在，已从书架移除记录」且卡片消失、步骤 25 原目录同名重建复用原名且无重复登记）；`npx vite build` 成功（156 modules，`index 247.03 kB / gzip 78.34 kB`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 130.19 kB，无 >500 kB 告警）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（版本断言 1.11.0）。
+- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.11.0`；`release\win-unpacked` 312,396,964 B（约 297.9 MB）；`Wenhuo-Setup-1.11.0.exe` 95,837,535 B（SHA-256 `4357c17be0ea21c374ce7fe275203673d8d04a128ce592a75458a0b146b8284a`）；`Wenhuo-1.11.0-Portable.7z` 78,797,497 B（顶层 `Wenhuo-1.11.0-Portable/`，24 个文件，SHA-256 `cf7b832015f6eec3e09e2efe550a1ac04bc01ff508bb019ad2a36dd27a3d7fa9`）；重渲染 V1.11.0 下载卡片；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.11.0` 双附件上传。
+
 ## [1.10.0] — 2026-12-17
 
 AI 书稿模板包：导出完整模板交给任意 AI 写整本书，再把 AI 写好的工程导回文火直接阅读与续写。按 ADR-0012 实施；不改数据库 schema、书稿文件格式与快捷键，不新增任何模型或网络依赖；同步把宪法 CONST-002 表述修订为「完全离线、零内置 AI」（AI 字样仅用于交接外部 AI 的本地纯文本模板）。

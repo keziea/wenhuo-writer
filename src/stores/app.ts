@@ -445,6 +445,8 @@ export const useAppStore = defineStore('app', () => {
       view.value = 'writer';
     } catch (err) {
       toast.error(`打开书稿失败：${err instanceof Error ? err.message : String(err)}`);
+      // 书稿文件夹可能在软件外部被删除/移动：顺手刷新书架，让失效记录被自动清理
+      await refreshBooks();
     }
   }
 

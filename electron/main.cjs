@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069、REQ-070；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056、FEAT-057；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012、ADR-0013
  */
 'use strict';
 
@@ -152,9 +152,41 @@ function withMainWindow(fn) {
 }
 
 async function confirmDeleteBook(bookId) {
-  const store = await library.getBook(bookId);
-  const state = store.getState();
-  const title = state.info.title || '未命名书稿';
+  const row = library.getRegistryEntry(bookId);
+  if (!row) throw new Error('书稿不在书库中，可能已被移除');
+  const folderPath = row.folder_path || '';
+  const folderExists = !!folderPath && fs.existsSync(folderPath);
+  const dbExists = folderExists && fs.existsSync(path.join(folderPath, '.meta', 'book.sqlite'));
+  const fallbackTitle = path.basename(folderPath || '') || '未命名书稿';
+
+  // 文件夹已在软件外部被删除/移动：不再要求书稿可打开，直接把这条失效记录从书架移除
+  if (!folderExists) {
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      buttons: ['取消', '从书架移除'],
+      defaultId: 0,
+      cancelId: 0,
+      title: '移除失效书稿记录',
+      message: `《${fallbackTitle}》的书稿文件夹已不存在`,
+      detail: '书稿文件夹可能已在软件外部被删除或移动。是否从书架移除这条记录？此操作不会删除磁盘上的任何其他文件。',
+      noLink: true,
+    });
+    if (response !== 1) return { deleted: false };
+    library.unregisterBook(bookId);
+    return { deleted: true, missing: true };
+  }
+
+  let title = fallbackTitle;
+  if (dbExists) {
+    try {
+      const store = await library.getBook(bookId);
+      const state = store.getState();
+      title = state.info.title || title;
+    } catch (_) {
+      // 元数据损坏时仍允许把整个文件夹移入系统回收站，避免书稿卡在书架无法删除
+    }
+  }
+  const incomplete = !dbExists;
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
     buttons: ['取消', '删除'],
@@ -162,18 +194,24 @@ async function confirmDeleteBook(bookId) {
     cancelId: 0,
     title: '删除书稿',
     message: `删除《${title}》？`,
-    detail: '整个书稿文件夹将被移入系统回收站，不会立即永久删除。书稿若有未完成内容请先确认已保存。',
+    detail: incomplete
+      ? '书稿文件夹不完整（缺少 .meta/book.sqlite），整个文件夹仍会被移入系统回收站，不会立即永久删除。'
+      : '整个书稿文件夹将被移入系统回收站，不会立即永久删除。书稿若有未完成内容请先确认已保存。',
     noLink: true,
   });
   if (response !== 1) return { deleted: false };
-  const folderPath = store.folderPath;
   try {
     await shell.trashItem(folderPath);
   } catch (err) {
+    // 回收站操作失败但文件夹此时已不存在（例如恰好被外部删除）：按失效记录处理
+    if (!fs.existsSync(folderPath)) {
+      library.unregisterBook(bookId);
+      return { deleted: true, missing: true };
+    }
     throw new Error(`移入系统回收站失败：${err.message}`);
   }
   library.unregisterBook(bookId);
-  return { deleted: true };
+  return incomplete ? { deleted: true, incomplete: true } : { deleted: true };
 }
 
 function registerIpc() {

@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-069 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012）
+ * 服务需求：REQ-001 → REQ-070 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013）
  */
 'use strict';
 
@@ -107,7 +107,7 @@ async function waitWriter(page) {
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.10.0');
+    assert.strictEqual(boot.version, '1.11.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -1073,6 +1073,84 @@ async function waitWriter(page) {
     await waitFor(async () => (await page.textContent('.ProseMirror')).includes('AI 导入正文第一行'));
     await waitFor(async () => (await page.locator('.modal').count()) === 0);
     log('22. AI 书稿模板包：导出模板 ZIP、复制提示词、粘贴导入并打开书稿全部通过');
+
+    // ===== V1.11.0 重名自动编号 + 外部删除书稿文件夹后的容错 =====
+    await page.click('.writer-top button[aria-label="返回书架"]');
+    await waitShelf(page);
+    await page.waitForSelector('.book-card');
+
+    const createBookWithTitle = async (bookTitle) => {
+      await page.click('.shelf-top .btn-primary');
+      await page.waitForSelector('.modal:has-text("开新书")');
+      await page.fill('.modal input[placeholder="未命名书稿"]', bookTitle);
+      await page.click('.modal-foot .btn-primary');
+      await waitWriter(page);
+      await page.click('.writer-top button[aria-label="返回书架"]');
+      await waitShelf(page);
+      await page.waitForSelector('.book-card');
+    };
+
+    const dupTitle = '重名自动编号验证';
+    await createBookWithTitle(dupTitle);
+    await createBookWithTitle(dupTitle);
+    await createBookWithTitle(dupTitle);
+    assert.ok(fs.existsSync(path.join(BOOKS_DIR, dupTitle, '.meta', 'book.sqlite')), '第一本重名书稿应使用原书名文件夹');
+    assert.ok(fs.existsSync(path.join(BOOKS_DIR, `${dupTitle}002`, '.meta', 'book.sqlite')), '第二本重名书稿应追加 002');
+    assert.ok(fs.existsSync(path.join(BOOKS_DIR, `${dupTitle}003`, '.meta', 'book.sqlite')), '第三本重名书稿应追加 003');
+    assert.ok(!fs.existsSync(path.join(BOOKS_DIR, `${dupTitle} (2)`)), '旧式 (2) 后缀不应再出现');
+    log('23. 重名自动编号：同名书稿依次落地为原名 / 002 / 003');
+
+    // 外部删除前：通过书稿清单按文件夹路径定位到第一本（同名的三本书稿标题相同，仅文件夹名不同）
+    const victimDir = path.join(BOOKS_DIR, dupTitle);
+    const beforeDeleteBooks = await page.evaluate(() => window.wenhuo.invoke('books:list'));
+    const victimBook = beforeDeleteBooks.find((b) => b.folderPath === victimDir);
+    assert(
+      victimBook,
+      `应能在书架数据中按文件夹路径找到第一本重名书稿：${victimDir} / ${JSON.stringify(beforeDeleteBooks.map((b) => [b.id, b.title, b.folderPath]))}`
+    );
+    const victimCard = page.locator(`.book-card[data-book-id="${victimBook.id}"]`);
+    assert.strictEqual(await victimCard.count(), 1, '外部删除前书架应有对应的书稿卡片');
+
+    // 在资源管理器外部删除第一本的文件夹（模拟软件运行期间外部删除）
+    fs.rmSync(victimDir, { recursive: true, force: true });
+    assert.ok(!fs.existsSync(victimDir));
+    await app.evaluate(({ dialog }) => {
+      global.__wenhuoDeleteDialog = null;
+      dialog.showMessageBox = async (_win, opts) => {
+        global.__wenhuoDeleteDialog = opts;
+        return { response: 1 };
+      };
+    });
+    await victimCard.click({ button: 'right' });
+    await page.waitForSelector('.context-menu');
+    await page.click('.context-menu .menu-item:has-text("删除")');
+    await waitFor(async () => {
+      const t = (await page.locator('.toast').textContent().catch(() => '')) || '';
+      return t.includes('书稿文件夹已不存在，已从书架移除记录');
+    }, 8000);
+    const missingDialog = await app.evaluate(() => global.__wenhuoDeleteDialog);
+    assert(missingDialog && missingDialog.title === '移除失效书稿记录', '外部删除后点删除应弹出失效记录移除确认');
+    await waitFor(async () => (await victimCard.count()) === 0, 8000);
+    const afterDeleteBooks = await page.evaluate(() => window.wenhuo.invoke('books:list'));
+    assert(!afterDeleteBooks.some((b) => b.id === victimBook.id), '失效书稿记录不应继续留在书架数据中');
+    assert.strictEqual(
+      afterDeleteBooks.filter((b) => b.title === dupTitle).length,
+      2,
+      '只应移除被外部删除的那一本，其余两本重名书稿保留'
+    );
+    log('24. 外部删除书稿文件夹后：书架仍可删除该记录，失效登记自动清理');
+
+    // 在原来的目录用同样的书名重新开新书：应直接复用原文件夹名，而不是追加 004
+    await createBookWithTitle(dupTitle);
+    assert.ok(fs.existsSync(path.join(victimDir, '.meta', 'book.sqlite')), '失效记录清理后应复用原文件夹名重建书稿');
+    const afterRecreateBooks = await page.evaluate(() => window.wenhuo.invoke('books:list'));
+    assert.strictEqual(
+      afterRecreateBooks.filter((b) => b.folderPath === victimDir).length,
+      1,
+      '重建后同一文件夹路径只应有一条书稿登记'
+    );
+    assert.strictEqual(afterRecreateBooks.filter((b) => b.title === dupTitle).length, 3, '重建后同名书稿应为 3 本');
+    log('25. 外部删除后在原目录重新开同名书稿成功，复用原文件夹名且无重复登记');
 
     await page.screenshot({ path: path.join(E2E_DIR, '05-writer-after-relaunch.png') });
     await app.close();

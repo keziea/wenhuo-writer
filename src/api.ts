@@ -303,7 +303,8 @@ export const api = {
   pickImage: () => call<PickedImage | null>('books:pickImage'),
   chooseCover: (bookId: string) => call<BookState | null>('books:chooseCover', { bookId }),
   setArchived: (bookId: string, archived: boolean) => call<BookState>('books:setArchived', { bookId, archived }),
-  deleteBook: (bookId: string) => call<{ deleted: boolean }>('books:delete', { bookId }),
+  deleteBook: (bookId: string) =>
+    call<{ deleted: boolean; missing?: boolean; incomplete?: boolean }>('books:delete', { bookId }),
   importBook: () => call<BookState | null>('books:import'),
   pickDirectory: (defaultPath?: string) => call<string | null>('books:pickDirectory', { defaultPath }),
   backupBook: (bookId: string) => call<{ path: string; title: string } | null>('books:backup', { bookId }),

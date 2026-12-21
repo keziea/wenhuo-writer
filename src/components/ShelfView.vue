@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056
+ * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069、REQ-070；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056、FEAT-057
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type BookStatus, type BookSummary } from '../api';
@@ -166,7 +166,7 @@ async function handleMenu(id: string) {
       const res = await api.deleteBook(book.id);
       if (res.deleted) {
         await store.refreshBooks();
-        toast.success('书稿文件夹已移入系统回收站');
+        toast.success(res.missing ? '书稿文件夹已不存在，已从书架移除记录' : '书稿文件夹已移入系统回收站');
       }
     }
   } catch (err) {

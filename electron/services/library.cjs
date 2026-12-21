@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013
  */
 'use strict';
 
@@ -188,12 +188,20 @@ function sanitizeFileName(name, fallback = '未命名书稿') {
   return value || fallback;
 }
 
+/**
+ * 重名自动序号：第一个保持原名，第二个起在末尾追加三位序号 002、003、004…
+ * 服务需求：REQ-070；对应功能：FEAT-057；依据：ADR-0013
+ */
+function duplicateOrdinalSuffix(n) {
+  return String(Math.max(2, Math.floor(Number(n) || 2))).padStart(3, '0');
+}
+
 function uniqueFolderPath(parentDir, baseName) {
   fs.mkdirSync(parentDir, { recursive: true });
   let candidate = path.join(parentDir, baseName);
   let n = 2;
   while (fs.existsSync(candidate)) {
-    candidate = path.join(parentDir, `${baseName} (${n})`);
+    candidate = path.join(parentDir, `${baseName}${duplicateOrdinalSuffix(n)}`);
     n += 1;
   }
   return candidate;
@@ -374,6 +382,42 @@ class Library {
     return queryOne(this.db, 'SELECT * FROM book_registry WHERE book_id = ?', [bookId]);
   }
 
+  getRegistryEntry(bookId) {
+    return this._registryRow(bookId);
+  }
+
+  _isBookRegistrationUsable(folderPath) {
+    if (!folderPath) return false;
+    try {
+      return fs.existsSync(path.join(folderPath, '.meta', 'book.sqlite'));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /**
+   * 清理失效登记：书稿文件夹或 .meta/book.sqlite 在软件外部被删除/移动后，
+   * 从全局注册表移除失效条目与内存缓存，并清掉指向它的「上次书稿」。
+   * 只改注册表，不触碰磁盘上的任何其他文件。
+   * 服务需求：REQ-070；对应功能：FEAT-057；依据：ADR-0013
+   */
+  pruneStaleRegistry() {
+    let removed = 0;
+    for (const row of this._registryRows()) {
+      if (this._isBookRegistrationUsable(row.folder_path)) continue;
+      this._closeCache(row.book_id);
+      run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [row.book_id]);
+      if (this.settings && this.settings.lastOpenedBookId === row.book_id) {
+        this.settings.lastOpenedBookId = '';
+        this._saveSettings();
+      }
+      removed += 1;
+      console.warn('[library] 已移除失效的书稿登记（文件夹或元数据不存在）：', row.folder_path);
+    }
+    if (removed) this._persistGlobal();
+    return removed;
+  }
+
   _register(bookId, folderPath) {
     const now = nowIso();
     const existing = this._registryRow(bookId);
@@ -420,13 +464,18 @@ class Library {
       return cached.store;
     }
     if (cached) this._closeCache(bookId);
-    if (!fs.existsSync(row.folder_path)) throw new Error('书稿文件夹不存在，可能已被移动或删除');
+    if (!fs.existsSync(row.folder_path)) {
+      const err = new Error('书稿文件夹不存在，可能已被移动或删除');
+      err.code = 'BOOK_FOLDER_MISSING';
+      throw err;
+    }
     const store = await BookStore.open(row.folder_path);
     this.cache.set(bookId, { folderPath: row.folder_path, store });
     return store;
   }
 
   async listBooks() {
+    this.pruneStaleRegistry();
     const result = [];
     for (const row of this._registryRows()) {
       try {
@@ -444,6 +493,8 @@ class Library {
   // ---------- 书稿生命周期 ----------
 
   async createBook(options = {}) {
+    // 先清掉外部删除后遗留的失效登记，使同名书稿可以直接复用原来的文件夹名
+    this.pruneStaleRegistry();
     const title = String(options.title == null ? '' : options.title).trim();
     const baseDir = String(options.parentDir || this.settings.defaultSaveDir || this.defaultBooksDir);
     const parentDir = path.resolve(baseDir);
@@ -1107,7 +1158,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
         let folderName = baseName;
         let n = 2;
         while (usedNames.has(folderName.toLowerCase())) {
-          folderName = `${baseName} (${n})`;
+          folderName = `${baseName}${duplicateOrdinalSuffix(n)}`;
           n += 1;
         }
         usedNames.add(folderName.toLowerCase());
@@ -1206,6 +1257,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
         }
       }
 
+      this.pruneStaleRegistry();
       const targetDir = path.resolve(String(this.settings.defaultSaveDir || this.defaultBooksDir));
       fs.mkdirSync(targetDir, { recursive: true });
       const booksRoot = path.join(root, 'books');
@@ -1464,6 +1516,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
       }
 
       // 创建真实书稿目录与局部库
+      this.pruneStaleRegistry();
       const targetDir = path.resolve(String(this.settings.defaultSaveDir || this.defaultBooksDir));
       fs.mkdirSync(targetDir, { recursive: true });
       const baseName = sanitizeFileName(manifest.title || 'AI 书稿', 'AI 书稿');
