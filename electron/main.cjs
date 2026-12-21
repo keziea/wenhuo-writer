@@ -151,15 +151,38 @@ function withMainWindow(fn) {
   return async (_event, payload) => fn(payload || {});
 }
 
+/**
+ * 删除书稿：无论书稿文件夹是否还在、登记编号是否失配、登记记录是否残留，
+ * 点「删除」并确认后都必须把书稿从书架移除，绝不再抛「书稿不在书库中」把卡片卡死。
+ * 服务需求：REQ-071；对应功能：FEAT-058；依据：ADR-0014
+ */
 async function confirmDeleteBook(bookId) {
-  const row = library.getRegistryEntry(bookId);
-  if (!row) throw new Error('书稿不在书库中，可能已被移除');
-  const folderPath = row.folder_path || '';
-  const folderExists = !!folderPath && fs.existsSync(folderPath);
-  const dbExists = folderExists && fs.existsSync(path.join(folderPath, '.meta', 'book.sqlite'));
+  let row = library.getRegistryEntry(bookId);
+  let folderPath = row ? row.folder_path : '';
+
+  // 删除前先做一次登记自愈：旧版遗留的登记编号失配会在这里改回书稿内部真实编号
+  try {
+    await library.reconcileRegistry();
+  } catch (err) {
+    console.warn('[main] 删除前整理书稿登记失败：', err.message);
+  }
+  if (!row) {
+    row = library.getRegistryEntry(bookId);
+    if (row) folderPath = row.folder_path;
+  }
+
   const fallbackTitle = path.basename(folderPath || '') || '未命名书稿';
 
-  // 文件夹已在软件外部被删除/移动：不再要求书稿可打开，直接把这条失效记录从书架移除
+  // 登记表里彻底找不到（幽灵卡片 / 外部删除后已被自动清理）：直接忘掉它，保证点删除一定成功
+  if (!folderPath) {
+    library.forgetBook(bookId, '');
+    return { deleted: true, missing: true, orphan: true };
+  }
+
+  const folderExists = fs.existsSync(folderPath);
+  const dbExists = folderExists && fs.existsSync(path.join(folderPath, '.meta', 'book.sqlite'));
+
+  // 文件夹已在软件外部被删除/移动：不再要求书稿可打开，确认后直接把相关登记从书架移除
   if (!folderExists) {
     const { response } = await dialog.showMessageBox(mainWindow, {
       type: 'warning',
@@ -172,14 +195,14 @@ async function confirmDeleteBook(bookId) {
       noLink: true,
     });
     if (response !== 1) return { deleted: false };
-    library.unregisterBook(bookId);
+    library.forgetBook(bookId, folderPath);
     return { deleted: true, missing: true };
   }
 
   let title = fallbackTitle;
   if (dbExists) {
     try {
-      const store = await library.getBook(bookId);
+      const store = await library.getBook(row ? row.book_id : bookId);
       const state = store.getState();
       title = state.info.title || title;
     } catch (_) {
@@ -195,7 +218,7 @@ async function confirmDeleteBook(bookId) {
     title: '删除书稿',
     message: `删除《${title}》？`,
     detail: incomplete
-      ? '书稿文件夹不完整（缺少 .meta/book.sqlite），整个文件夹仍会被移入系统回收站，不会立即永久删除。'
+      ? '书稿文件夹不完整（缺少或损坏 .meta/book.sqlite），整个文件夹仍会被移入系统回收站，不会立即永久删除。'
       : '整个书稿文件夹将被移入系统回收站，不会立即永久删除。书稿若有未完成内容请先确认已保存。',
     noLink: true,
   });
@@ -205,12 +228,30 @@ async function confirmDeleteBook(bookId) {
   } catch (err) {
     // 回收站操作失败但文件夹此时已不存在（例如恰好被外部删除）：按失效记录处理
     if (!fs.existsSync(folderPath)) {
-      library.unregisterBook(bookId);
+      library.forgetBook(bookId, folderPath);
       return { deleted: true, missing: true };
     }
-    throw new Error(`移入系统回收站失败：${err.message}`);
+    // 回收站不可用（如某些外接盘/权限受限）：给出明确说明并允许用户确认后直接永久删除，确保仍可删掉
+    const { response: force } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      buttons: ['取消', '永久删除'],
+      defaultId: 0,
+      cancelId: 0,
+      title: '永久删除书稿文件夹',
+      message: `移入系统回收站失败，是否永久删除《${title}》？`,
+      detail: `回收站不可用：${err.message}\n\n选择「永久删除」将直接删除整个书稿文件夹，删除后无法从回收站恢复。`,
+      noLink: true,
+    });
+    if (force !== 1) throw new Error(`移入系统回收站失败：${err.message}`);
+    try {
+      fs.rmSync(folderPath, { recursive: true, force: true });
+    } catch (rmErr) {
+      if (fs.existsSync(folderPath)) throw new Error(`删除书稿文件夹失败：${rmErr.message}`);
+    }
+    library.forgetBook(bookId, folderPath);
+    return { deleted: true, permanent: true, incomplete };
   }
-  library.unregisterBook(bookId);
+  library.forgetBook(bookId, folderPath);
   return incomplete ? { deleted: true, incomplete: true } : { deleted: true };
 }
 

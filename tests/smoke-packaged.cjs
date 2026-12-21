@@ -59,7 +59,7 @@ function walk(dir, out = []) {
 
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     assert(boot.paths.userDataDir.toLowerCase().startsWith(SMOKE_DIR.toLowerCase()), '用户数据目录未隔离');
-    assert.strictEqual(boot.version, '1.11.0');
+    assert.strictEqual(boot.version, '1.12.0');
 
     const offline = await page.evaluate(async () => {
       try {

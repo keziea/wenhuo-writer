@@ -53,6 +53,9 @@ export interface BookInfo {
 
 export interface BookSummary extends BookInfo {
   folderPath: string;
+  /** 书稿元数据损坏、无法打开时的占位卡片标记；仍可在书架右键删除 */
+  broken?: boolean;
+  brokenReason?: string;
 }
 
 export interface Volume {
@@ -304,7 +307,9 @@ export const api = {
   chooseCover: (bookId: string) => call<BookState | null>('books:chooseCover', { bookId }),
   setArchived: (bookId: string, archived: boolean) => call<BookState>('books:setArchived', { bookId, archived }),
   deleteBook: (bookId: string) =>
-    call<{ deleted: boolean; missing?: boolean; incomplete?: boolean }>('books:delete', { bookId }),
+    call<{ deleted: boolean; missing?: boolean; incomplete?: boolean; orphan?: boolean; permanent?: boolean }>('books:delete', {
+      bookId,
+    }),
   importBook: () => call<BookState | null>('books:import'),
   pickDirectory: (defaultPath?: string) => call<string | null>('books:pickDirectory', { defaultPath }),
   backupBook: (bookId: string) => call<{ path: string; title: string } | null>('books:backup', { bookId }),

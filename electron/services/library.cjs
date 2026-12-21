@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014
  */
 'use strict';
 
@@ -179,13 +179,41 @@ function deepMerge(base, patch) {
 }
 
 function sanitizeFileName(name, fallback = '未命名书稿') {
-  const value = String(name == null ? '' : name)
+  let value = String(name == null ? '' : name)
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/g, '')
     .trim()
-    .slice(0, 60);
+    .slice(0, 60)
+    .replace(/[. ]+$/g, '');
+  // Windows 保留设备名（CON/PRN/AUX/NUL/COM1-9/LPT1-9，含带扩展名写法）无法建文件夹，追加下划线规避
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(value)) value = `${value}_`;
   return value || fallback;
+}
+
+/**
+ * 读取书稿文件夹内 .meta/book.sqlite 的真实书稿编号（book_info.id）。
+ * 只读打开，用于校正全局登记表编号失配；文件缺失或损坏时抛错，由调用方决定保留或清理。
+ * 服务需求：REQ-071；对应功能：FEAT-058；依据：ADR-0014
+ */
+async function readBookInfoIdFromFolder(folderPath) {
+  const dbFile = path.join(folderPath, '.meta', 'book.sqlite');
+  const db = await loadDatabaseFile(dbFile);
+  try {
+    const row = queryOne(db, 'SELECT id FROM book_info LIMIT 1');
+    return row && typeof row.id === 'string' ? row.id.trim() : '';
+  } finally {
+    try {
+      db.close();
+    } catch (_) {
+      // ignore
+    }
+  }
+}
+
+function pathKey(folderPath) {
+  const resolved = path.resolve(String(folderPath || ''));
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 /**
@@ -396,30 +424,99 @@ class Library {
   }
 
   /**
-   * 清理失效登记：书稿文件夹或 .meta/book.sqlite 在软件外部被删除/移动后，
-   * 从全局注册表移除失效条目与内存缓存，并清掉指向它的「上次书稿」。
-   * 只改注册表，不触碰磁盘上的任何其他文件。
-   * 服务需求：REQ-070；对应功能：FEAT-057；依据：ADR-0013
+   * 登记表自愈（REQ-071 / FEAT-058 / ADR-0014）：
+   * 1. 文件夹或 .meta/book.sqlite 在外部被删除/移动 → 移除失效登记、关闭缓存、清掉指向它的「上次书稿」；
+   * 2. 登记编号与书稿内部 book_info.id 不一致（旧版外部删夹后同路径重建遗留）→ 以书稿内部编号为准重绑；
+   * 3. 「上次打开」指向已不存在的登记 → 清空。
+   * 只改全局库登记表，不触碰磁盘上的任何书稿文件。
    */
   pruneStaleRegistry() {
+    return this.reconcileRegistry();
+  }
+
+  async reconcileRegistry() {
     let removed = 0;
+    let repaired = 0;
+    let settingsChanged = false;
     for (const row of this._registryRows()) {
-      if (this._isBookRegistrationUsable(row.folder_path)) continue;
-      this._closeCache(row.book_id);
-      run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [row.book_id]);
-      if (this.settings && this.settings.lastOpenedBookId === row.book_id) {
-        this.settings.lastOpenedBookId = '';
-        this._saveSettings();
+      const folderPath = String(row.folder_path || '');
+      if (!this._isBookRegistrationUsable(folderPath)) {
+        const prevLast = this.settings ? this.settings.lastOpenedBookId : '';
+        this._dropRegistrationRow(row);
+        if (this.settings && this.settings.lastOpenedBookId !== prevLast) settingsChanged = true;
+        removed += 1;
+        console.warn('[library] 已移除失效的书稿登记（文件夹或元数据不存在）：', folderPath);
+        continue;
       }
-      removed += 1;
-      console.warn('[library] 已移除失效的书稿登记（文件夹或元数据不存在）：', row.folder_path);
+      let actualId = '';
+      try {
+        actualId = await readBookInfoIdFromFolder(folderPath);
+      } catch (err) {
+        console.warn('[library] 书稿元数据无法读取，保留登记并在书架显示可删除占位卡片：', folderPath, err.message);
+        continue;
+      }
+      if (!actualId) {
+        console.warn('[library] 书稿元数据缺少 book_info，保留登记并在书架显示可删除占位卡片：', folderPath);
+        continue;
+      }
+      if (actualId === row.book_id) continue;
+      console.warn(`[library] 修复书稿登记编号失配：${row.book_id} → ${actualId}（${folderPath}）`);
+      if (this.settings && this.settings.lastOpenedBookId === row.book_id) {
+        this.settings.lastOpenedBookId = actualId;
+        settingsChanged = true;
+      }
+      this._rekeyRegistration(row, actualId);
+      repaired += 1;
     }
-    if (removed) this._persistGlobal();
-    return removed;
+    if (this.settings && this.settings.lastOpenedBookId && !this._registryRow(this.settings.lastOpenedBookId)) {
+      this.settings.lastOpenedBookId = '';
+      settingsChanged = true;
+    }
+    if (removed || repaired) this._persistGlobal();
+    if (settingsChanged) this._saveSettings();
+    return { removed, repaired };
+  }
+
+  _dropRegistrationRow(row) {
+    this._closeCache(row.book_id);
+    run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [row.book_id]);
+    if (this.settings && this.settings.lastOpenedBookId === row.book_id) {
+      this.settings.lastOpenedBookId = '';
+    }
+  }
+
+  /**
+   * 把一条登记改绑到书稿内部真实编号：清掉旧编号缓存、同一路径或同一编号上的冲突登记后重建登记行。
+   * 服务需求：REQ-071；对应功能：FEAT-058；依据：ADR-0014
+   */
+  _rekeyRegistration(row, actualId) {
+    const folderPath = row.folder_path;
+    const conflicts = queryAll(this.db, 'SELECT book_id FROM book_registry WHERE book_id = ? OR folder_path = ?', [
+      actualId,
+      folderPath,
+    ]);
+    for (const c of conflicts) this._closeCache(c.book_id);
+    this._closeCache(row.book_id);
+    this._closeCache(actualId);
+    run(this.db, 'DELETE FROM book_registry WHERE book_id = ? OR folder_path = ?', [actualId, folderPath]);
+    run(this.db, 'INSERT INTO book_registry (book_id, folder_path, added_at, last_opened_at) VALUES (?, ?, ?, ?)', [
+      actualId,
+      folderPath,
+      row.added_at || nowIso(),
+      row.last_opened_at || null,
+    ]);
+    if (this.settings && this.settings.lastOpenedBookId === row.book_id) this.settings.lastOpenedBookId = actualId;
   }
 
   _register(bookId, folderPath) {
     const now = nowIso();
+    // 同一路径若残留其他编号的旧登记（旧版异常产物），以新书稿为准替换，避免 UNIQUE 约束导致开新书失败
+    const byPath = queryOne(this.db, 'SELECT book_id FROM book_registry WHERE folder_path = ?', [folderPath]);
+    if (byPath && byPath.book_id !== bookId) {
+      this._closeCache(byPath.book_id);
+      run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [byPath.book_id]);
+      if (this.settings && this.settings.lastOpenedBookId === byPath.book_id) this.settings.lastOpenedBookId = '';
+    }
     const existing = this._registryRow(bookId);
     if (existing) {
       run(this.db, 'UPDATE book_registry SET folder_path = ? WHERE book_id = ?', [folderPath, bookId]);
@@ -446,14 +543,30 @@ class Library {
     }
   }
 
-  unregisterBook(bookId) {
-    this._closeCache(bookId);
-    run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [bookId]);
-    if (this.settings.lastOpenedBookId === bookId) {
+  /**
+   * 删除/清理书稿登记：按编号与文件夹路径清除所有关联登记行、关闭缓存并清空指向它们的「上次打开」。
+   * 登记不存在时也安全返回，绝不抛错——保证「点删除一定删得掉」。
+   * 服务需求：REQ-071；对应功能：FEAT-058；依据：ADR-0014
+   */
+  forgetBook(bookId, folderPath = '') {
+    const targets = new Set();
+    if (bookId) targets.add(bookId);
+    const key = folderPath ? pathKey(folderPath) : '';
+    for (const row of this._registryRows()) {
+      if (row.book_id === bookId || (key && pathKey(row.folder_path) === key)) targets.add(row.book_id);
+    }
+    for (const id of targets) this._closeCache(id);
+    for (const id of targets) run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [id]);
+    if (this.settings && targets.has(this.settings.lastOpenedBookId)) {
       this.settings.lastOpenedBookId = '';
       this._saveSettings();
+    } else {
+      this._persistGlobal();
     }
-    this._persistGlobal();
+  }
+
+  unregisterBook(bookId) {
+    this.forgetBook(bookId, '');
   }
 
   async getBook(bookId) {
@@ -470,21 +583,61 @@ class Library {
       throw err;
     }
     const store = await BookStore.open(row.folder_path);
+    const actualId = store.getState().info.id;
+    if (actualId && actualId !== bookId) {
+      // 旧版遗留的登记编号失配：立即按书稿内部编号重绑，调用方刷新后即可正常打开
+      try {
+        store.close();
+      } catch (_) {
+        // ignore
+      }
+      this._rekeyRegistration(row, actualId);
+      if (this.settings && this.settings.lastOpenedBookId === actualId) this._saveSettings();
+      else this._persistGlobal();
+      const err = new Error('书稿登记编号已自动修复，请刷新书架后重新打开');
+      err.code = 'BOOK_ID_REKEYED';
+      throw err;
+    }
     this.cache.set(bookId, { folderPath: row.folder_path, store });
     return store;
   }
 
+  _fallbackSummary(row, err) {
+    const now = row.added_at || nowIso();
+    return {
+      id: row.book_id,
+      title: path.basename(row.folder_path || '') || '未命名书稿',
+      status: 'serializing',
+      tags: [],
+      template: 'long',
+      archived: false,
+      coverFile: null,
+      coverDataUrl: null,
+      createdAt: now,
+      updatedAt: row.last_opened_at || now,
+      lastEditedAt: row.last_opened_at || now,
+      totalWords: 0,
+      chapterCount: 0,
+      volumeCount: 0,
+      savedAt: '',
+      folderPath: row.folder_path,
+      broken: true,
+      brokenReason: err && err.message ? err.message : '书稿元数据无法读取',
+    };
+  }
+
   async listBooks() {
-    this.pruneStaleRegistry();
+    await this.reconcileRegistry();
     const result = [];
     for (const row of this._registryRows()) {
+      if (!this._isBookRegistrationUsable(row.folder_path)) continue;
       try {
-        if (!fs.existsSync(path.join(row.folder_path, '.meta', 'book.sqlite'))) continue;
         const store = await this.getBook(row.book_id);
         result.push(store.getSummary());
       } catch (err) {
-        // 单本损坏不影响书架其余书稿显示；该条目保留在注册表中，等待用户修复或移除
-        console.warn('[library] 跳过无法读取的书稿：', row.folder_path, err.message);
+        // 元数据损坏的书稿不再静默隐藏：显示为可删除的占位卡片，避免卡在书库里既看不到也删不掉
+        console.warn('[library] 书稿元数据无法读取，显示占位卡片供删除或修复：', row.folder_path, err.message);
+        result.push(this._fallbackSummary(row, err));
       }
     }
     return result;
@@ -493,8 +646,8 @@ class Library {
   // ---------- 书稿生命周期 ----------
 
   async createBook(options = {}) {
-    // 先清掉外部删除后遗留的失效登记，使同名书稿可以直接复用原来的文件夹名
-    this.pruneStaleRegistry();
+    // 先修复/清理外部删除或旧版遗留的失效、失配登记，使同名书稿可以安全复用原文件夹名
+    await this.reconcileRegistry();
     const title = String(options.title == null ? '' : options.title).trim();
     const baseDir = String(options.parentDir || this.settings.defaultSaveDir || this.defaultBooksDir);
     const parentDir = path.resolve(baseDir);
@@ -505,21 +658,51 @@ class Library {
       stat = null;
     }
     if (stat && !stat.isDirectory()) throw new Error('保存路径不是文件夹');
-    fs.mkdirSync(parentDir, { recursive: true });
+    try {
+      fs.mkdirSync(parentDir, { recursive: true });
+    } catch (err) {
+      throw new Error(`无法创建或访问书稿保存目录：${parentDir}（${err.message}）`);
+    }
     const folderName = sanitizeFileName(title || '未命名书稿');
     const folderPath = uniqueFolderPath(parentDir, folderName);
     const bookId = createId('b');
-    const store = await BookStore.create({
-      folderPath,
-      bookId,
-      title,
-      template: options.template === 'short' ? 'short' : 'long',
-      coverSourcePath: options.coverSourcePath || null,
-    });
-    this.cache.set(bookId, { folderPath, store });
-    this._register(bookId, folderPath);
-    const opened = this.openBook(bookId);
-    return opened;
+    try {
+      const store = await BookStore.create({
+        folderPath,
+        bookId,
+        title,
+        template: options.template === 'short' ? 'short' : 'long',
+        coverSourcePath: options.coverSourcePath || null,
+      });
+      this.cache.set(bookId, { folderPath, store });
+      this._register(bookId, folderPath);
+      return await this.openBook(bookId);
+    } catch (err) {
+      // 任何一步失败都完整回滚，避免留下“文件夹已建但登记失败”的半成品卡住后续创建
+      this._closeCache(bookId);
+      let settingsChanged = false;
+      try {
+        run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [bookId]);
+        if (this.settings && this.settings.lastOpenedBookId === bookId) {
+          this.settings.lastOpenedBookId = '';
+          settingsChanged = true;
+        }
+      } catch (_) {
+        // ignore
+      }
+      try {
+        if (settingsChanged) this._saveSettings();
+        else this._persistGlobal();
+      } catch (_) {
+        // ignore
+      }
+      try {
+        if (fs.existsSync(folderPath)) fs.rmSync(folderPath, { recursive: true, force: true });
+      } catch (_) {
+        // ignore
+      }
+      throw err;
+    }
   }
 
   openBook(bookId) {
@@ -549,6 +732,7 @@ class Library {
     const abs = path.resolve(folderPath);
     const dbFile = path.join(abs, '.meta', 'book.sqlite');
     if (!fs.existsSync(dbFile)) throw new Error('所选文件夹不是文火书稿：缺少 .meta/book.sqlite');
+    await this.reconcileRegistry();
     const store = await BookStore.open(abs);
     const state = store.getState();
     const bookId = state.info.id;
@@ -557,20 +741,9 @@ class Library {
       store.close();
       throw new Error('该文件夹已登记为另一本书稿，无法重复导入');
     }
-    const byId = this._registryRow(bookId);
-    if (byId) {
-      this._closeCache(bookId);
-      run(this.db, 'UPDATE book_registry SET folder_path = ? WHERE book_id = ?', [abs, bookId]);
-    } else {
-      run(this.db, 'INSERT INTO book_registry (book_id, folder_path, added_at, last_opened_at) VALUES (?, ?, ?, ?)', [
-        bookId,
-        abs,
-        nowIso(),
-        null,
-      ]);
-    }
+    this._closeCache(bookId);
+    this._register(bookId, abs);
     this.cache.set(bookId, { folderPath: abs, store });
-    this._persistGlobal();
     return this.openBook(bookId);
   }
 
@@ -1122,6 +1295,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
     const absDest = path.resolve(String(destPath || ''));
     if (!destPath) throw new Error('缺少导出文件路径');
     fs.mkdirSync(path.dirname(absDest), { recursive: true });
+    await this.reconcileRegistry();
     const zip = new AdmZip();
     const books = [];
     const usedNames = new Set();
@@ -1257,7 +1431,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
         }
       }
 
-      this.pruneStaleRegistry();
+      await this.reconcileRegistry();
       const targetDir = path.resolve(String(this.settings.defaultSaveDir || this.defaultBooksDir));
       fs.mkdirSync(targetDir, { recursive: true });
       const booksRoot = path.join(root, 'books');
@@ -1516,7 +1690,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
       }
 
       // 创建真实书稿目录与局部库
-      this.pruneStaleRegistry();
+      await this.reconcileRegistry();
       const targetDir = path.resolve(String(this.settings.defaultSaveDir || this.defaultBooksDir));
       fs.mkdirSync(targetDir, { recursive: true });
       const baseName = sanitizeFileName(manifest.title || 'AI 书稿', 'AI 书稿');
@@ -1531,12 +1705,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
         volumes,
       });
       this.cache.set(bookId, { folderPath: destFolder, store });
-      run(this.db, 'INSERT INTO book_registry (book_id, folder_path, added_at, last_opened_at) VALUES (?, ?, ?, NULL)', [
-        bookId,
-        destFolder,
-        nowIso(),
-      ]);
-      this._persistGlobal();
+      this._register(bookId, destFolder);
       registeredId = bookId;
 
       if (importedTypes) await this.saveCardTypes(bookId, importedTypes);
@@ -1625,6 +1794,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
   async runAutoBackup() {
     if (!this.settings.autoBackup.enabled) return;
     const intervalMs = this.settings.autoBackup.intervalMinutes * 60 * 1000;
+    await this.reconcileRegistry();
     const rows = this._registryRows();
     for (const row of rows) {
       try {

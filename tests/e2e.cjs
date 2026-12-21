@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-070 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013）
+ * 服务需求：REQ-001 → REQ-071 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014）
  */
 'use strict';
 
@@ -98,6 +98,7 @@ async function waitWriter(page) {
 
   let app;
   let page;
+  let userDataDir = '';
 
   try {
     ({ app, page } = await launchApp());
@@ -106,8 +107,9 @@ async function waitWriter(page) {
 
     const boot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
     log('userData =', boot.paths.userDataDir);
+    userDataDir = boot.paths.userDataDir;
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.11.0');
+    assert.strictEqual(boot.version, '1.12.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -1151,6 +1153,71 @@ async function waitWriter(page) {
     );
     assert.strictEqual(afterRecreateBooks.filter((b) => b.title === dupTitle).length, 3, '重建后同名书稿应为 3 本');
     log('25. 外部删除后在原目录重新开同名书稿成功，复用原文件夹名且无重复登记');
+
+    // ===== V1.12.0 旧版登记编号失配自愈 + 外部删除后删除不再卡死 =====
+    const preMismatchBooks = await page.evaluate(() => window.wenhuo.invoke('books:list'));
+    const mismatchBook = preMismatchBooks.find((b) => b.folderPath === victimDir);
+    assert(mismatchBook, '应找到待模拟编号失配的书稿');
+    const legacyRegistryId = 'b_legacy_mismatch_001';
+    await app.close();
+
+    const { getSql } = require('../electron/services/db.cjs');
+    const SQL = await getSql();
+    const globalDbFile = path.join(userDataDir, 'library.sqlite');
+    assert.ok(fs.existsSync(globalDbFile), '全局库 library.sqlite 应存在');
+    const gdb = new SQL.Database(fs.readFileSync(globalDbFile));
+    const beforeRes = gdb.exec('SELECT book_id, folder_path FROM book_registry');
+    const beforeRows = beforeRes.length ? beforeRes[0].values : [];
+    assert(beforeRows.some((r) => r[0] === mismatchBook.id), '全局库应存在该书的登记行');
+    gdb.run('UPDATE book_registry SET book_id = ? WHERE book_id = ?', [legacyRegistryId, mismatchBook.id]);
+    const settingsRow = gdb.exec("SELECT value FROM app_settings WHERE key = 'settings'");
+    if (settingsRow.length && settingsRow[0].values.length) {
+      const settingsObj = JSON.parse(settingsRow[0].values[0][0]);
+      settingsObj.lastOpenedBookId = legacyRegistryId;
+      gdb.run("UPDATE app_settings SET value = ? WHERE key = 'settings'", [JSON.stringify(settingsObj)]);
+    }
+    fs.writeFileSync(globalDbFile, Buffer.from(gdb.export()));
+    gdb.close();
+
+    ({ app, page } = await launchApp());
+    await waitShelf(page);
+    await page.waitForSelector(`.book-card[data-book-id="${mismatchBook.id}"]`);
+    const afterRekey = await page.evaluate(() => window.wenhuo.invoke('books:list'));
+    assert(
+      afterRekey.some((b) => b.id === mismatchBook.id && b.folderPath === victimDir),
+      '自愈后书架卡片应改用书稿内部真实编号'
+    );
+    const rekeyBoot = await page.evaluate(() => window.wenhuo.invoke('app:bootstrap'));
+    assert.strictEqual(rekeyBoot.settings.lastOpenedBookId, mismatchBook.id, '「上次打开」应随登记编号一起改绑');
+    log('26. 旧版登记编号失配（registry.book_id ≠ book_info.id）：启动自愈改绑，卡片与登记编号一致');
+
+    // 自愈后再从外部删除文件夹，书架右键删除必须成功移除卡片
+    fs.rmSync(victimDir, { recursive: true, force: true });
+    assert.ok(!fs.existsSync(victimDir));
+    await app.evaluate(({ dialog }) => {
+      global.__wenhuoDeleteDialog = null;
+      dialog.showMessageBox = async (_win, opts) => {
+        global.__wenhuoDeleteDialog = opts;
+        return { response: 1 };
+      };
+    });
+    const mismatchCard = page.locator(`.book-card[data-book-id="${mismatchBook.id}"]`);
+    await mismatchCard.click({ button: 'right' });
+    await page.waitForSelector('.context-menu');
+    await page.click('.context-menu .menu-item:has-text("删除")');
+    await waitFor(async () => {
+      const t = (await page.locator('.toast').textContent().catch(() => '')) || '';
+      return t.includes('书稿文件夹已不存在，已从书架移除记录');
+    }, 8000);
+    const mismatchDialog = await app.evaluate(() => global.__wenhuoDeleteDialog);
+    assert(mismatchDialog && mismatchDialog.title === '移除失效书稿记录', '编号失配书稿外部删除后应弹出移除失效记录确认');
+    await waitFor(async () => (await mismatchCard.count()) === 0, 8000);
+    const afterMismatchDelete = await page.evaluate(() => window.wenhuo.invoke('books:list'));
+    assert(
+      !afterMismatchDelete.some((b) => b.id === mismatchBook.id || b.folderPath === victimDir),
+      '失配书稿外部删除后应能彻底从书架移除'
+    );
+    log('27. 编号失配自愈后外部删除文件夹：删除成功、卡片消失、无残留登记');
 
     await page.screenshot({ path: path.join(E2E_DIR, '05-writer-after-relaunch.png') });
     await app.close();

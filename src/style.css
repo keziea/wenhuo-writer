@@ -668,6 +668,11 @@ a {
   background: var(--bg-hover);
 }
 
+.badge.broken {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
 .tag {
   display: inline-flex;
   align-items: center;

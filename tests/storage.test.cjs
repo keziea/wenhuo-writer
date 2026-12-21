@@ -2,7 +2,7 @@
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、卷纲与章纲、快照回滚、
  * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014
  */
 'use strict';
 
@@ -1151,6 +1151,101 @@ test('V1.11.0 外部删除容错与重名自动编号：失效登记自动清理
     assert.equal(lib.getRegistryEntry(broken.info.id), null, '元数据丢失的书稿登记应被移除');
     const broken2 = await lib.createBook({ title: '元数据丢失测试', template: 'short', parentDir });
     assert.equal(path.basename(lib.getRegistryEntry(broken2.info.id).folder_path), '元数据丢失测试002');
+  } finally {
+    lib.close();
+  }
+});
+
+test('V1.12.0 登记编号失配自愈、删除兜底与开新书加固：内部编号优先、损坏占位可删、保留名规避与失败回滚', async () => {
+  const { lib, root } = await makeLibrary();
+  const { getSql } = require('../electron/services/db.cjs');
+  const rewriteBookId = async (bookDir, nextId) => {
+    const dbFile = path.join(bookDir, '.meta', 'book.sqlite');
+    const SQL = await getSql();
+    const db = new SQL.Database(fs.readFileSync(dbFile));
+    db.run('UPDATE book_info SET id = ?', [nextId]);
+    fs.writeFileSync(dbFile, Buffer.from(db.export()));
+    db.close();
+  };
+
+  try {
+    const parentDir = path.join(root, 'books-v112');
+
+    // 1. 用户真实故障态：旧版外部删夹后同路径重建，registry.book_id 与 book_info.id 失配
+    const first = await lib.createBook({ title: '编号失配测试', template: 'short', parentDir });
+    const legacyId = first.info.id;
+    const folderPath = lib.getRegistryEntry(legacyId).folder_path;
+    await lib.openBook(legacyId);
+    assert.equal(lib.getSettings().lastOpenedBookId, legacyId);
+    await rewriteBookId(folderPath, 'b_actual_new_001');
+
+    const books = await lib.listBooks();
+    const listed = books.find((b) => b.folderPath === folderPath);
+    assert.ok(listed, '失配书稿仍应出现在书架');
+    assert.equal(listed.id, 'b_actual_new_001', '书架卡片编号应使用书稿内部真实编号');
+    assert.equal(lib.getRegistryEntry(legacyId), null, '旧编号登记应被改绑清理');
+    assert.equal(lib.getRegistryEntry('b_actual_new_001').folder_path, folderPath, '新编号登记应指向原文件夹');
+    assert.equal(lib.getSettings().lastOpenedBookId, 'b_actual_new_001', '上次打开编号应随改绑更新');
+    assert.equal((await lib.openBook('b_actual_new_001')).info.id, 'b_actual_new_001');
+
+    // 外部删除文件夹后清理登记：forgetBook 不依赖登记行是否存在，绝不抛错
+    fs.rmSync(folderPath, { recursive: true, force: true });
+    assert.doesNotThrow(() => lib.forgetBook('b_actual_new_001', folderPath));
+    assert.equal(lib.getRegistryEntry('b_actual_new_001'), null);
+    assert.equal(lib.getSettings().lastOpenedBookId, '');
+    assert.doesNotThrow(() => lib.forgetBook('b_ghost_not_exist', ''), '删除不存在的登记不能抛错');
+
+    // 2. 未刷新书架就被旧卡片唤起：getBook 自愈改绑并提示刷新后重开，而不是“不在书库中”卡死
+    const second = await lib.createBook({ title: '自愈测试', template: 'short', parentDir });
+    const oldId2 = second.info.id;
+    const dir2 = lib.getRegistryEntry(oldId2).folder_path;
+    await rewriteBookId(dir2, 'b_actual_new_002');
+    lib._closeCache(oldId2);
+    await assert.rejects(
+      () => lib.getBook(oldId2),
+      (err) => err && err.code === 'BOOK_ID_REKEYED'
+    );
+    assert.equal(lib.getRegistryEntry(oldId2), null);
+    assert.equal(lib.getRegistryEntry('b_actual_new_002').folder_path, dir2);
+    assert.equal((await lib.openBook('b_actual_new_002')).info.id, 'b_actual_new_002');
+
+    // 3. 元数据损坏的书稿显示为可删除占位卡片，而不是从书架静默消失后删不掉
+    const third = await lib.createBook({ title: '损坏占位测试', template: 'short', parentDir });
+    const brokenId = third.info.id;
+    const brokenDir = lib.getRegistryEntry(brokenId).folder_path;
+    lib._closeCache(brokenId);
+    fs.writeFileSync(path.join(brokenDir, '.meta', 'book.sqlite'), 'not a sqlite database');
+    const brokenCard = (await lib.listBooks()).find((b) => b.id === brokenId);
+    assert.ok(brokenCard && brokenCard.broken === true, '损坏书稿应显示为可删除占位卡片');
+    assert.equal(brokenCard.folderPath, brokenDir);
+    lib.forgetBook(brokenId, brokenDir);
+    assert.equal(lib.getRegistryEntry(brokenId), null);
+    assert.ok(!(await lib.listBooks()).some((b) => b.id === brokenId));
+
+    // 4. Windows 保留设备名不再导致建夹失败；目录是文件时给出明确报错
+    const reserved = await lib.createBook({ title: 'CON', template: 'short', parentDir });
+    assert.equal(path.basename(lib.getRegistryEntry(reserved.info.id).folder_path), 'CON_');
+    assert.equal(reserved.info.title, 'CON');
+    const nul = await lib.createBook({ title: 'nul.txt', template: 'short', parentDir });
+    assert.equal(path.basename(lib.getRegistryEntry(nul.info.id).folder_path), 'nul.txt_');
+    const parentIsFile = path.join(root, 'not-a-dir');
+    fs.writeFileSync(parentIsFile, 'x');
+    await assert.rejects(
+      () => lib.createBook({ title: '失败测试', template: 'short', parentDir: parentIsFile }),
+      /保存路径不是文件夹/
+    );
+
+    // 5. 开新书失败完整回滚：封面格式不合法时不能留下空文件夹占住书名
+    const badCover = path.join(root, 'bad-cover.txt');
+    fs.writeFileSync(badCover, 'x');
+    await assert.rejects(
+      () => lib.createBook({ title: '回滚测试', template: 'short', parentDir, coverSourcePath: badCover }),
+      /仅支持 PNG/
+    );
+    assert.ok(!fs.existsSync(path.join(parentDir, '回滚测试')), '失败后不应残留半成品书稿文件夹');
+    assert.ok(!(await lib.listBooks()).some((b) => b.title === '回滚测试'), '失败后书架不应残留登记');
+    const retry = await lib.createBook({ title: '回滚测试', template: 'short', parentDir });
+    assert.equal(path.basename(lib.getRegistryEntry(retry.info.id).folder_path), '回滚测试', '回滚后同名开新书应使用原名');
   } finally {
     lib.close();
   }

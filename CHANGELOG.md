@@ -2,6 +2,27 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.12.0] — 2026-12-21
+
+书稿登记编号失配自愈、删除无条件兜底与建书链路全面加固。按 ADR-0014 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿文件格式与快捷键，不新增任何联网或 AI 能力。
+
+### 新增
+
+- **登记编号失配自愈**：`library.cjs` 新增 `readBookInfoIdFromFolder`、`pathKey`、`reconcileRegistry`（`pruneStaleRegistry` 保留为别名）：逐行校验 `book_registry`——文件夹或 `.meta/book.sqlite` 不存在时 `_dropRegistrationRow` 清理登记、关闭缓存并清掉相关 `lastOpenedBookId`；库可读时读取 `book_info.id`，与登记 `book_id` 不一致时 `_rekeyRegistration` 清理同路径/同编号冲突登记后按内部编号重建登记并同步 `lastOpenedBookId`（解决用户真实机器上「书架卡片 id 取内部编号、注册表却存旧编号导致删除报『书稿不在书库中』」的根因）；元数据损坏或缺少 `book_info` 时保留登记并由 `listBooks` 返回 `broken:true`、`brokenReason` 的 `_fallbackSummary` 占位卡；末尾清理孤儿 `lastOpenedBookId`。`listBooks`/`createBook`/`importBookFolder`/`importAllData`/`importAiTemplate`/`exportAllData`/`runAutoBackup` 均接入自愈；`getBook` 发现内部编号失配时关闭连接、重绑登记并抛 `code='BOOK_ID_REKEYED'`。
+- **`forgetBook` 与删除兜底**：`library.cjs` 新增 `forgetBook(bookId, folderPath)` 按书稿编号与文件夹路径删除全部关联登记、关闭内存缓存、清「上次打开」，登记不存在也不抛错；`unregisterBook` 改为调用它；`_register` 在同路径残留其他编号旧登记时关闭旧缓存并替换删除，不再撞 `folder_path UNIQUE`。`main.cjs` 重写 `confirmDeleteBook(bookId)`：先取初始登记再 `reconcileRegistry`；无文件夹路径的幽灵卡直接 `forgetBook` 返回 `{deleted:true, missing:true, orphan:true}`；文件夹不存在弹「移除失效书稿记录」确认（取消 / 从书架移除，`response===1`）后 `forgetBook` 返回 missing；文件夹存在时 `getBook` 取标题失败则用文件夹名兜底，确认后 `shell.trashItem`（失败但目录已消失按缺失清理；回收站不可用则二次弹窗「永久删除书稿文件夹」确认后 `fs.rmSync(folderPath,{recursive:true,force:true})`，返回 `{deleted:true, permanent:true, incomplete}`）；成功路径统一 `forgetBook`。不论外部文件夹存在与否，点删除都能删掉。
+- **新建书稿链路加固**：`sanitizeFileName` 对 Windows 保留设备名 `CON/PRN/AUX/NUL/COM1-9/LPT1-9`（含带扩展名写法）末尾追加 `_` 并二次去除尾部点空格；`createBook` 前置自愈、父目录为文件时报「保存路径不是文件夹」、`fs.mkdirSync` 失败包装中文错误，从 `BookStore.create` 到 `openBook` 全程 try/catch 失败回滚（关闭缓存、删除登记、清上次打开、删除本次新建文件夹），不留占名半成品；`importBookFolder`、`importAiTemplate` 统一改用 `_register` 登记。
+- **前端与视觉**：`api.ts` `BookSummary` 增 `broken?`/`brokenReason?`，`deleteBook` 返回类型增 `orphan?`/`permanent?`；`ShelfView.vue` 窗口重新聚焦 250ms 防抖自动刷新书架（弹窗/右键菜单打开时不刷），删除失败时也先 `refreshBooks()` 再提示，成功 toast 区分失效移除 / 永久删除 / 移入回收站，点击损坏卡片提示「这本书稿的元数据无法读取，请右键删除或从备份恢复」；`BookCard.vue`、`BookRow.vue` 对 `broken` 显示「无法读取」徽章与「右键可删除，或从备份恢复」提示；`style.css` 新增 `.badge.broken`（`--danger`/`--danger-soft`）。
+- **规范与文档**：新增 `docs/L0_宪法/adr/ADR-0014-书稿登记失配自愈与删除兜底.md`；新增 REQ-071 / FEAT-058，扩写 REQ-013 删除验收；`10` 扩至 71 条需求、`11` 扩至 58 条功能、`12` 新增 V1.12 段；`00` 关联同步 V1.12.0，`01` 升 1.8 新增 TERM-46「登记编号失配」、TERM-47「损坏占位卡片」；`21` 升 1.10 同步保留设备名、`reconcileRegistry`/`forgetBook` 与失配重绑语义（DDL/schema 未变）；同步 20/22/23/30/31、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX，重渲染 V1.12.0 下载卡片。
+
+### 修复
+
+- **外部删除书稿文件夹后软件内删除失败 / 删不掉 / 同目录建不了新书**：修复用户下载 V1.11.0 后仍复现的问题。根因是旧版本重建书稿时用新内部编号覆盖了登记或遗留孤儿 `lastOpenedBookId`，书架卡片按内部 `book_info.id` 删除时注册表按旧 `book_id` 查不到而抛「书稿不在书库中」；同时同路径旧登记残留在 `createBook` 登记时触发 `book_registry.folder_path UNIQUE` 冲突，造成原目录无法新建同名书稿并遗留半成品文件夹。现删除先自愈重绑、再按编号+路径无条件清理；建书前先自愈并用替换式登记，失败完整回滚，原目录可正常新建（有残留同名文件夹时自动编号 `002`/`003`…）。
+
+### 验证
+
+- `node --test tests\storage.test.cjs` 15/15 通过（新增第 15 项：登记 `book_id` 与 `book_info.id` 失配后 `listBooks` 重绑且 `lastOpenedBookId` 同步、`getBook` 自愈抛 `BOOK_ID_REKEYED`、`forgetBook` 对不存在登记不抛错、损坏 `book.sqlite` 返回 `broken:true` 占位卡、`CON`/`nul.txt` 保留名建夹为 `CON_`/`nul.txt_`、父目录为文件报「保存路径不是文件夹」、封面非法建书失败回滚后无残留且同名重试复用原名）；`node tests/e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误；版本断言 1.12.0；新增步骤 26 登记编号失配自愈：关闭应用后直接改写 `.e2e/userdata/library.sqlite` 将某书登记 `book_id` 改为 `b_legacy_mismatch_001` 并改 `lastOpenedBookId`，重启断言自愈改绑；步骤 27 外部删除后删除兜底：`rmSync` 删夹后右键删除弹「移除失效书稿记录」、提示「书稿文件夹已不存在，已从书架移除记录」、卡片消失、`books:list` 无残留）；`npx vite build` 成功（156 modules，`index 248.07 kB / gzip 78.60 kB`、`editor 226.88 kB`、`vue 78.89 kB`、`vendor 102.08 kB`、CSS 130.25 kB，无 >500 kB 告警）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（版本断言 1.12.0）。
+- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.12.0`；`release\win-unpacked` 312,407,116 B（约 297.9 MB，24 个文件）；`Wenhuo-Setup-1.12.0.exe` 95,839,438 B（约 95.8 MB，SHA-256 `9a637f9bafdd81a58270c3c1c27c6d0acd17fe46b0e9c8bcfa9b5c0f8e3c6396`）；`Wenhuo-1.12.0-Portable.7z` 78,799,561 B（约 78.8 MB，顶层 `Wenhuo-1.12.0-Portable/`，24 个文件，SHA-256 `af5f5c5dc2c5eb2e32e4e95128898eb30a91043f5d518995ccf1ac6902272646`）；重渲染 V1.12.0 下载卡片；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.12.0` 双附件上传（上传前清理 `v1.6.0` 旧附件释放配额）。
+
 ## [1.11.0] — 2026-12-21
 
 书稿重名自动编号与外部删除容错。按 ADR-0013 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿文件格式与快捷键，不新增任何联网或 AI 能力。

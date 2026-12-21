@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069、REQ-070；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056、FEAT-057
+ * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069、REQ-070、REQ-071；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056、FEAT-057、FEAT-058；依据：ADR-0013、ADR-0014
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type BookStatus, type BookSummary } from '../api';
@@ -50,13 +50,28 @@ function onShelfKeydown(e: KeyboardEvent) {
   }
 }
 
+let focusTimer: number | null = null;
+
+function onWindowFocus() {
+  if (showNewBook.value || showSettings.value || showDataTransfer.value || showAiTemplate.value || metaModal.value || menu.value) return;
+  if (focusTimer !== null) window.clearTimeout(focusTimer);
+  focusTimer = window.setTimeout(() => {
+    focusTimer = null;
+    if (!menu.value && !showNewBook.value && !metaModal.value) void store.refreshBooks();
+  }, 250);
+}
+
 onMounted(() => {
   if (!store.bootstrapped && !store.booting) void store.bootstrap();
   window.addEventListener('keydown', onShelfKeydown);
+  // 从资源管理器等外部位置回到文火时自动刷新书架：外部删掉的书稿文件夹/残留记录会自动清理
+  window.addEventListener('focus', onWindowFocus);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onShelfKeydown);
+  window.removeEventListener('focus', onWindowFocus);
+  if (focusTimer !== null) window.clearTimeout(focusTimer);
 });
 
 const activeBooks = computed(() => store.books.filter((b) => !b.archived));
@@ -142,6 +157,10 @@ async function handleMenu(id: string) {
   menu.value = null;
   try {
     if (id === 'open') {
+      if (book.broken) {
+        toast.error('这本书稿的元数据无法读取，请右键删除或从备份恢复');
+        return;
+      }
       await store.openBookById(book.id);
     } else if (id === 'rename') {
       metaModal.value = { book, focus: 'title' };
@@ -166,10 +185,18 @@ async function handleMenu(id: string) {
       const res = await api.deleteBook(book.id);
       if (res.deleted) {
         await store.refreshBooks();
-        toast.success(res.missing ? '书稿文件夹已不存在，已从书架移除记录' : '书稿文件夹已移入系统回收站');
+        toast.success(
+          res.missing
+            ? '书稿文件夹已不存在，已从书架移除记录'
+            : res.permanent
+              ? '书稿文件夹已永久删除'
+              : '书稿文件夹已移入系统回收站'
+        );
       }
     }
   } catch (err) {
+    // 删除失败时也刷新一次书架，确保登记已变化/已清理的卡片不会继续卡在界面上
+    if (id === 'delete') await store.refreshBooks();
     toast.error(err instanceof Error ? err.message : String(err));
   }
 }

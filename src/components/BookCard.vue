@@ -51,7 +51,8 @@ function openMenu(e: MouseEvent) {
         <span class="cover-spine" aria-hidden="true" />
       </template>
       <span v-if="props.book.archived" class="cover-flag">已归档</span>
-      <span class="cover-status badge" :class="props.book.status">{{ statusLabel(props.book.status) }}</span>
+      <span v-if="props.book.broken" class="cover-status badge broken">无法读取</span>
+      <span v-else class="cover-status badge" :class="props.book.status">{{ statusLabel(props.book.status) }}</span>
       <button class="cover-more icon-btn sm" type="button" title="更多操作" @click="openMenu">
         <Icon name="more" :size="16" />
       </button>
@@ -60,12 +61,18 @@ function openMenu(e: MouseEvent) {
     <div class="card-body">
       <h3 class="card-title" :class="{ untitled: !props.book.title }">{{ title }}</h3>
       <div class="card-meta">
-        <span>{{ formatWords(props.book.totalWords) }}</span>
-        <i aria-hidden="true" />
-        <span class="time">{{ formatDateTime(props.book.lastEditedAt) }}</span>
+        <template v-if="props.book.broken">
+          <span>元数据无法读取</span>
+        </template>
+        <template v-else>
+          <span>{{ formatWords(props.book.totalWords) }}</span>
+          <i aria-hidden="true" />
+          <span class="time">{{ formatDateTime(props.book.lastEditedAt) }}</span>
+        </template>
       </div>
       <div class="card-tags">
-        <template v-if="props.book.tags.length">
+        <span v-if="props.book.broken" class="card-no-tag">右键可删除，或从备份恢复</span>
+        <template v-else-if="props.book.tags.length">
           <span v-for="tag in props.book.tags.slice(0, 2)" :key="tag" class="tag">{{ tag }}</span>
           <span v-if="props.book.tags.length > 2" class="tag more">+{{ props.book.tags.length - 2 }}</span>
         </template>
