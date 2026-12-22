@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-058、REQ-064、REQ-065；对应功能：FEAT-045、FEAT-051、FEAT-052（界面线性图标，含 outline 章纲与 graph 关系图谱图标）
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-072；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-059（界面线性图标，含 outline 章纲、graph 关系图谱与 link 跨类型关联图标；ADR-0015）
  */
 import { computed } from 'vue';
 

@@ -4,7 +4,7 @@
 |---|---|
 | 更新日期 | 2026-12-22 |
 | 当前版本 | 文火 V1.13.0（`package.json`：`1.13.0`） |
-| 当前阶段 | V1.13.0 打开书稿流畅度升级与设定卡片跨类型关联跳转（FEAT-059 / REQ-072 / ADR-0015）：`openBookById` 只等状态与当前章即切写作页，设定/灵感经 `books:aux` 后台单次加载；卡片目录、登记校验与封面按文件指纹缓存；同名跨类型关联按字段类型线索等优先级消歧并支持括号类型提示、文中提及/反向提及跳转与跨类型「关联」选择器；不改 schema、文件格式与快捷键；代码、回归、文档、双形态打包与 Gitee 发行版同步完成 |
+| 当前阶段 | V1.13.0 打开书稿流畅度升级与设定卡片跨类型关联跳转（FEAT-059 / REQ-072 / ADR-0015）：`openBookById` 只等状态与当前章即切写作页，设定/灵感经 `books:aux` 后台单次加载；卡片目录、登记校验与封面按文件指纹缓存；同名跨类型关联按字段类型线索等优先级消歧并支持括号类型提示、文中提及/反向提及跳转与跨类型「关联」选择器；不改 schema、文件格式与快捷键；代码、回归、文档、双形态打包与 Gitee 发行版、GitHub 公开镜像同步完成 |
 | 阻塞项 | 无 |
 
 ## 1. 编号完成情况
@@ -53,8 +53,9 @@
 | 安装包打包 | `npm run dist`（镜像变量 + `build/installer.nsh`） | 成功，`Wenhuo-Setup-1.13.0.exe` 95,842,987 B（约 95.8 MB），SHA-256 `f5cb46145ba13369de9ea01beed369504683c4afc7d6d184173569bbd261617e` | `release\Wenhuo-Setup-1.13.0.exe` |
 | 绿色便携包 | `release\portable-stage-1.13.0\Wenhuo-1.13.0-Portable`（复制自 `win-unpacked`，去 `debug.log`），预建 `_tmp` 后以 7za 最高压缩 | 成功，`Wenhuo-1.13.0-Portable.7z` 78,802,499 B（约 78.8 MB），顶层 `Wenhuo-1.13.0-Portable/`，24 个文件，SHA-256 `8a493775f1c396b49c3277c885cc5aaa9b3685eeac7fe28910f43c87f2e5d616` | `release\Wenhuo-1.13.0-Portable.7z` |
 | 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 5 步 `ALL PASSED`（版本断言 1.13.0，0 页面错误） | 第 1–5 步日志 |
-| 仓库清洁审计 | `npm run check:repo`（`GIT_EXE` 指向便携 MinGit） | 待发布前执行 | 命令行输出 |
-| Gitee 公开发布 | 公开仓库 + 发行版 v1.13.0 | 待发布后回填 | 发行版双附件 |
+| 仓库清洁审计 | `npm run check:repo`（`GIT_EXE` 指向便携 MinGit） | `PASS`（提交前审计：跟踪 126 文件、未跟踪 1 文件即 ADR-0015、历史路径 126 条） | 命令行输出 |
+| Gitee 公开发布 | 公开仓库 + 发行版 v1.13.0（release id `1493937`） | 已完成：上传前清理 `v1.7.0`（release id `1468561`）旧附件释放 1 GiB 配额；`Wenhuo-Setup-1.13.0.exe`（附件 id `4283309`，95,842,987 B）与 `Wenhuo-1.13.0-Portable.7z`（附件 id `4283343`，78,802,499 B）上传成功，双附件直链下载复核 SHA-256 与本地一致 | 发行版双附件 `https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.13.0` |
+| GitHub 公开镜像 | 公开仓库 `keziea/wenhuo-writer` + 发行版 v1.13.0（release id `492378853`） | 已完成：推送 `master` 与 `v1.13.0` tag；双附件经 `curl` 二进制上传，API 返回大小与 `digest` 均与本地 SHA-256 一致 | `https://github.com/keziea/wenhuo-writer/releases/tag/v1.13.0` |
 
 > 说明：上表为本轮最终构建后的实际执行结果；历史安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.13.0.exe` 与 `Wenhuo-1.13.0-Portable.7z`。
 
@@ -63,7 +64,7 @@
 1. 设计与规范：新增 `ADR-0015-打开书稿流畅度与设定跨类型关联.md`（背景、真实 303 卡书稿根因、备选、最终选择、影响面、回滚、已实现/未实现）；新增 REQ-072 / FEAT-059，修订 REQ-065 关联口径；`01_术语表.md` 升 1.9 新增 TERM-48/49；`21` DDL/schema 与文件格式未变，无需改 `21`。
 2. 后端：`library.cjs` 新增 `_cardsCache`/`_readCardsFromDir`/`_forgetCardCacheFile`/`_verifyCache`/`_readInfoIdForRegistry`/`loadBookAux`，`listCardTypes` 复用卡片缓存，`openBook`/`reconcileRegistry` 单次落盘，`getBook` 用 `BookStore.getInfoId`；`bookStore.cjs` 新增 `getInfoId` 与封面 `_coverCache`；`main.cjs` 新增 `books:aux` IPC（头注补 REQ-072/FEAT-059/ADR-0015）。
 3. 前端：`stores/app.ts` 打开书稿分层加载与后台辅助数据、`auxLoading`/`auxLoadError`/`ensureAuxLoaded`/序号防串书、`clearCurrentBook` 复位；`api.ts` 新增 `BookAuxData`/`loadBookAux`；`AuxPanel.vue` 载入/错误态、重试与 `content-visibility`、打开编辑前确保数据；`cardRelations.ts` 统一消歧与文中提及/反向提及函数；`CardDetailModal.vue` 预计算字段链接并显示文中提及与反向提及；`CardEditorModal.vue` 跨类型「关联」选择器；`Icon.vue` 新增 `link` 图标。
-4. 回归与发布：`npx vite build` 成功（156 modules，index 255.99 kB / gzip 81.09 kB）；`node --test tests\storage.test.cjs` 16/16；`node tests\e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误，新增步骤 28）；`node tests\smoke-packaged.cjs` 5 步 `ALL PASSED`；`npm run check:repo` 输出 `PASS`；安装版与绿色便携版生成并上传 Gitee 发行版 `v1.13.0`（上传前清理 `v1.7.0` 旧附件）。
+4. 回归与发布：`npx vite build` 成功（156 modules，index 255.99 kB / gzip 81.09 kB）；`node --test tests\storage.test.cjs` 16/16；`node tests\e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误，新增步骤 28）；`node tests\smoke-packaged.cjs` 5 步 `ALL PASSED`；`npm run check:repo` 输出 `PASS`；安装版与绿色便携版生成并上传 Gitee 发行版 `v1.13.0`（上传前清理 `v1.7.0` 旧附件，双附件下载复核 SHA-256 一致），并同步推送 GitHub 公开镜像 `keziea/wenhuo-writer` 与发行版双附件（API digest 与本地 SHA-256 一致）。
 5. 文档与素材：重渲染 V1.13.0 下载卡片；同步 README、CHANGELOG、AGENTS、KNOWN_ISSUES、docs/INDEX 与 00/01/10/11/12/20/22/23/30；`21`/`31` 经核对无需改动。
 
 ## 6. 任务清单状态

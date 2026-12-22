@@ -27,7 +27,7 @@
 ### 验证
 
 - `node --test tests\storage.test.cjs` 16/16 通过（新增第 16 项：卡片缓存、外部改动/删除感知、`loadBookAux`、登记校验缓存指纹失效与重绑、`getInfoId`）；`node tests/e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误；新增步骤 28：设定跨类型消歧跳转、文中提及跳转、跨类型关联选择器与 `books:aux`）；`npx vite build` 成功（156 modules，`index 255.99 kB / gzip 81.09 kB`、`editor 226.88 kB`、`vue 78.89 kB`、`vendor 102.08 kB`、CSS 133.60 kB，无 >500 kB 告警）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（版本断言 1.13.0）。
-- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.13.0`；`Wenhuo-Setup-1.13.0.exe`、`Wenhuo-1.13.0-Portable.7z` 与 `release\win-unpacked` 体积/SHA-256 见 README 与 `PROGRESS.md`；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.13.0` 双附件上传（上传前清理最早 `v1.7.0` 发行版二进制附件释放配额）。
+- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.13.0`；`Wenhuo-Setup-1.13.0.exe`、`Wenhuo-1.13.0-Portable.7z` 与 `release\win-unpacked` 体积/SHA-256 见 README 与 `PROGRESS.md`；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.13.0` 双附件上传（上传前清理最早 `v1.7.0` 发行版二进制附件释放配额，直链下载复核 SHA-256 一致），并同步发布 GitHub 公开镜像 `keziea/wenhuo-writer` 与 `v1.13.0` 发行版双附件（API digest 与本地 SHA-256 一致）。
 
 ## [1.12.0] — 2026-12-21
 
