@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069、REQ-070；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056、FEAT-057；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012、ADR-0013
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069、REQ-070、REQ-072；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056、FEAT-057、FEAT-059；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012、ADR-0013、ADR-0015
  */
 'use strict';
 
@@ -582,6 +582,7 @@ function registerIpc() {
   );
 
   // ---- 设定 / 灵感 / 拖入导入 ----
+  handle('books:aux', async ({ bookId }) => library.loadBookAux(requireString(bookId, '书稿编号')));
   handle('cards:list', async ({ bookId }) => library.listCards(requireString(bookId, '书稿编号')));
   handle('cards:save', async ({ bookId, card }) => library.saveCard(requireString(bookId, '书稿编号'), card || {}));
   handle('cards:saveBatch', async ({ bookId, cards }) =>

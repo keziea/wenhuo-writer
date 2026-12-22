@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-065；对应功能：FEAT-052（设定卡片详情：字段依次排列、关联可点击跳转、地点上下级展示）
- * 依据：ADR-0008
+ * 服务需求：REQ-065、REQ-072；对应功能：FEAT-052、FEAT-059（设定卡片详情：字段关联跳转、同名消歧、文中提及跳转、地点上下级展示）
+ * 依据：ADR-0008、ADR-0015
  */
 import { computed } from 'vue';
 import type { SettingCard } from '../api';
-import { buildCardRelations, relationTargetsForField } from '../utils/cardRelations';
+import { buildCardFieldLinks, buildCardRelations, findMentioningCards } from '../utils/cardRelations';
 import { typeColorKey } from '../utils/cardTemplates';
 import Modal from './Modal.vue';
 import Icon from './Icon.vue';
@@ -30,10 +30,13 @@ const children = computed(() => relations.value.children.get(props.card.id) || [
 const unresolved = computed(() => relations.value.unresolvedKeys.get(props.card.id) || []);
 const cardById = computed(() => new Map(props.allCards.map((c) => [c.id, c])));
 const parentEdge = computed(() => relations.value.parent.get(props.card.id) || null);
-
-function targetsForKey(key: string, value: string) {
-  return relationTargetsForField(props.card, key, value, props.allCards);
-}
+const fieldLinks = computed(() => buildCardFieldLinks(props.card, props.allCards, relations.value));
+const incomingMentions = computed(() => {
+  const explicitIncoming = new Set<string>();
+  for (const e of incoming.value) explicitIncoming.add(e.fromId);
+  for (const e of children.value) explicitIncoming.add(e.fromId);
+  return findMentioningCards(props.card, props.allCards, explicitIncoming);
+});
 
 function targetKind(id: string) {
   return cardById.value.get(id)?.kind || '';
@@ -66,13 +69,28 @@ function targetKind(id: string) {
           </div>
           <div class="detail-value">
             <div class="detail-text">{{ f.value || '—' }}</div>
-            <div v-if="targetsForKey(f.key, f.value).length" class="field-links">
+            <div v-if="fieldLinks[idx]?.targets.length" class="field-links">
               <button
-                v-for="t in targetsForKey(f.key, f.value)"
+                v-for="t in fieldLinks[idx].targets"
                 :key="t.id"
                 class="jump-chip"
                 type="button"
-                :title="`跳转到「${t.title}」`"
+                :title="`跳转到${t.kind}设定「${t.title}」`"
+                @click="emit('jump', t.id)"
+              >
+                <span class="jump-kind">{{ t.kind }}</span>
+                <span class="jump-name">{{ t.title }}</span>
+                <Icon name="chevron-right" :size="12" />
+              </button>
+            </div>
+            <div v-if="fieldLinks[idx]?.mentions.length" class="field-links mention-links">
+              <span class="mention-label">文中提及</span>
+              <button
+                v-for="t in fieldLinks[idx].mentions"
+                :key="`m-${t.id}`"
+                class="jump-chip mention"
+                type="button"
+                :title="`文中提及：跳转到${t.kind}设定「${t.title}」`"
                 @click="emit('jump', t.id)"
               >
                 <span class="jump-kind">{{ t.kind }}</span>
@@ -85,7 +103,10 @@ function targetKind(id: string) {
       </div>
       <div v-else class="detail-empty">这张卡片还没有字段，点右下角「编辑卡片」补充。</div>
 
-      <section v-if="outgoing.length || incoming.length || children.length || unresolved.length" class="relation-section">
+      <section
+        v-if="outgoing.length || incoming.length || incomingMentions.length || children.length || unresolved.length"
+        class="relation-section"
+      >
         <h3 class="section-title">关联与跳转</h3>
 
         <div v-if="parentEdge" class="relation-row">
@@ -149,6 +170,24 @@ function targetKind(id: string) {
           </div>
         </div>
 
+        <div v-if="incomingMentions.length" class="relation-group">
+          <div class="relation-label">正文中被以下卡片提及（{{ incomingMentions.length }}）</div>
+          <div class="relation-pills">
+            <button
+              v-for="m in incomingMentions"
+              :key="`mention-in-${m.id}`"
+              class="relation-pill back mention"
+              type="button"
+              :title="`跳转到${m.kind}设定「${m.title}」`"
+              @click="emit('jump', m.id)"
+            >
+              <span class="pill-kind">{{ m.kind }}</span>
+              <span class="pill-name">{{ m.title }}</span>
+              <span class="pill-arrow">提及 {{ card.title }}</span>
+            </button>
+          </div>
+        </div>
+
         <div v-if="unresolved.length" class="relation-group warn">
           <div class="relation-label">尚未找到对应卡片的引用</div>
           <div v-for="(u, i) in unresolved" :key="i" class="unresolved-line">{{ u }}</div>
@@ -156,7 +195,7 @@ function targetKind(id: string) {
         </div>
       </section>
       <div v-else class="relation-empty">
-        这张卡片还没有关联。编辑卡片时，在字段里写另一张卡片的完整名称（如「所属势力：青灯宗」），保存后就会自动连线并可点击跳转。
+        这张卡片还没有关联。编辑卡片时，点字段右侧的「关联」按钮挑选已有卡片（可跨设定类型），或在字段里写另一张卡片的完整名称（如「所属势力：青灯宗」），保存后就会自动连线并可点击跳转。
       </div>
     </div>
 
@@ -293,6 +332,31 @@ function targetKind(id: string) {
 .jump-chip:hover {
   background: var(--accent-soft);
   border-color: var(--accent);
+}
+
+.jump-chip.mention {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--blue) 34%, var(--border));
+  background: var(--bg-panel);
+}
+
+.jump-chip.mention:hover {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, var(--bg-panel));
+}
+
+.mention-links {
+  align-items: center;
+}
+
+.mention-label {
+  font-size: 10.5px;
+  color: var(--text-faint);
+  letter-spacing: 0.03em;
+}
+
+.relation-pill.mention {
+  border-style: dashed;
 }
 
 .jump-kind {

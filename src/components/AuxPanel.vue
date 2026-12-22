@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-039、REQ-040、REQ-041、REQ-065；对应功能：FEAT-030、FEAT-031、FEAT-032、FEAT-052
- * 依据：ADR-0008（可自定义设定类型、固定模板批量建卡、字段同名自动关联、地点层级与关系图谱）
+ * 服务需求：REQ-039、REQ-040、REQ-041、REQ-065、REQ-072；对应功能：FEAT-030、FEAT-031、FEAT-032、FEAT-052、FEAT-059
+ * 依据：ADR-0008、ADR-0015（可自定义设定类型、固定模板批量建卡、跨类型关联消歧、后台加载设定与地点层级关系图谱）
  */
 import { computed, ref, watch } from 'vue';
 import { api, type SettingCard, type SettingCardField } from '../api';
@@ -133,7 +133,12 @@ function currentKindOrDefault() {
   return knownKinds.value[0] || '人物';
 }
 
-function openNewCard() {
+async function openNewCard() {
+  await store.ensureAuxLoaded();
+  if (store.auxLoadError && !store.cards.length) {
+    toast.error(`设定卡片载入失败：${store.auxLoadError}`);
+    return;
+  }
   editorCard.value = null;
   editorTab.value = 'form';
   editorKind.value = currentKindOrDefault();
@@ -141,7 +146,12 @@ function openNewCard() {
   editorOpen.value = true;
 }
 
-function openTemplateModal(kind?: string, count = 1) {
+async function openTemplateModal(kind?: string, count = 1) {
+  await store.ensureAuxLoaded();
+  if (store.auxLoadError && !store.cards.length) {
+    toast.error(`设定卡片载入失败：${store.auxLoadError}`);
+    return;
+  }
   editorCard.value = null;
   editorTab.value = 'template';
   editorKind.value = kind || currentKindOrDefault();
@@ -149,7 +159,12 @@ function openTemplateModal(kind?: string, count = 1) {
   editorOpen.value = true;
 }
 
-function openEditCard(card: SettingCard) {
+async function openEditCard(card: SettingCard) {
+  await store.ensureAuxLoaded();
+  if (store.auxLoadError && !store.cards.length) {
+    toast.error(`设定卡片载入失败：${store.auxLoadError}`);
+    return;
+  }
   editorCard.value = card;
   editorTab.value = 'form';
   editorKind.value = card.kind;
@@ -157,10 +172,40 @@ function openEditCard(card: SettingCard) {
   editorOpen.value = true;
 }
 
+async function openTypeManager() {
+  await store.ensureAuxLoaded();
+  if (store.auxLoadError && !store.cards.length) {
+    toast.error(`设定卡片载入失败：${store.auxLoadError}`);
+    return;
+  }
+  typeManagerOpen.value = true;
+}
+
+async function openGraphModal() {
+  await store.ensureAuxLoaded();
+  if (store.auxLoadError && !store.cards.length) {
+    toast.error(`设定卡片载入失败：${store.auxLoadError}`);
+    return;
+  }
+  graphOpen.value = true;
+}
+
+async function retryAuxLoad() {
+  const bookId = store.currentBookId;
+  if (!bookId) return;
+  await store.loadAuxData(bookId);
+  if (store.auxLoadError) toast.error(`设定卡片载入失败：${store.auxLoadError}`);
+}
+
 async function openRealmTemplate() {
   const bookId = store.currentBookId;
   if (!bookId) return;
   try {
+    await store.ensureAuxLoaded();
+    if (store.auxLoadError && !store.cards.length) {
+      toast.error(`设定卡片载入失败：${store.auxLoadError}`);
+      return;
+    }
     if (!store.cardTypes.some((t) => t.name === '境界')) {
       const def = SUGGESTED_CARD_TYPES.find((t) => t.name === '境界');
       const types = [
@@ -305,7 +350,7 @@ function onInspirationKeydown(e: KeyboardEvent) {
         >
           <Icon name="book" :size="14" />
           设定
-          <span class="tab-count">{{ store.cards.length }}</span>
+          <span class="tab-count">{{ store.auxLoading ? '…' : store.cards.length }}</span>
         </button>
         <button
           class="aux-tab"
@@ -345,7 +390,7 @@ function onInspirationKeydown(e: KeyboardEvent) {
           class="chip manage-types-chip"
           type="button"
           title="管理设定类型：新增、改名、删除、排序"
-          @click="typeManagerOpen = true"
+          @click="openTypeManager"
         >
           <Icon name="settings" :size="12" />
           管理
@@ -370,7 +415,18 @@ function onInspirationKeydown(e: KeyboardEvent) {
         <span class="scope-summary">当前：{{ kindFilter }} · {{ visibleCards.length }} 张</span>
       </div>
 
-      <div v-if="!visibleCards.length" class="empty-state aux-empty">
+      <div v-if="store.auxLoading && !store.cards.length" class="aux-loading" aria-live="polite">
+        <span class="aux-loading-dot" />
+        正在载入设定卡片与灵感…
+      </div>
+
+      <div v-else-if="store.auxLoadError && !store.cards.length" class="aux-load-error">
+        <div class="aux-error-title">设定卡片读取失败</div>
+        <div class="aux-error-desc">{{ store.auxLoadError }}</div>
+        <button class="btn btn-sm" type="button" @click="retryAuxLoad">重新载入</button>
+      </div>
+
+      <div v-else-if="!visibleCards.length" class="empty-state aux-empty">
         <Icon name="book" :size="24" />
         <div class="empty-title">{{ kindFilter === '全部' ? '还没有设定卡片' : `还没有「${kindFilter}」卡片` }}</div>
         <div class="empty-desc">任何类型都可以记：人物、宗门、地点、境界、功法、法器……字段完全由你自己建，写另一张卡片的名字就会自动关联。</div>
@@ -422,7 +478,7 @@ function onInspirationKeydown(e: KeyboardEvent) {
               <p>{{ scopedGraph.nodes.length }} 个节点 · {{ scopedGraph.edges.length }} 条关系</p>
             </div>
           </div>
-          <button class="btn btn-sm graph-expand-btn" type="button" title="放大关系图谱" @click="graphOpen = true">
+          <button class="btn btn-sm graph-expand-btn" type="button" title="放大关系图谱" @click="openGraphModal">
             <Icon name="eye" :size="12" />
             放大
           </button>
@@ -450,7 +506,7 @@ function onInspirationKeydown(e: KeyboardEvent) {
           <span v-if="scopedGraph.edges.length > 6" class="compact-more">等共 {{ scopedGraph.edges.length }} 条，点「放大」查看全部</span>
         </div>
         <p v-else class="relation-empty-hint">
-          在字段里写另一张卡片的完整名称（如「所属势力：青灯宗」「上级地点：木川郡」），就会自动连线并可点击跳转。
+          在字段里写另一张卡片的完整名称，或编辑卡片时点字段右侧「关联」按钮挑选已有卡片（可跨设定类型），就会自动连线并可点击跳转。
         </p>
         <p v-if="graphConnectedNodes.length && graphIsolatedCount" class="compact-isolated-note">
           另有 {{ graphIsolatedCount }} 张卡片暂无字段关联，点「放大」可查看并跳转。
@@ -744,6 +800,55 @@ function onInspirationKeydown(e: KeyboardEvent) {
   padding: 32px 12px;
 }
 
+.aux-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 12px;
+  border-radius: 11px;
+  border: 1px dashed var(--border);
+  background: var(--bg-inset);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.aux-loading-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: aux-pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes aux-pulse {
+  from { opacity: 0.35; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1.05); }
+}
+
+.aux-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 14px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  background: var(--danger-soft);
+  color: var(--text);
+  font-size: var(--fs-12);
+}
+
+.aux-error-title {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.aux-error-desc {
+  color: var(--text-muted);
+  line-height: 1.6;
+  word-break: break-word;
+}
+
 .card-list {
   display: flex;
   flex-direction: column;
@@ -751,6 +856,9 @@ function onInspirationKeydown(e: KeyboardEvent) {
 }
 
 .setting-card {
+  /* 几百张卡片时跳过视口外卡片的布局与绘制，滚动与打开更顺滑 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 112px;
   padding: 10px 10px 9px;
   border-radius: 11px;
   background: var(--bg-inset);

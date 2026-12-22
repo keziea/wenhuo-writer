@@ -1,6 +1,6 @@
 /**
  * 全局应用状态：启动引导、书架、当前书稿、编辑器保存链路
- * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065、REQ-066、REQ-068；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052、FEAT-053、FEAT-055；依据：ADR-0008、ADR-0009、ADR-0011
+ * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065、REQ-066、REQ-068、REQ-072；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-059；依据：ADR-0008、ADR-0009、ADR-0011、ADR-0015
  */
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
@@ -134,6 +134,12 @@ export const useAppStore = defineStore('app', () => {
   const cards = ref<SettingCard[]>([]);
   const cardTypes = ref<CardType[]>([]);
   const inspirations = ref<Inspiration[]>([]);
+  const auxLoading = ref(false);
+  const auxLoadError = ref('');
+  let auxLoadPromise: Promise<void> | null = null;
+  let auxLoadSeq = 0;
+  let auxLoadedBookId = '';
+  let bookOpenSeq = 0;
 
   let saveTimer: number | null = null;
   let savingPromise: Promise<boolean> | null = null;
@@ -307,6 +313,12 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function clearCurrentBook() {
+    bookOpenSeq += 1;
+    auxLoadSeq += 1;
+    auxLoading.value = false;
+    auxLoadError.value = '';
+    auxLoadPromise = null;
+    auxLoadedBookId = '';
     currentBook.value = null;
     currentChapterId.value = null;
     chapterContent.value = '';
@@ -404,14 +416,61 @@ export const useAppStore = defineStore('app', () => {
     await loadCurrentChapter();
   }
 
+  /**
+   * 后台加载设定卡片、类型与灵感碎片：只发一次 books:aux IPC，主进程卡片目录只扫描一次。
+   * 不阻塞写作页出现；结果回来时若用户已切到别的书稿则丢弃，避免串书。
+   * 服务需求：REQ-072；对应功能：FEAT-059；依据：ADR-0015
+   */
+  async function loadAuxData(bookId: string): Promise<void> {
+    const seq = ++auxLoadSeq;
+    auxLoading.value = true;
+    auxLoadError.value = '';
+    const task = (async () => {
+      try {
+        const data = await api.loadBookAux(bookId);
+        if (seq !== auxLoadSeq || currentBookId.value !== bookId) return;
+        cards.value = data.cards;
+        cardTypes.value = data.cardTypes;
+        inspirations.value = data.inspirations;
+        auxLoadedBookId = bookId;
+        auxLoadError.value = '';
+      } catch (err) {
+        if (seq !== auxLoadSeq || currentBookId.value !== bookId) return;
+        auxLoadError.value = err instanceof Error ? err.message : String(err);
+      } finally {
+        if (seq === auxLoadSeq) {
+          auxLoading.value = false;
+          auxLoadPromise = null;
+        }
+      }
+    })();
+    auxLoadPromise = task;
+    await task;
+  }
+
+  /** 新建/编辑卡片、打开关系图谱前调用，确保后台加载已结束（失败时自动重试一次） */
+  async function ensureAuxLoaded(): Promise<void> {
+    const bookId = currentBookId.value;
+    if (!bookId) return;
+    if (auxLoadedBookId === bookId) return;
+    if (auxLoadPromise) {
+      await auxLoadPromise;
+      if (auxLoadedBookId === bookId) return;
+    }
+    if (auxLoading.value) return;
+    await loadAuxData(bookId);
+  }
+
   async function openBookById(bookId: string) {
     const ok = await flushSave();
     if (!ok) return;
+    const seq = ++bookOpenSeq;
     syncTodayWordsDate();
     // 从专注模式里开新书 / 切换书稿时，同步退出原生全屏，避免界面已退出专注但窗口仍全屏
     if (focusMode.value) await setFocusMode(false);
     try {
       const state = await api.openBook(bookId);
+      if (seq !== bookOpenSeq) return;
       currentBook.value = state;
       settings.value = { ...settings.value, lastOpenedBookId: bookId };
       const remembered = readLastChapter(bookId);
@@ -433,17 +492,19 @@ export const useAppStore = defineStore('app', () => {
       leftOpen.value = true;
       rightOpen.value = true;
       saveState.value = 'saved';
+      // 先只等书稿状态与当前章节正文（打开即所见），设定/灵感随后台加载，不拖住写作页切换
       await loadCurrentChapter();
-      const [cardList, typeList, inspirationList] = await Promise.all([
-        api.listCards(bookId),
-        api.listCardTypes(bookId),
-        api.listInspirations(bookId),
-      ]);
-      cards.value = cardList;
-      cardTypes.value = typeList;
-      inspirations.value = inspirationList;
+      if (seq !== bookOpenSeq) return;
+      cards.value = [];
+      cardTypes.value = [];
+      inspirations.value = [];
+      auxLoadedBookId = '';
+      auxLoading.value = true;
+      auxLoadSeq += 1;
       view.value = 'writer';
+      void loadAuxData(bookId);
     } catch (err) {
+      if (seq !== bookOpenSeq) return;
       toast.error(`打开书稿失败：${err instanceof Error ? err.message : String(err)}`);
       // 书稿文件夹可能在软件外部被删除/移动：顺手刷新书架，让失效记录被自动清理
       await refreshBooks();
@@ -902,6 +963,10 @@ export const useAppStore = defineStore('app', () => {
     cards,
     cardTypes,
     inspirations,
+    auxLoading,
+    auxLoadError,
+    loadAuxData,
+    ensureAuxLoaded,
     bootstrap,
     refreshAll,
     refreshBooks,

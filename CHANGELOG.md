@@ -2,6 +2,33 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.13.0] — 2026-12-22
+
+打开书稿流畅度升级与设定卡片跨类型关联跳转。按 ADR-0015 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿目录模板、卡片 JSON 字段与快捷键，不新增任何联网或 AI 能力。
+
+### 新增
+
+- **打开书稿分层加载**：`stores/app.ts` `openBookById` 只等待 `books:open` 与当前章正文/章纲即进入写作页，不再等设定/灵感全量扫描；新增 `loadAuxData`/`ensureAuxLoaded`、`auxLoading`/`auxLoadError` 与 `bookOpenSeq`/`auxLoadSeq` 防串书；主进程新增 `books:aux` IPC（`library.loadBookAux` 一次返回 `{cards, cardTypes, inspirations}`），`api.ts` 新增 `BookAuxData` 与 `loadBookAux`；`AuxPanel.vue` 显示「正在载入设定卡片与灵感…」、失败提示与「重新载入」按钮，新建/编辑/图谱前兜底等待辅助数据，失败时阻止覆盖。
+- **文件指纹缓存**：`library.cjs` 新增 `_cardsCache`（`_readCardsFromDir` 按每个卡片文件 `mtimeMs/size/ctimeMs` 复用解析结果，保存/删除卡片时 `_forgetCardCacheFile` 清理）、`_verifyCache`（按 `.meta/book.sqlite` 指纹复用 `book_info.id` 校验结果，删除/重绑/清理登记与关闭书稿时失效）；`listCardTypes` 复用卡片缓存不再二次扫描；`bookStore.cjs` 新增 `getInfoId` 只查 `book_info.id`，`_coverDataUrl` 按封面文件指纹缓存 base64；`openBook` 与 `reconcileRegistry` 各自合并为单次 `_persistGlobal`。
+- **设定跨类型关联消歧**：重写 `cardRelations.ts`：同名多张不再直接断线，按「字段名类型线索（如对位妖族→妖族境界）> 同类型 > 非未分类 > 字段更完整 > 更新更晚 > 编号」取确定性主目标；字段值「名称（类型）」的括号文字作为类型线索参与消歧；`relationTargetsForField` 与 `buildCardRelations` 共用同一解析器；新增 `buildCardFieldLinks`/`findMentionTargets`/`findMentioningCards`，长文本字段提到已有卡片标题（长标题优先、≥2 字、每字段最多 6 个）生成「文中提及」，反向提及最多 24 张。
+- **详情与编辑跳转**：`CardDetailModal.vue` 一次预计算每字段 `{targets, mentions}`，直接关联芯片之外显示「文中提及」虚线芯片与「正文中被以下卡片提及（N）」跳转列表；`CardEditorModal.vue` 每个字段行新增 `.field-link-btn`「关联」按钮，展开 `.field-picker` 可搜索、按类型排序并跨类型挑选已有卡片追加标题，同名多张时写入 `标题（类型）`；`Icon.vue` 新增 `link` 图标。
+- **视觉与规范**：`AuxPanel.vue` `.setting-card` 增加 `content-visibility:auto; contain-intrinsic-size:auto 112px` 跳过视口外卡片布局绘制；新增 ADR-0015、REQ-072、FEAT-059、KI-024 与 DOC-CONFLICT-025；`00` 关联同步、`01` 升 1.9 新增 TERM-48/TERM-49；同步 10/11/12/20/22/23/30、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX，重渲染 V1.13.0 下载卡片。
+
+### 优化
+
+- **打开书稿与设定页性能**：实测用户含 303 张设定卡片的书稿，旧 `listCards` 首次约 113–148 ms、`listCardTypes` 再耗约 117 ms 且全压在前端切写作页之前；优化后 `listCards` 首次约 148 ms、后续约 5.6–7.3 ms，`listCardTypes` 约 7.2–9.8 ms，`openBook` 冷/热解析约 7–9 ms；卡片/类型/灵感后台单次读取，写正文不再被设定扫描阻塞。
+- **真实书稿关联质量**：303 张卡片（250 个唯一标题、约 36 组同名跨类型/未分类重复）生成关系边由旧算法 9 条提升为 94 条，未解析 `[[引用]]` 为 0；`人族境界/渡厄境` 等字段正确指向 `妖族境界/妖神境`，事件简介可跳转提及的人物与地点。
+
+### 修复
+
+- **不同设定类型互相关联却无跳转按钮**：修复旧规则「同名多张一律不连线」导致大量跨类型对应卡片无字段芯片、图谱边和跳转入口的问题；统一 `relationTargetsForField` 与 `buildCardRelations` 口径差异；补齐括号类型提示、跨类型关联选择器、文中提及与反向提及跳转入口。
+- **打开设定多的书稿先卡一下**：修复 `openBookById` 切页前等待全量卡片/类型读取、`listCardTypes` 重复整目录扫描、`getBook` 构造整份状态含封面 base64、`openBook` 两次写全局库等阻塞点；同时补充辅助数据加载失败重试，避免加载失败后编辑覆盖空数据。
+
+### 验证
+
+- `node --test tests\storage.test.cjs` 16/16 通过（新增第 16 项：卡片缓存、外部改动/删除感知、`loadBookAux`、登记校验缓存指纹失效与重绑、`getInfoId`）；`node tests/e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误；新增步骤 28：设定跨类型消歧跳转、文中提及跳转、跨类型关联选择器与 `books:aux`）；`npx vite build` 成功（156 modules，`index 255.99 kB / gzip 81.09 kB`、`editor 226.88 kB`、`vue 78.89 kB`、`vendor 102.08 kB`、CSS 133.60 kB，无 >500 kB 告警）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（版本断言 1.13.0）。
+- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.13.0`；`Wenhuo-Setup-1.13.0.exe`、`Wenhuo-1.13.0-Portable.7z` 与 `release\win-unpacked` 体积/SHA-256 见 README 与 `PROGRESS.md`；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.13.0` 双附件上传（上传前清理最早 `v1.7.0` 发行版二进制附件释放配额）。
+
 ## [1.12.0] — 2026-12-21
 
 书稿登记编号失配自愈、删除无条件兜底与建书链路全面加固。按 ADR-0014 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿文件格式与快捷键，不新增任何联网或 AI 能力。

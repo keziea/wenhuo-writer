@@ -1,6 +1,6 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068、REQ-069；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055、FEAT-056；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、ADR-0012、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068、REQ-069、REQ-072；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055、FEAT-056、FEAT-059；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、ADR-0012、ADR-0015、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
@@ -218,6 +218,12 @@ export interface Inspiration {
   updatedAt: string;
 }
 
+export interface BookAuxData {
+  cards: SettingCard[];
+  cardTypes: CardType[];
+  inspirations: Inspiration[];
+}
+
 export interface BootstrapData {
   settings: AppSettings;
   books: BookSummary[];
@@ -400,6 +406,7 @@ export const api = {
   deleteSnapshot: (bookId: string, snapshotId: string) =>
     call<boolean>('snapshots:delete', { bookId, snapshotId }),
 
+  loadBookAux: (bookId: string) => call<BookAuxData>('books:aux', { bookId }),
   listCards: (bookId: string) => call<SettingCard[]>('cards:list', { bookId }),
   saveCard: (bookId: string, card: Partial<SettingCard>) =>
     call<SettingCard[]>('cards:save', { bookId, card: JSON.parse(JSON.stringify(card)) }),

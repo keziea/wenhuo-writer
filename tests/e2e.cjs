@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-071 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014）
+ * 服务需求：REQ-001 → REQ-072 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015）
  */
 'use strict';
 
@@ -109,7 +109,7 @@ async function waitWriter(page) {
     log('userData =', boot.paths.userDataDir);
     userDataDir = boot.paths.userDataDir;
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.12.0');
+    assert.strictEqual(boot.version, '1.13.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -1218,6 +1218,87 @@ async function waitWriter(page) {
       '失配书稿外部删除后应能彻底从书架移除'
     );
     log('27. 编号失配自愈后外部删除文件夹：删除成功、卡片消失、无残留登记');
+
+    // ===== V1.13.0 设定卡片跨类型消歧跳转、文中提及跳转、关联选择器与辅助数据合并加载 =====
+    const relTitle = '设定关联验证书';
+    await createBookWithTitle(relTitle);
+    const relBooks = await page.evaluate(() => window.wenhuo.invoke('books:list'));
+    const relBook = relBooks.find((b) => b.title === relTitle);
+    assert(relBook, '应能创建设定关联验证书');
+    await page.evaluate(
+      async ({ bookId }) => {
+        await window.wenhuo.invoke('cards:saveTypes', {
+          bookId,
+          types: [
+            { name: '人族境界', fields: ['对位妖族', '简介'], order: 0 },
+            { name: '妖族境界', fields: ['对位人族', '简介'], order: 1 },
+            { name: '人物', fields: ['身份', '简介'], order: 2 },
+            { name: '事件', fields: ['简介'], order: 3 },
+            { name: '未分类', fields: [], order: 4 },
+          ],
+        });
+        await window.wenhuo.invoke('cards:saveBatch', {
+          bookId,
+          cards: [
+            { id: 'rel_a1', kind: '人族境界', title: '破妄境', fields: [{ key: '对位妖族', value: '妖神境' }, { key: '简介', value: '破妄境可借妖神境之力。' }] },
+            { id: 'rel_a2', kind: '妖族境界', title: '妖神境', fields: [{ key: '对位人族', value: '破妄境' }, { key: '简介', value: '妖族对应人族破妄境。' }] },
+            { id: 'rel_a3', kind: '未分类', title: '破妄境', fields: [{ key: '对位妖族', value: '妖神境' }] },
+            { id: 'rel_a4', kind: '未分类', title: '妖神境', fields: [{ key: '对位人族', value: '破妄境' }] },
+            { id: 'rel_a5', kind: '人物', title: '江砚', fields: [{ key: '身份', value: '人族境界修士' }, { key: '简介', value: '常在破妄境与妖神境之间往返。' }] },
+            { id: 'rel_a6', kind: '事件', title: '破境试炼', fields: [{ key: '简介', value: '江砚在破妄境附近见到妖神境异象。' }] },
+          ],
+        });
+      },
+      { bookId: relBook.id }
+    );
+
+    const auxBundle = await page.evaluate((bookId) => window.wenhuo.invoke('books:aux', { bookId }), relBook.id);
+    assert.strictEqual(auxBundle.cards.length, 6, 'books:aux 应一次返回全部卡片');
+    assert(auxBundle.cardTypes.some((t) => t.name === '妖族境界'), 'books:aux 应同时返回卡片类型');
+
+    await page.click(`.book-card[data-book-id="${relBook.id}"]`);
+    await waitWriter(page);
+    await waitFor(async () => (await page.locator('.setting-card').count()) === 6, 8000);
+
+    // 同名卡片跨类型：字段名「对位妖族」必须跳到「妖族境界 / 妖神境」，不能跳到未分类同名卡
+    await page.click('.setting-card[data-card-id="rel_a1"]');
+    await page.waitForSelector('.modal:has-text("破妄境")');
+    const jumpChip = page.locator('.modal .jump-chip:has-text("妖神境")').first();
+    assert((await jumpChip.count()) === 1, '人族境界卡片应出现跳转到妖族境界的按钮');
+    const chipText = await jumpChip.textContent();
+    assert(chipText.includes('妖族境界'), `对位妖族应优先匹配妖族境界，实际：${chipText}`);
+    await jumpChip.click();
+    await waitFor(async () => (await page.locator('.modal-title').textContent().catch(() => '')) === '妖神境');
+    assert((await page.textContent('.modal .kind-badge')).includes('妖族境界'), '跳转后应打开妖族境界的妖神境卡片');
+    await page.click('.modal-foot button:has-text("关闭")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+
+    // 描述文字中提到其他卡片：详情给出「文中提及」跳转按钮
+    await page.click('.setting-card[data-card-id="rel_a5"]');
+    await page.waitForSelector('.modal:has-text("江砚")');
+    await waitFor(async () => (await page.locator('.modal .mention-links .jump-chip').count()) >= 2);
+    const mentionTexts = await page.locator('.modal .mention-links .jump-chip').allTextContents();
+    assert(mentionTexts.some((t) => t.includes('破妄境')) && mentionTexts.some((t) => t.includes('妖神境')), `文中提及跳转按钮缺失：${mentionTexts.join(' / ')}`);
+    await page.click('.modal .mention-links .jump-chip:has-text("破妄境")');
+    await waitFor(async () => (await page.locator('.modal-title').textContent().catch(() => '')) === '破妄境');
+    await page.click('.modal-foot button:has-text("关闭")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+
+    // 编辑卡片时可用跨类型「关联」选择器把已有卡片名称追加到字段值
+    await page.click('.setting-card[data-card-id="rel_a5"]');
+    await page.waitForSelector('.modal:has-text("江砚")');
+    await page.click('.modal-foot button:has-text("编辑卡片")');
+    await page.waitForSelector('.edit-form');
+    await page.click('.field-row:first-child .field-link-btn');
+    await page.waitForSelector('.field-picker');
+    await page.fill('.picker-search', '破妄境');
+    await page.click('.picker-item:has-text("人族境界"):has-text("破妄境")');
+    await waitFor(async () => (await page.inputValue('.field-row:first-child .field-value')).includes('破妄境'));
+    const pickedValue = await page.inputValue('.field-row:first-child .field-value');
+    assert(pickedValue.includes('人族境界修士') && pickedValue.includes('破妄境'), `关联选择器应追加目标名称：${pickedValue}`);
+    await page.click('.modal-foot button:has-text("取消")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    log('28. 设定卡片跨类型消歧跳转、文中提及跳转、关联选择器与 books:aux 合并加载全部通过');
 
     await page.screenshot({ path: path.join(E2E_DIR, '05-writer-after-relaunch.png') });
     await app.close();

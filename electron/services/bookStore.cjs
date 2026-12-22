@@ -1,7 +1,7 @@
 /**
  * 单本书稿存储：局部 sqlite 元数据 + 书稿目录内的 Markdown 正文
  * 铁律：正文只写入 01_正文/卷/章.md；本文件绝不把正文写入数据库。
- * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055、REQ-064、REQ-066；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044、FEAT-051、FEAT-053；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006、ADR-0007、ADR-0009
+ * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055、REQ-064、REQ-066、REQ-072；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044、FEAT-051、FEAT-053、FEAT-059；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006、ADR-0007、ADR-0009、ADR-0015
  */
 'use strict';
 
@@ -70,6 +70,7 @@ class BookStore {
     this.folderPath = folderPath;
     this.db = db;
     this.dbFile = path.join(folderPath, '.meta', 'book.sqlite');
+    this._coverCache = null;
   }
 
   static structureDirs() {
@@ -275,6 +276,12 @@ class BookStore {
     return queryOne(this.db, 'SELECT * FROM book_info LIMIT 1');
   }
 
+  /** 轻量读取书稿内部真实编号（只查一列，避免为了校验编号而构造整份状态与封面 base64） */
+  getInfoId() {
+    const row = queryOne(this.db, 'SELECT id FROM book_info LIMIT 1');
+    return row && typeof row.id === 'string' ? row.id.trim() : '';
+  }
+
   _bumpUpdated() {
     const now = nowIso();
     run(this.db, 'UPDATE book_info SET updated_at = ?', [now]);
@@ -288,12 +295,26 @@ class BookStore {
   _coverDataUrl() {
     const row = this._infoRow();
     const file = row && row.cover_file ? path.join(this.folderPath, '.meta', row.cover_file) : '';
-    if (!file || !fs.existsSync(file)) return null;
+    if (!file) return null;
+    let stat;
+    try {
+      stat = fs.statSync(file);
+      if (!stat.isFile()) return null;
+    } catch (_) {
+      this._coverCache = null;
+      return null;
+    }
+    const cache = this._coverCache;
+    if (cache && cache.file === file && cache.mtimeMs === stat.mtimeMs && cache.size === stat.size) {
+      return cache.dataUrl;
+    }
     const ext = path.extname(file).toLowerCase();
     const mime = COVER_TYPES.get(ext) || 'image/png';
     try {
       const base64 = fs.readFileSync(file).toString('base64');
-      return `data:${mime};base64,${base64}`;
+      const dataUrl = `data:${mime};base64,${base64}`;
+      this._coverCache = { file, mtimeMs: stat.mtimeMs, size: stat.size, dataUrl };
+      return dataUrl;
     } catch (_) {
       return null;
     }

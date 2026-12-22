@@ -59,6 +59,7 @@ const ICONS: Record<string, string> = {
   file: '<path d="M6 3.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V5A1.5 1.5 0 0 1 6.5 3.5z"/><path d="M14 3.5V8h4.5"/>',
   outline: '<path d="M4.5 6.5h15M4.5 12h9.5M4.5 17.5h6.5"/><path d="M15.5 14.2l4-1 .9 3.8-4 1z"/><path d="M16.8 18l-1.3 2.2 2.6-.5"/>',
   graph: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8.1 6.8l7.8 1M7.3 7.9l3.7 8M15.8 9.9l-3 6.1"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.3 1.3"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.3-1.3"/>',
 };
 
 const inner = computed(() => ICONS[props.name] || ICONS.info);

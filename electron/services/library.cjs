@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015
  */
 'use strict';
 
@@ -267,6 +267,8 @@ class Library {
     this.db = null;
     this.settings = null;
     this.cache = new Map(); // bookId -> { folderPath, store }
+    this._cardsCache = new Map(); // bookId -> { dir, files: Map<文件名, {mtimeMs,size,ctimeMs,card}> }
+    this._verifyCache = new Map(); // folderPathKey -> { mtimeMs,size,ctimeMs,ok,id,message }
     this.autoBackupTimer = null;
     this.autoBackupErrorHandler = null;
   }
@@ -317,6 +319,8 @@ class Library {
       }
     }
     this.cache.clear();
+    this._cardsCache.clear();
+    this._verifyCache.clear();
     try {
       if (this.db) this.db.close();
     } catch (_) {
@@ -379,12 +383,16 @@ class Library {
     return settings;
   }
 
-  _saveSettings() {
+  _writeSettingsRow() {
     run(
       this.db,
       "INSERT INTO app_settings (key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
       [JSON.stringify(this.settings)]
     );
+  }
+
+  _saveSettings() {
+    this._writeSettingsRow();
     this._persistGlobal();
   }
 
@@ -450,7 +458,7 @@ class Library {
       }
       let actualId = '';
       try {
-        actualId = await readBookInfoIdFromFolder(folderPath);
+        actualId = await this._readInfoIdForRegistry(folderPath);
       } catch (err) {
         console.warn('[library] 书稿元数据无法读取，保留登记并在书架显示可删除占位卡片：', folderPath, err.message);
         continue;
@@ -472,12 +480,50 @@ class Library {
       this.settings.lastOpenedBookId = '';
       settingsChanged = true;
     }
-    if (removed || repaired) this._persistGlobal();
-    if (settingsChanged) this._saveSettings();
+    if (removed || repaired || settingsChanged) {
+      if (settingsChanged) this._writeSettingsRow();
+      this._persistGlobal();
+    }
     return { removed, repaired };
   }
 
+  /**
+   * 登记校验缓存：按 .meta/book.sqlite 的 mtime/size/ctime 判断是否变化，
+   * 书架反复刷新时不再每次都用 sql.js 打开并解析每一本书稿数据库。
+   * 服务需求：REQ-072；对应功能：FEAT-059；依据：ADR-0015
+   */
+  _fileSignature(filePath) {
+    try {
+      const st = fs.statSync(filePath);
+      if (!st.isFile()) return null;
+      return { mtimeMs: st.mtimeMs, size: st.size, ctimeMs: st.ctimeMs };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async _readInfoIdForRegistry(folderPath) {
+    const dbFile = path.join(folderPath, '.meta', 'book.sqlite');
+    const sig = this._fileSignature(dbFile);
+    if (!sig) throw new Error('书稿文件夹缺少 .meta/book.sqlite');
+    const key = pathKey(folderPath);
+    const cached = this._verifyCache.get(key);
+    if (cached && cached.mtimeMs === sig.mtimeMs && cached.size === sig.size && cached.ctimeMs === sig.ctimeMs) {
+      if (cached.ok) return cached.id;
+      throw new Error(cached.message || '书稿元数据无法读取');
+    }
+    try {
+      const id = await readBookInfoIdFromFolder(folderPath);
+      this._verifyCache.set(key, { ...sig, ok: true, id });
+      return id;
+    } catch (err) {
+      this._verifyCache.set(key, { ...sig, ok: false, message: err && err.message ? err.message : String(err) });
+      throw err;
+    }
+  }
+
   _dropRegistrationRow(row) {
+    if (row && row.folder_path) this._verifyCache.delete(pathKey(row.folder_path));
     this._closeCache(row.book_id);
     run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [row.book_id]);
     if (this.settings && this.settings.lastOpenedBookId === row.book_id) {
@@ -491,6 +537,7 @@ class Library {
    */
   _rekeyRegistration(row, actualId) {
     const folderPath = row.folder_path;
+    this._verifyCache.delete(pathKey(folderPath));
     const conflicts = queryAll(this.db, 'SELECT book_id FROM book_registry WHERE book_id = ? OR folder_path = ?', [
       actualId,
       folderPath,
@@ -552,10 +599,17 @@ class Library {
     const targets = new Set();
     if (bookId) targets.add(bookId);
     const key = folderPath ? pathKey(folderPath) : '';
+    if (key) this._verifyCache.delete(key);
     for (const row of this._registryRows()) {
       if (row.book_id === bookId || (key && pathKey(row.folder_path) === key)) targets.add(row.book_id);
     }
-    for (const id of targets) this._closeCache(id);
+    for (const row of this._registryRows()) {
+      if (targets.has(row.book_id)) this._verifyCache.delete(pathKey(row.folder_path));
+    }
+    for (const id of targets) {
+      this._closeCache(id);
+      this._cardsCache.delete(id);
+    }
     for (const id of targets) run(this.db, 'DELETE FROM book_registry WHERE book_id = ?', [id]);
     if (this.settings && targets.has(this.settings.lastOpenedBookId)) {
       this.settings.lastOpenedBookId = '';
@@ -583,7 +637,7 @@ class Library {
       throw err;
     }
     const store = await BookStore.open(row.folder_path);
-    const actualId = store.getState().info.id;
+    const actualId = store.getInfoId();
     if (actualId && actualId !== bookId) {
       // 旧版遗留的登记编号失配：立即按书稿内部编号重绑，调用方刷新后即可正常打开
       try {
@@ -705,17 +759,19 @@ class Library {
     }
   }
 
-  openBook(bookId) {
+  async openBook(bookId) {
     const row = this._registryRow(bookId);
     if (!row) throw new Error('书稿不在书库中');
-    return this.getBook(bookId).then((store) => {
-      const state = store.getState();
+    const store = await this.getBook(bookId);
+    const state = store.getState();
+    if (this.settings.lastOpenedBookId !== bookId) {
       this.settings.lastOpenedBookId = bookId;
-      this._saveSettings();
-      run(this.db, 'UPDATE book_registry SET last_opened_at = ? WHERE book_id = ?', [nowIso(), bookId]);
-      this._persistGlobal();
-      return state;
-    });
+      this._writeSettingsRow();
+    }
+    run(this.db, 'UPDATE book_registry SET last_opened_at = ? WHERE book_id = ?', [nowIso(), bookId]);
+    // 「上次打开」与登记时间一次性落盘，避免每次打开书稿都整库序列化写两次
+    this._persistGlobal();
+    return state;
   }
 
   async updateBook(bookId, patch) {
@@ -1850,16 +1906,59 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
     return dir;
   }
 
-  async listCards(bookId) {
-    const dir = await this._auxDir(bookId, '02_设定资料');
-    const cards = [];
-    for (const name of fs.readdirSync(dir)) {
-      if (!name.endsWith('.json') || name === CARD_TYPES_FILE) continue;
-      const card = safeJsonRead(path.join(dir, name), null);
-      if (card && typeof card === 'object' && card.id) cards.push(card);
+  /**
+   * 设定卡片目录读取（带按文件 mtime/size/ctime 校验的缓存）：
+   * 首次读取后，未改动的卡片直接复用已解析对象，只重新读取有变化的文件，
+   * 避免每次打开书稿都把几百个 JSON 重新从磁盘读一遍。
+   * 服务需求：REQ-072；对应功能：FEAT-059；依据：ADR-0015
+   */
+  _readCardsFromDir(dir, bookId) {
+    let cache = bookId ? this._cardsCache.get(bookId) : null;
+    if (cache && cache.dir !== dir) cache = null;
+    if (!cache) {
+      cache = { dir, files: new Map() };
+      if (bookId) this._cardsCache.set(bookId, cache);
     }
+    const names = fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith('.json') && name !== CARD_TYPES_FILE);
+    const nextFiles = new Map();
+    const cards = [];
+    for (const name of names) {
+      const file = path.join(dir, name);
+      let stat;
+      try {
+        stat = fs.statSync(file);
+        if (!stat.isFile()) continue;
+      } catch (_) {
+        continue;
+      }
+      const prev = cache.files.get(name);
+      let card;
+      if (prev && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size && prev.ctimeMs === stat.ctimeMs) {
+        card = prev.card;
+      } else {
+        card = safeJsonRead(file, null);
+      }
+      if (card && typeof card === 'object' && card.id) {
+        nextFiles.set(name, { mtimeMs: stat.mtimeMs, size: stat.size, ctimeMs: stat.ctimeMs, card });
+        cards.push(card);
+      }
+    }
+    cache.files = nextFiles;
     cards.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
     return cards;
+  }
+
+  _forgetCardCacheFile(bookId, dir, fileNames) {
+    const cache = this._cardsCache.get(bookId);
+    if (!cache || cache.dir !== dir) return;
+    for (const name of fileNames) cache.files.delete(name);
+  }
+
+  async listCards(bookId) {
+    const dir = await this._auxDir(bookId, '02_设定资料');
+    return this._readCardsFromDir(dir, bookId);
   }
 
   async _readCardTypes(dir) {
@@ -1894,7 +1993,8 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
   async listCardTypes(bookId) {
     const dir = await this._auxDir(bookId, '02_设定资料');
     const stored = await this._readCardTypes(dir);
-    const cards = await this.listCards(bookId);
+    // 直接复用卡片缓存，不再因为读取类型列表而把整目录卡片重复扫描一遍
+    const cards = this._readCardsFromDir(dir, bookId);
     return normalizeTypes(stored, cards);
   }
 
@@ -1936,6 +2036,7 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
         updatedAt: now,
       };
       atomicWriteFile(path.join(dir, `${id}.json`), JSON.stringify(card, null, 2));
+      this._forgetCardCacheFile(bookId, dir, [`${id}.json`]);
       kinds.push(kind);
     }
     await this._ensureKindsInTypes(dir, kinds);
@@ -1957,11 +2058,11 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
     const dir = await this._auxDir(bookId, '02_设定资料');
     const file = path.join(dir, `${cardId}.json`);
     if (fs.existsSync(file)) fs.unlinkSync(file);
+    this._forgetCardCacheFile(bookId, dir, [`${cardId}.json`]);
     return this.listCards(bookId);
   }
 
-  async listInspirations(bookId) {
-    const dir = await this._auxDir(bookId, '03_灵感碎片池');
+  _readInspirationsFromDir(dir) {
     const items = [];
     for (const name of fs.readdirSync(dir)) {
       if (!name.endsWith('.json')) continue;
@@ -1973,6 +2074,29 @@ ${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
       return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
     });
     return items;
+  }
+
+  async listInspirations(bookId) {
+    const dir = await this._auxDir(bookId, '03_灵感碎片池');
+    return this._readInspirationsFromDir(dir);
+  }
+
+  /**
+   * 一次 IPC 取回打开书稿后辅助面板需要的全部数据（设定卡片、类型、灵感碎片）。
+   * 卡片目录只读一次，卡片类型直接复用同一份卡片列表，显著缩短打开书稿的后台加载时间。
+   * 服务需求：REQ-072；对应功能：FEAT-059；依据：ADR-0015
+   */
+  async loadBookAux(bookId) {
+    const store = await this.getBook(bookId);
+    const cardDir = path.join(store.folderPath, '02_设定资料');
+    const inspDir = path.join(store.folderPath, '03_灵感碎片池');
+    fs.mkdirSync(cardDir, { recursive: true });
+    fs.mkdirSync(inspDir, { recursive: true });
+    const cards = this._readCardsFromDir(cardDir, bookId);
+    const stored = await this._readCardTypes(cardDir);
+    const cardTypes = normalizeTypes(stored, cards);
+    const inspirations = this._readInspirationsFromDir(inspDir);
+    return { cards, cardTypes, inspirations };
   }
 
   async saveInspiration(bookId, input) {

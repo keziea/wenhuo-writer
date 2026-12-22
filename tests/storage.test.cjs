@@ -2,7 +2,7 @@
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、卷纲与章纲、快照回滚、
  * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015
  */
 'use strict';
 
@@ -1246,6 +1246,82 @@ test('V1.12.0 登记编号失配自愈、删除兜底与开新书加固：内部
     assert.ok(!(await lib.listBooks()).some((b) => b.title === '回滚测试'), '失败后书架不应残留登记');
     const retry = await lib.createBook({ title: '回滚测试', template: 'short', parentDir });
     assert.equal(path.basename(lib.getRegistryEntry(retry.info.id).folder_path), '回滚测试', '回滚后同名开新书应使用原名');
+  } finally {
+    lib.close();
+  }
+});
+
+test('V1.13.0 设定卡片缓存、辅助数据合并读取与登记校验缓存：外部改动可感知、刷新不重复扫描', async () => {
+  const { lib, root } = await makeLibrary();
+  const { getSql } = require('../electron/services/db.cjs');
+  try {
+    const parentDir = path.join(root, 'books-v113');
+    const state = await lib.createBook({ title: '关联与缓存测试', template: 'short', parentDir });
+    const bookId = state.info.id;
+    const folderPath = lib.getRegistryEntry(bookId).folder_path;
+
+    // 1. 一次读取全部辅助数据：卡片、类型、灵感一次返回
+    const saved = await lib.saveCards(bookId, [
+      { id: 'card_r1', kind: '人族境界', title: '破妄境', fields: [{ key: '对位妖族', value: '妖神境' }] },
+      { id: 'card_r2', kind: '妖族境界', title: '妖神境', fields: [{ key: '对位人族', value: '破妄境' }] },
+      { id: 'card_r3', kind: '未分类', title: '破妄境', fields: [{ key: '对位妖族', value: '妖神境' }] },
+      { id: 'card_r4', kind: '未分类', title: '妖神境', fields: [{ key: '对位人族', value: '破妄境' }] },
+    ]);
+    assert.equal(saved.length, 4);
+    const types = await lib.saveCardTypes(bookId, [
+      { name: '人族境界', fields: ['对位妖族'], order: 0 },
+      { name: '妖族境界', fields: ['对位人族'], order: 1 },
+      { name: '未分类', fields: [], order: 2 },
+    ]);
+    assert.deepEqual(types.map((t) => t.name), ['人族境界', '妖族境界', '未分类']);
+    const insp = await lib.saveInspiration(bookId, { text: '关联验证灵感' });
+    assert.equal(insp.length, 1);
+
+    const aux = await lib.loadBookAux(bookId);
+    assert.equal(aux.cards.length, 4);
+    assert.deepEqual(aux.cardTypes.map((t) => t.name), ['人族境界', '妖族境界', '未分类']);
+    assert.equal(aux.inspirations.length, 1);
+    assert.equal((await lib.listCardTypes(bookId)).length, aux.cardTypes.length);
+    const cards2 = await lib.listCards(bookId);
+    assert.equal(cards2.length, 4, '重复读取卡片应命中缓存且数量一致');
+
+    // 2. 卡片文件在外部被修改/删除时，缓存按 mtime/size/ctime 校验，不会一直返回旧数据
+    const cardDir = path.join(folderPath, '02_设定资料');
+    const cardFile = path.join(cardDir, 'card_r1.json');
+    const edited = JSON.parse(fs.readFileSync(cardFile, 'utf8'));
+    edited.title = '破妄境·改';
+    edited.fields = [{ key: '对位妖族', value: '妖神境' }, { key: '备注', value: '外部修改' }];
+    fs.writeFileSync(cardFile, JSON.stringify(edited, null, 2), 'utf8');
+    const future = new Date(Date.now() + 2000);
+    fs.utimesSync(cardFile, future, future);
+    const afterEdit = await lib.listCards(bookId);
+    assert.equal(afterEdit.find((c) => c.id === 'card_r1').title, '破妄境·改', '外部修改卡片后列表应刷新');
+    assert.equal(afterEdit.find((c) => c.id === 'card_r1').fields.length, 2);
+    fs.rmSync(path.join(cardDir, 'card_r4.json'));
+    const afterDelete = await lib.loadBookAux(bookId);
+    assert.equal(afterDelete.cards.length, 3, '外部删除卡片 JSON 后应同步减少');
+
+    // 软件内保存/删除卡片后缓存同样立即刷新
+    await lib.saveCard(bookId, { id: 'card_r1', kind: '人族境界', title: '破妄境·再改', fields: [] });
+    assert.equal((await lib.listCards(bookId)).find((c) => c.id === 'card_r1').title, '破妄境·再改');
+    await lib.deleteCard(bookId, 'card_r1');
+    assert.ok(!(await lib.listCards(bookId)).some((c) => c.id === 'card_r1'));
+
+    // 3. 书稿内部编号变化时，登记校验缓存按数据库文件指纹失效，仍能自愈改绑
+    const beforeList = await lib.listBooks();
+    assert.ok(beforeList.some((b) => b.id === bookId), '首次书架列表应包含该书稿');
+    const dbFile = path.join(folderPath, '.meta', 'book.sqlite');
+    const SQL = await getSql();
+    const db = new SQL.Database(fs.readFileSync(dbFile));
+    db.run('UPDATE book_info SET id = ?', ['b_v113_actual']);
+    fs.writeFileSync(dbFile, Buffer.from(db.export()));
+    db.close();
+    const futureDb = new Date(Date.now() + 2000);
+    fs.utimesSync(dbFile, futureDb, futureDb);
+    const afterRekey = await lib.listBooks();
+    assert.ok(afterRekey.some((b) => b.id === 'b_v113_actual' && b.folderPath === folderPath), '数据库编号变化后应重新校验并改绑');
+    const store = await lib.getBook('b_v113_actual');
+    assert.equal(store.getInfoId(), 'b_v113_actual', '轻量读取内部编号应与登记一致');
   } finally {
     lib.close();
   }

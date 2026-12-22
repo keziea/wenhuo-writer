@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-065；对应功能：FEAT-052（设定卡片大弹窗编辑、固定模板复制与批量导入）
- * 依据：ADR-0008（固定格式与解析规则见 ADR-0008 与 30 手册）
+ * 服务需求：REQ-065、REQ-072；对应功能：FEAT-052、FEAT-059（设定卡片大弹窗编辑、固定模板复制与批量导入、跨类型关联选择器）
+ * 依据：ADR-0008、ADR-0015（固定格式与解析规则见 ADR-0008 与 30 手册）
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { api, type CardTemplateParseResult, type CardType, type SettingCard, type SettingCardField } from '../api';
@@ -70,6 +70,54 @@ function addField() {
 function removeField(index: number) {
   draftFields.value.splice(index, 1);
   if (!draftFields.value.length) draftFields.value.push({ key: '', value: '' });
+  if (pickerRow.value === index) pickerRow.value = null;
+  else if (pickerRow.value !== null && pickerRow.value > index) pickerRow.value -= 1;
+}
+
+// ---------- 跨类型关联已有卡片 ----------
+const pickerRow = ref<number | null>(null);
+const pickerQuery = ref('');
+
+function togglePicker(index: number) {
+  if (pickerRow.value === index) {
+    pickerRow.value = null;
+    return;
+  }
+  pickerRow.value = index;
+  pickerQuery.value = '';
+}
+
+const pickerCandidates = computed(() => {
+  const q = pickerQuery.value.trim().toLowerCase();
+  const selfId = props.card?.id || '';
+  const list = store.cards.filter((c) => {
+    if (c.id === selfId) return false;
+    if (!q) return true;
+    return `${c.title} ${c.kind}`.toLowerCase().includes(q);
+  });
+  return list.slice().sort((a, b) => {
+    const kindDiff = String(a.kind || '').localeCompare(String(b.kind || ''), 'zh-CN');
+    if (kindDiff !== 0) return kindDiff;
+    return String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN');
+  });
+});
+
+function pickTarget(card: SettingCard) {
+  const index = pickerRow.value;
+  if (index === null) return;
+  const row = draftFields.value[index];
+  if (!row) return;
+  const title = card.title.trim();
+  if (!title) return;
+  const current = row.value.trim();
+  const sameTitleCount = store.cards.filter((c) => c.id !== card.id && c.title.trim() === title).length;
+  // 同名卡片多于一张时写入「标题（类型）」，既保留可读性，也让自动关联按类型精确消歧
+  const token = sameTitleCount > 1 ? `${title}（${card.kind}）` : title;
+  if (!current) row.value = token;
+  else if (!current.includes(title)) row.value = `${current}、${token}`;
+  if (!row.key.trim() && isEdit.value) row.key = `${card.kind}关联`;
+  pickerRow.value = null;
+  pickerQuery.value = '';
 }
 
 function onKindInputBlur() {
@@ -315,7 +363,7 @@ function switchTab(next: 'form' | 'template') {
           </label>
         </div>
         <p class="form-hint">
-          类型可直接输入新名称，保存后会自动加入类型栏；字段值写另一张卡片的完整名称（如「所属势力：青灯宗」「上级地点：木川郡」），保存后自动连线并可点击跳转。
+          类型可直接输入新名称，保存后会自动加入类型栏；字段值写另一张卡片的完整名称（如「所属势力：青灯宗」「上级地点：木川郡」），或点字段右侧的「关联」按钮直接挑选已有卡片（可跨设定类型），保存后自动连线并可点击跳转。
         </p>
 
         <div class="fields-head">
@@ -326,13 +374,52 @@ function switchTab(next: 'form' | 'template') {
           </button>
         </div>
         <div class="field-rows">
-          <div v-for="(f, i) in draftFields" :key="i" class="field-row">
-            <span class="field-no">{{ String(i + 1).padStart(2, '0') }}</span>
-            <input v-model="f.key" class="input field-key" maxlength="30" placeholder="字段名，如 年龄" />
-            <textarea v-model="f.value" class="input field-value" rows="1" maxlength="600" placeholder="内容；写另一张卡片的名称可自动关联" />
-            <button class="icon-btn sm danger" type="button" title="删除这一行" @click="removeField(i)">
-              <Icon name="x" :size="13" />
-            </button>
+          <div v-for="(f, i) in draftFields" :key="i" class="field-row-wrap">
+            <div class="field-row">
+              <span class="field-no">{{ String(i + 1).padStart(2, '0') }}</span>
+              <input v-model="f.key" class="input field-key" maxlength="30" placeholder="字段名，如 年龄" />
+              <textarea v-model="f.value" class="input field-value" rows="1" maxlength="600" placeholder="内容；写另一张卡片的名称可自动关联" />
+              <button
+                class="icon-btn sm field-link-btn"
+                :class="{ active: pickerRow === i }"
+                type="button"
+                :title="pickerRow === i ? '收起关联卡片' : '关联已有设定卡片（可跨类型）'"
+                @click="togglePicker(i)"
+              >
+                <Icon name="link" :size="13" />
+              </button>
+              <button class="icon-btn sm danger" type="button" title="删除这一行" @click="removeField(i)">
+                <Icon name="x" :size="13" />
+              </button>
+            </div>
+            <div v-if="pickerRow === i" class="field-picker">
+              <div class="picker-head">
+                <span>选择要关联的设定卡片（跨类型可用）</span>
+                <button class="picker-close" type="button" @click="pickerRow = null">收起</button>
+              </div>
+              <input
+                v-model="pickerQuery"
+                class="input picker-search"
+                maxlength="60"
+                placeholder="搜索卡片名称或类型…"
+                @keydown.enter.prevent
+              />
+              <div v-if="pickerCandidates.length" class="picker-list">
+                <button
+                  v-for="c in pickerCandidates"
+                  :key="c.id"
+                  class="picker-item"
+                  type="button"
+                  :title="`关联到${c.kind}设定「${c.title}」`"
+                  @click="pickTarget(c)"
+                >
+                  <span class="picker-kind">{{ c.kind }}</span>
+                  <span class="picker-title">{{ c.title || '未命名设定' }}</span>
+                  <Icon name="plus" :size="11" />
+                </button>
+              </div>
+              <div v-else class="picker-empty">没有匹配的卡片；可以先保存当前卡片，再为被关联对象建卡。</div>
+            </div>
           </div>
         </div>
       </div>
@@ -529,10 +616,123 @@ function switchTab(next: 'form' | 'template') {
   gap: 7px;
 }
 
+.field-row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .field-row {
   display: flex;
   align-items: flex-start;
   gap: 7px;
+}
+
+.field-link-btn.active {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.field-picker {
+  margin-left: 27px;
+  padding: 9px 10px 10px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: var(--bg-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.picker-close {
+  flex: none;
+  font-size: 11px;
+  color: var(--accent-strong);
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+
+.picker-close:hover {
+  background: var(--accent-softer);
+}
+
+.picker-search {
+  height: 32px;
+  font-size: var(--fs-12);
+}
+
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.picker-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 29px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  text-align: left;
+  font-size: 11.5px;
+  transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
+}
+
+.picker-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+}
+
+.picker-kind {
+  flex: none;
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 10px;
+}
+
+.picker-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-strong);
+}
+
+.picker-item .icon {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.picker-empty {
+  padding: 4px 2px;
+  font-size: 11px;
+  color: var(--text-faint);
+  line-height: 1.6;
 }
 
 .field-no {
