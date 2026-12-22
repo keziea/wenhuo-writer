@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011、ADR-0016
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011、ADR-0016、ADR-0017
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -956,7 +956,7 @@ onBeforeUnmount(() => {
   letter-spacing: 0.03em;
   color: var(--text-strong);
   caret-color: var(--caret, var(--accent));
-  cursor: var(--cursor-writer, text);
+  cursor: text;
   padding: 0 8px;
   margin-left: -5px;
   transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
@@ -1079,7 +1079,7 @@ onBeforeUnmount(() => {
   background: var(--editor-surface, transparent);
   box-shadow: var(--editor-page-shadow, none);
   border-radius: var(--editor-page-radius, 0px);
-  cursor: var(--cursor-writer, text);
+  cursor: text;
 }
 
 @container (max-width: 760px) {
@@ -1114,7 +1114,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   tab-size: 2;
   caret-color: var(--caret, var(--accent));
-  cursor: var(--cursor-writer, text);
+  cursor: text;
   user-select: text;
 }
 
@@ -1281,7 +1281,7 @@ onBeforeUnmount(() => {
   padding: 0;
   overflow: hidden;
   caret-color: var(--caret, var(--accent));
-  cursor: var(--cursor-writer, text);
+  cursor: text;
   user-select: text;
 }
 
@@ -1323,7 +1323,7 @@ onBeforeUnmount(() => {
   line-height: var(--editor-line);
   letter-spacing: 0.02em;
   caret-color: var(--caret, var(--accent));
-  cursor: var(--cursor-writer, text);
+  cursor: text;
   user-select: text;
 }
 

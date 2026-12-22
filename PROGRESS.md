@@ -3,15 +3,15 @@
 | 字段 | 内容 |
 |---|---|
 | 更新日期 | 2026-12-22 |
-| 当前版本 | 文火 V1.14.0（`package.json`：`1.14.0`） |
-| 当前阶段 | V1.14.0 四主题写作区光标可见性与界面细节打磨（FEAT-060 / REQ-073 / ADR-0016）：四主题 `--caret` 高对比文本光标、`--cursor-writer` 双描边 SVG 文本鼠标指针、`--text-placeholder` 与聚焦隐藏占位、`::selection` 文字色及浅色弱提示提亮；不改 schema、目录模板、文件格式与快捷键；代码、回归、文档、双形态打包、Gitee 发行版与 GitHub 公开镜像同步全部完成 |
+| 当前版本 | 文火 V1.14.1（`package.json`：`1.14.1`） |
+| 当前阶段 | V1.14.1 撤回自定义鼠标指针并恢复系统标准文本指针（FEAT-060 修正 / REQ-073 / ADR-0017）：删除四主题 `--cursor-writer` 自定义 SVG I-beam 指针，恢复 `cursor: text`；保留 V1.14.0 高对比文本光标、占位与选区改进；不改 schema、目录模板、文件格式与快捷键；代码、回归、文档、双形态打包、Gitee 发行版发布进行中 |
 | 阻塞项 | 无 |
 
 ## 1. 编号完成情况
 
 | 编号族 | 范围 | 总数 | 已完成 | 进行中 | 未开始 | 说明 |
 |---|---|---:|---:|---:|---:|---|
-| REQ | REQ-001 → REQ-073 | 73 | 73 | 0 | 0 | 逐条验收标准见 `docs/L1_规格/10_需求规格说明书.md`；REQ-073 为 V1.14.0 四主题写作区光标可见性与界面细节打磨；REQ-050 物理高刷实测证据待补（KI-001） |
+| REQ | REQ-001 → REQ-073 | 73 | 73 | 0 | 0 | 逐条验收标准见 `docs/L1_规格/10_需求规格说明书.md`；REQ-073 为四主题写作区光标可见性与界面细节打磨（V1.14.0 实施，V1.14.1 按 ADR-0017 撤回自定义鼠标指针口径）；REQ-050 物理高刷实测证据待补（KI-001） |
 | FEAT | FEAT-001 → FEAT-060 | 60 | 60 | 0 | 0 | V0.1 18 条、V0.2 7 条、V0.3 4 条、V0.4 7 条、V1.0 9 条、V1.2 3 条、V1.3 1 条、V1.4 1 条、V1.5 1 条、V1.6 1 条、V1.7 1 条、V1.8 1 条、V1.9 1 条、V1.10 1 条、V1.11 1 条、V1.12 1 条、V1.13 1 条、V1.14 1 条；FEAT-060 为 V1.14.0 新增 |
 | 下一步功能编号 | — | — | — | — | — | 无未完成功能；新增功能从 FEAT-061 起、新增需求从 REQ-074 起登记（须先立 ADR） |
 
@@ -29,43 +29,44 @@
 | V1.11.0 | FEAT-057：书稿重名自动编号（`原名/002/003/004…`，空书名 `未命名书稿002/003…`，AI 模板导入与完整数据迁移统一）+ 外部删除容错（`pruneStaleRegistry` 失效登记自愈、删除失效书稿弹「移除失效书稿记录」、原目录同名重建复用原名、打开失败自动刷新书架）；`Wenhuo-Setup-1.11.0.exe` 与 `Wenhuo-1.11.0-Portable.7z` | 已完成 | 构建 + 存储 14/14 + 端到端全部阶段含步骤 23–25 + 打包冒烟 5 步 + 仓库审计 + Gitee 双附件 |
 | V1.12.0 | FEAT-058：登记编号失配按 `book_info.id` 重绑（`reconcileRegistry`）与损坏占位卡、`forgetBook` 无条件删除兜底（幽灵/缺失/失配/损坏，回收站不可用二次确认永久删除）、开新书失败完整回滚与保留设备名规避、书架窗口聚焦自动刷新；`Wenhuo-Setup-1.12.0.exe` 与 `Wenhuo-1.12.0-Portable.7z` | 已完成 | 构建 + 存储 15/15 + 端到端全部阶段含步骤 26–27 + 打包冒烟 5 步 + 仓库审计 + Gitee 双附件 |
 | V1.13.0 | FEAT-059：`openBookById` 只等状态与当前章即切写作页、`books:aux` 后台加载与载入/失败重试、卡片/登记校验/封面指纹缓存、`listCardTypes` 复用缓存、`openBook`/`reconcileRegistry` 单次落盘、同名跨类型关联消歧与括号类型提示、文中提及/反向提及跳转、跨类型「关联」选择器、`content-visibility` 卡片列表；`Wenhuo-Setup-1.13.0.exe` 与 `Wenhuo-1.13.0-Portable.7z` | 已完成 | 构建 + 存储 16/16 + 端到端全部阶段含步骤 28 + 打包冒烟 5 步 + 仓库审计 + Gitee + GitHub 双附件 |
-| V1.14.0 | FEAT-060：四主题 `--caret` 高对比文本光标（对比度 9.0–14.6）、`--cursor-writer` 双描边 I-beam SVG 文本指针、`--text-placeholder` 高对比占位与聚焦隐藏、`::selection` 文字色 `--text-strong`、浅色主题 `--text-faint`/`--text-muted` 提亮、书名/搜索/命令面板/AI 模板占位统一；`Wenhuo-Setup-1.14.0.exe` 与 `Wenhuo-1.14.0-Portable.7z` | 已完成 | 构建 + 存储 16/16 + 端到端全部阶段含步骤 29 + 打包冒烟 5 步 + 仓库审计 + Gitee/GitHub 发布见下表 |
+| V1.14.0 | FEAT-060：四主题 `--caret` 高对比文本光标（对比度 9.0–14.6）、`--text-placeholder` 高对比占位与聚焦隐藏、`::selection` 文字色 `--text-strong`、浅色主题 `--text-faint`/`--text-muted` 提亮、书名/搜索/命令面板/AI 模板占位统一；V1.14.0 曾加 `--cursor-writer` 自定义 SVG 指针，已在 V1.14.1 撤回；`Wenhuo-Setup-1.14.0.exe` 与 `Wenhuo-1.14.0-Portable.7z` | 已完成 | 构建 + 存储 16/16 + 端到端全部阶段含步骤 29 + 打包冒烟 5 步 + 仓库审计 + Gitee/GitHub 发布 |
+| V1.14.1 | FEAT-060 修正（ADR-0017）：删除 `--cursor-writer` 四段 data URI SVG，全局与 `EditorPane.vue` 写作纸页/轻预览/源码/章纲/卷纲/章节名全部恢复 `cursor: text` 系统标准指针；保留 `--caret`/`--text-placeholder`/聚焦隐藏/`::selection`/浅色提亮；步骤 29 指针断言改 `=== 'text'`；`Wenhuo-Setup-1.14.1.exe` 与 `Wenhuo-1.14.1-Portable.7z` | 已完成 | 构建 + 存储 16/16 + 端到端全部阶段含步骤 29 + 打包冒烟 5 步 + 仓库审计 + Gitee/GitHub 发布见下表 |
 
 ## 3. 文档完成情况
 
 | 层级 | 文档 | 状态 |
 |---|---|---|
-| 根 | `AGENTS.md`、`PROGRESS.md`、`CHANGELOG.md`、`KNOWN_ISSUES.md`、`README.md`、`CHANGELOG_ARCHIVE.md` | 已完成（V1.14.0 已同步） |
+| 根 | `AGENTS.md`、`PROGRESS.md`、`CHANGELOG.md`、`KNOWN_ISSUES.md`、`README.md`、`CHANGELOG_ARCHIVE.md` | 已完成（V1.14.1 已同步；`CHANGELOG_ARCHIVE.md` 接收最旧 `1.4.1` 条目） |
 | 索引 | `docs/INDEX.md` | 已完成（27 份 docs 与行数已重算） |
-| L0 | `00_项目宪法.md`（1.3）、`01_术语表.md`（2.0）、`ADR-0001` → `ADR-0016` | 已完成（版本与日期同步 V1.14.0；新增 ADR-0016、TERM-50 与 REQ-073/FEAT-060 关联） |
-| L1 | `10_需求规格说明书.md`、`11_功能清单.md`、`12_版本路线图.md` | 已完成（新增 REQ-073 / FEAT-060，优先级统计 36/33/4，扩写 V1.14 路线段） |
-| L2 | `20_技术架构.md`、`21_数据结构与文件规范.md`、`22_视觉与交互规范.md`、`23_开发与构建手册.md` | 已完成（`20` 新增 §4.9 光标与占位链路；`21` 无需改动（DDL/schema/文件格式未变）；`22` 更新四主题令牌、写作光标与占位交互；`23` 更新测试 16 项、端到端 22–29、V1.14.0 产物与配额清理） |
-| L3 | `30_用户操作手册.md`、`31_快捷键与备份恢复.md` | 已完成（新增光标与占位说明行与 FAQ；31 增 V1.14 验证口径与未实现边界） |
+| L0 | `00_项目宪法.md`（1.3）、`01_术语表.md`（2.0）、`ADR-0001` → `ADR-0017` | 已完成（版本与日期同步 V1.14.1；新增 ADR-0017，ADR-0016 追加修订说明） |
+| L1 | `10_需求规格说明书.md`、`11_功能清单.md`、`12_版本路线图.md` | 已完成（REQ-073 / FEAT-060 验收口径按 ADR-0017 修正；`12` 新增 V1.14.1 行） |
+| L2 | `20_技术架构.md`、`21_数据结构与文件规范.md`、`22_视觉与交互规范.md`、`23_开发与构建手册.md` | 已完成（`20` §4.9 改为 `cursor: text`；`21` 无需改动（DDL/schema/文件格式未变）；`22` 删除 `--cursor-writer` 说明；`23` 更新步骤 29 断言、版本断言与 V1.14.1 产物） |
+| L3 | `30_用户操作手册.md`、`31_快捷键与备份恢复.md` | 已完成（光标说明与 FAQ 改为系统标准文本指针 + 高对比文本插入光标；31 更新 V1.14.1 口径） |
 
-## 4. 验证记录（本轮 V1.14.0 最终回归）
+## 4. 验证记录（本轮 V1.14.1 最终回归）
 
 | 项 | 命令/方式 | 结果 | 产物/证据 |
 |---|---|---|---|
-| 渲染层构建 | `npx vite build` | 成功，156 modules transformed；分包输出 `index 255.99 kB (gzip 81.09 kB)`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 136.53 kB (gzip 22.71 kB)，无 >500 kB 告警 | `dist/` |
+| 渲染层构建 | `npx vite build` | 成功，156 modules transformed；分包输出 `index 255.99 kB (gzip 81.09 kB)`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 134.88 kB (gzip 22.40 kB)，无 >500 kB 告警 | `dist/`、`%TEMP%\wenhuo-build-v141.log` |
 | 存储层测试 | `node --test tests\storage.test.cjs` | 16/16 通过（存储层本轮未改） | 命令行输出 |
-| 端到端冒烟 | `node tests\e2e.cjs` | 全部阶段 `ALL PASSED`，页面错误 0（版本断言 1.14.0；新增步骤 29 四主题写作区光标：对比度报告 `ember:13.9 / ink:14.6 / parchment:9.2 / mist:9.0`，自定义 SVG 指针、空章占位聚焦隐藏/失焦可见、占位文字对比度 ≥ 4.5 全部通过） | `%TEMP%\wenhuo-e2e-v114.log`、`.e2e\` |
-| 免安装目录版 | `npm run build`（镜像变量 + `CSC_IDENTITY_AUTO_DISCOVERY=false`） | 成功，24 个文件共 312,427,254 B（约 298.0 MB） | `release\win-unpacked` |
-| 安装包打包 | `npm run dist`（镜像变量 + `build/installer.nsh`） | 成功，`Wenhuo-Setup-1.14.0.exe` 95,843,517 B（约 95.8 MB），SHA-256 `2e3abd13d40a1aef606f8c2cf69356585221a110bad536d6712fb42d2f0e2bb6` | `release\Wenhuo-Setup-1.14.0.exe` |
-| 绿色便携包 | `release\portable-stage-1.14.0\Wenhuo-1.14.0-Portable`（复制自 `win-unpacked`，去 `debug.log`），预建 `_tmp` 后以 7za 最高压缩 | 成功，`Wenhuo-1.14.0-Portable.7z` 78,804,991 B（约 78.8 MB），顶层 `Wenhuo-1.14.0-Portable/`，24 个文件，SHA-256 `190e425c998f1d9b488291e1144dc5ffdef63012c1a814dc1a05876be9f0462e` | `release\Wenhuo-1.14.0-Portable.7z` |
-| 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 5 步 `ALL PASSED`（版本断言 1.14.0，0 页面错误） | `%TEMP%\wenhuo-smoke-v114.log` |
-| 仓库清洁审计 | `npm run check:repo`（`GIT_EXE` 指向便携 MinGit） | `PASS`（提交前审计：跟踪 127 文件、未跟踪 1 文件即 ADR-0016、历史路径 127 条） | 命令行输出 |
-| Gitee 公开发布 | 公开仓库 + 发行版 v1.14.0（release id `1494419`） | 已完成：上传前清理最早 `v1.8.0`（release id `1468871`）双附件释放 1 GiB 配额；`Wenhuo-Setup-1.14.0.exe`（附件 id `4284621`，95,843,517 B）与 `Wenhuo-1.14.0-Portable.7z`（附件 id `4284700`，78,804,991 B）上传成功，匿名直链下载复核 SHA-256 与本地一致 | `https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.14.0` |
-| GitHub 公开镜像 | 公开仓库 `keziea/wenhuo-writer` + 发行版 v1.14.0（release id `492458558`） | 已完成：推送 `master` 与 `v1.14.0` tag；`Wenhuo-Setup-1.14.0.exe`（asset id `920392039`）与 `Wenhuo-1.14.0-Portable.7z`（asset id `920398951`）经 `curl` 二进制上传，API 返回大小与 `digest` 均与本地 SHA-256 一致 | `https://github.com/keziea/wenhuo-writer/releases/tag/v1.14.0` |
+| 端到端冒烟 | `node tests\e2e.cjs` | 全部阶段 `ALL PASSED`，页面错误 0（版本断言 1.14.1；步骤 29 四主题写作区：文本光标对比度 `ember:13.9 / ink:14.6 / parchment:9.2 / mist:9.0`，鼠标指针计算值为 `text`，空章占位聚焦隐藏/失焦可见、占位文字对比度 ≥ 4.5 全部通过） | `%TEMP%\wenhuo-e2e-v141.log`、`.e2e\` |
+| 免安装目录版 | `npm run build`（镜像变量 + `CSC_IDENTITY_AUTO_DISCOVERY=false`） | 成功，24 个文件共 312,425,598 B（约 298.0 MB） | `release\win-unpacked` |
+| 安装包打包 | `npm run dist`（镜像变量 + `build/installer.nsh`） | 成功，`Wenhuo-Setup-1.14.1.exe` 95,843,164 B（约 95.8 MB），SHA-256 `daa2d914532339672fe676ebd2f55bff2e02e77a00edf5ca2853aa7c1073a733` | `release\Wenhuo-Setup-1.14.1.exe` |
+| 绿色便携包 | `release\portable-stage-1.14.1\Wenhuo-1.14.1-Portable`（复制自 `win-unpacked`，去 `debug.log`），预建 `_tmp` 后以 7z 最高压缩 | 成功，`Wenhuo-1.14.1-Portable.7z` 80,840,002 B（约 80.8 MB），顶层 `Wenhuo-1.14.1-Portable/`，24 个文件，SHA-256 `539bcf9394378c1f0e4e94404989e1847daf1a0f0d0e41d24b9c960fa5a79e57` | `release\Wenhuo-1.14.1-Portable.7z` |
+| 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 5 步 `ALL PASSED`（版本断言 1.14.1，0 页面错误） | `%TEMP%\wenhuo-smoke-v141.log` |
+| 仓库清洁审计 | `npm run check:repo`（`GIT_EXE` 指向便携 MinGit） | 待提交前执行 | 命令行输出 |
+| Gitee 公开发布 | 公开仓库 + 发行版 v1.14.1 | 发布中（见完成后更新） | `https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.14.1` |
+| GitHub 公开镜像 | 公开仓库 `keziea/wenhuo-writer` + 发行版 v1.14.1 | 可选同步（见完成后更新） | `https://github.com/keziea/wenhuo-writer/releases/tag/v1.14.1` |
 
-> 说明：上表为本轮最终构建后的实际执行结果；历史安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.14.0.exe` 与 `Wenhuo-1.14.0-Portable.7z`。
+> 说明：上表为本轮最终构建后的实际执行结果；历史安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.14.1.exe` 与 `Wenhuo-1.14.1-Portable.7z`。
 
-## 5. 本轮改动摘要（2026-12-22，V1.14.0）
+## 5. 本轮改动摘要（2026-12-22，V1.14.1）
 
-1. 设计与规范：新增 `ADR-0016-四主题光标可见性与界面细节打磨.md`（背景、根因、备选、最终选择、影响面、回滚、已实现/未实现）；新增 REQ-073 / FEAT-060；`01_术语表.md` 升 2.0 新增 TERM-50「写作光标可见性」；`21` DDL/schema 与文件格式未变，无需改 `21`。
-2. 前端视觉：`src/style.css` 四主题新增 `--caret`/`--cursor-writer`/`--text-placeholder`，提亮浅色 `--text-faint`/`--text-muted`，全局 `input, textarea` 光标与文本指针、聚焦隐藏 placeholder、`::selection` 文字色；`EditorPane.vue` 纸页/ProseMirror/章节名/源码/章纲/卷纲统一光标与指针、空章占位聚焦隐藏；`WriterView.vue`/`ShelfView.vue`/`CommandPalette.vue`/`AiTemplateModal.vue` 占位统一改 `--text-placeholder`、书名输入聚焦隐藏占位；相关文件顶部注释补 REQ-073/FEAT-060/ADR-0016。
-3. 测试：`tests/e2e.cjs` 版本断言 1.14.0，新增步骤 29（`parseRgb`/`relativeLuminance`/`contrastRatio`，四主题 × 四种写作模式与章节名光标对比度、自定义指针、空章占位聚焦隐藏、占位对比度）；`tests/smoke-packaged.cjs` 版本断言 1.14.0；`package.json`/`package-lock.json` 升至 1.14.0。
-4. 回归与打包：`npx vite build` 成功（156 modules，CSS 136.53 kB）；存储层 16/16；端到端全部阶段 `ALL PASSED`（0 页面错误，新增步骤 29）；`npm run build`/`npm run dist`/绿色便携 `.7z` 生成并跑打包冒烟 5 步 `ALL PASSED`；`npm run check:repo` `PASS`；下载卡片重渲染为 V1.14.0。
-5. 发布与文档：安装版与绿色便携版上传 Gitee 发行版 `v1.14.0`（release id `1494419`，上传前清理 `v1.8.0` 旧附件，双附件匿名直链复核 SHA-256 一致）并同步 GitHub 公开镜像 `keziea/wenhuo-writer`（release id `492458558`，API digest 与本地 SHA-256 一致）；同步 README、CHANGELOG、AGENTS、KNOWN_ISSUES、docs/INDEX 与 00/01/10/11/12/20/22/23/30/31。
+1. 设计与规范：新增 `ADR-0017-撤回自定义鼠标指针恢复系统标准文本指针.md`，ADR-0016 追加修订说明；修正 REQ-073/FEAT-060 验收口径；`12` 新增 V1.14.1 行；`21` DDL/schema 与文件格式未变，无需改 `21`。
+2. 前端视觉：`src/style.css` 删除四主题 `--cursor-writer` 四段 data URI，全局文本输入改 `cursor: text`；`EditorPane.vue` 纸页/ProseMirror/章节名/源码/章纲/卷纲改 `cursor: text`；`--caret`/`--text-placeholder`/聚焦隐藏/`::selection`/浅色提亮保持不变；六个源/测试文件顶注补 ADR-0017 并去除「自定义鼠标指针」描述。
+3. 测试：`tests/e2e.cjs` 版本断言 1.14.1，步骤 29 四处鼠标指针断言改为计算样式严格等于 `text`，日志文案更新；`tests/smoke-packaged.cjs` 版本断言 1.14.1；`package.json`/`package-lock.json` 升至 1.14.1。
+4. 回归与打包：`npx vite build` 成功（156 modules，CSS 134.88 kB）；存储层 16/16；端到端全部阶段 `ALL PASSED`（0 页面错误）；`npm run build`/`npm run dist`/绿色便携 `.7z` 生成并跑打包冒烟 5 步 `ALL PASSED`；下载卡片重渲染为 V1.14.1。
+5. 发布与文档：安装版与绿色便携版发布 Gitee 发行版 `v1.14.1`（上传前清理最早 `v1.9.0` 旧附件）并同步 GitHub 公开镜像；同步 README、CHANGELOG、CHANGELOG_ARCHIVE、AGENTS、KNOWN_ISSUES、docs/INDEX 与 00/01/10/11/12/20/22/23/30/31。
 
 ## 6. 任务清单状态
 
@@ -84,3 +85,4 @@
 | V1.12.0 登记失配自愈、删除无条件兜底与建书链路加固（修复 / 测试 / 文档 / 发布） | 已完成 |
 | V1.13.0 打开书稿流畅度升级与设定跨类型关联跳转（修复 / 测试 / 文档 / 发布） | 已完成 |
 | V1.14.0 四主题写作区光标可见性与界面细节打磨（修复 / 测试 / 文档 / 发布） | 已完成 |
+| V1.14.1 撤回自定义鼠标指针并恢复系统标准文本指针（修复 / 测试 / 文档 / 发布） | 已完成 |

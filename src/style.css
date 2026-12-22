@@ -1,4 +1,4 @@
-/** 服务需求：REQ-004、REQ-046、REQ-047、REQ-051 → REQ-053、REQ-073；对应功能：FEAT-006、FEAT-037、FEAT-038、FEAT-041、FEAT-042、FEAT-060；依据：22_视觉与交互规范、ADR-0016 */
+/** 服务需求：REQ-004、REQ-046、REQ-047、REQ-051 → REQ-053、REQ-073；对应功能：FEAT-006、FEAT-037、FEAT-038、FEAT-041、FEAT-042、FEAT-060；依据：22_视觉与交互规范、ADR-0016、ADR-0017 */
 /* ============================================================
    文火 · 设计令牌与全局基础样式
    四主题令牌（炉火/暖纸/玄墨/雾白）与全局基础样式；依据 22_视觉与交互规范
@@ -100,8 +100,7 @@
 
   --selection: rgba(220, 144, 78, 0.32);
   --caret: #ffd98a;
-  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23120c08' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23ffd98a' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
-  --paper-noise-opacity: 0.045;
+    --paper-noise-opacity: 0.045;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 228, 196, 0.045), rgba(255, 228, 196, 0) 120px);
   --glow-a: rgba(220, 144, 78, 0.13);
@@ -162,8 +161,7 @@
 
   --selection: rgba(185, 162, 124, 0.28);
   --caret: #ffe0a6;
-  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%230a0c0e' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23ffe0a6' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
-  --paper-noise-opacity: 0.035;
+    --paper-noise-opacity: 0.035;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 120px);
   --glow-a: rgba(185, 162, 124, 0.075);
@@ -225,8 +223,7 @@
 
   --selection: rgba(176, 95, 50, 0.22);
   --caret: #7a2a0e;
-  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23fffdf8' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%237a2a0e' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
-  --paper-noise-opacity: 0.025;
+    --paper-noise-opacity: 0.025;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 252, 244, 0.5), rgba(255, 252, 244, 0) 120px);
   --glow-a: rgba(199, 120, 66, 0.14);
@@ -287,8 +284,7 @@
 
   --selection: rgba(95, 127, 149, 0.24);
   --caret: #1b405a;
-  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23ffffff' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%231b405a' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
-  --paper-noise-opacity: 0.018;
+    --paper-noise-opacity: 0.018;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 120px);
   --glow-a: rgba(95, 127, 149, 0.085);
@@ -370,7 +366,7 @@ input[type='search'],
 input:not([type]),
 textarea,
 [contenteditable='true'] {
-  cursor: var(--cursor-writer, text);
+  cursor: text;
 }
 
 input::placeholder,

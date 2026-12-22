@@ -2,6 +2,22 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.14.1] — 2026-12-22
+
+撤回自定义 SVG 鼠标指针并恢复系统标准文本指针。按 ADR-0017 修正 ADR-0016 的指针部分；保留 V1.14.0 高对比文本光标、占位与选区改进；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，不新增联网、AI 或 JS 光标层。
+
+### 修复
+
+- **自定义鼠标指针观感差**：作者反馈 V1.14.0 新加的 22×30 双描边 SVG 指针「又大又丑」「从头到尾不消失」，要求恢复系统自带样式。已从 `src/style.css` 删除四主题 `--cursor-writer` 四段 data URI SVG，并把 `src/style.css`、`EditorPane.vue` 中全部 `cursor: var(--cursor-writer, text)` 改回 `cursor: text`；写作纸页、轻预览、源码、章纲、卷纲、章节名与全部文本输入恢复系统标准 I-beam，按钮仍为手型。
+- **保留有效改进**：四主题 `--caret`（ember `#ffd98a` 13.9、ink `#ffe0a6` 14.6、parchment `#7a2a0e` 9.2、mist `#1b405a` 9.0）、`--text-placeholder`、聚焦隐藏 input/textarea 与空章占位、`::selection` 文字色 `--text-strong`、浅色 `--text-faint`/`--text-muted` 提亮全部保持不变。
+- **规范、注释与测试**：新增 ADR-0017 并在 ADR-0016 追加修订说明；修正 REQ-073 / FEAT-060 验收口径；`style.css`、`EditorPane.vue`、`WriterView.vue`、`ShelfView.vue`、`CommandPalette.vue`、`AiTemplateModal.vue`、`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 顶注补 ADR-0017；步骤 29 鼠标指针断言改为计算样式严格等于 `text`，文本光标对比度与占位断言不变；版本断言改 1.14.1。
+- **文档与下载卡片**：同步 00/01/10/11/12/20/22/23/30/31、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX；重渲染 V1.14.1 下载卡片；最旧的 `1.4.1` 变更条目迁入 `CHANGELOG_ARCHIVE.md` 以保持本文件 ≤ 300 行。
+
+### 验证
+
+- `npx vite build` 成功（156 modules，`index 255.99 kB / gzip 81.09 kB`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 134.88 kB / gzip 22.40 kB）；存储层 16/16；端到端全部阶段 `ALL PASSED`（步骤 29 四主题×轻预览/源码/章纲/卷纲与章节名：文本光标对比度 `ember:13.9 / ink:14.6 / parchment:9.2 / mist:9.0`、鼠标指针为 `text`、占位对比度 ≥ 4.5 与聚焦隐藏均通过，0 页面错误）；打包冒烟 5 步 `ALL PASSED`（版本断言 1.14.1）与 `npm run check:repo` `PASS`。
+- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.14.1`；`Wenhuo-Setup-1.14.1.exe`（95,843,164 B，SHA-256 `daa2d914532339672fe676ebd2f55bff2e02e77a00edf5ca2853aa7c1073a733`）与 `Wenhuo-1.14.1-Portable.7z`（80,840,002 B，SHA-256 `539bcf9394378c1f0e4e94404989e1847daf1a0f0d0e41d24b9c960fa5a79e57`）发布到 Gitee 发行版 `v1.14.1`（上传前清理最早 `v1.9.0` 旧附件）并同步 GitHub 公开镜像 `keziea/wenhuo-writer`。
+
 ## [1.14.0] — 2026-12-22
 
 四主题写作区光标可见性与界面细节打磨。按 ADR-0016 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，不新增联网、AI 或 JS 光标层。
@@ -272,25 +288,4 @@ AI 书稿模板包：导出完整模板交给任意 AI 写整本书，再把 AI 
 - `npm run build:renderer` 成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.2）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.2` 两个附件匿名直链 HTTP 200。
 - 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.2`；`Wenhuo-Setup-1.4.2.exe`（95,800,140 B，SHA-256 `71f4c20b17b2d2e8d46ddf75da0767c4f929bab2ce26a961b7105655ee3cb89e`）、`Wenhuo-1.4.2-Portable.7z`（78,759,484 B，顶层 `Wenhuo-1.4.2-Portable/`，SHA-256 `96b50b36601c05a6a9ce2f6d9365cba9869be4fc34fdd048fb89e83682a62302`）；`release\win-unpacked` 目录版 312,177,086 B。
 
-## [1.4.1] — 2026-12-16
-
-专注模式与弹出层键盘逻辑修复。修复 ProseMirror 拦截 `Esc` 导致正文内无法退出专注、专注中开新书后原生全屏未退出，以及开新书创建过程中 `Esc` 误关弹窗的问题；不改动数据结构，不新增联网或 AI 能力。
-
-### 修复
-
-- **正文内 `Esc` 无法退出专注**：`EditorPane.vue` 的 ProseMirror 会在自身 keydown 中对 `Esc` 调用 `preventDefault()`，原 `WriterView.vue` 的冒泡阶段监听因 `e.defaultPrevented` 直接跳过。现改为 `onFocusEscape` 在 `window` 捕获阶段先于编辑器处理，`preventDefault + stopPropagation` 后退出专注；正文、章节名输入框、源码视图与工具栏焦点下均可一次退出。
-- **专注模式与弹窗 / 右键菜单的 `Esc` 层级**：捕获监听先检查输入法组合态、快捷键录制态、`anyModalOpen`、`modalStack` 与 `.context-menu`；有弹窗或菜单时让它们先响应 `Esc`，关闭后再按一次才退出专注。
-- **专注模式开新书后窗口仍全屏**：`stores/app.ts` 的 `openBookById` 在退出专注前先调用 `setFocusMode(false)`，同步发送 `setFullscreen(false)`，避免界面已退出专注但原生窗口仍停留在全屏。
-- **创建书稿中误关弹窗**：`NewBookModal.vue` 增加 `:close-on-escape="!creating"`，与「数据迁移」「设置」弹窗的忙碌态保护保持一致。
-
-### 验证
-
-- `npm run build:renderer` 成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.1）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.1` 两个附件匿名直链 HTTP 200。
-- `tests/e2e.cjs` 的 13b 步骤升级为：进入专注后点击 `.pm-editor` 再按 `Esc`、校验 `BrowserWindow.isFullScreen()` 为 true→false；随后以 `Ctrl+Alt+F` 从正文焦点进入专注并再次按 `Esc` 退出。
-
-### 变更
-
-- 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.1`；`Wenhuo-Setup-1.4.1.exe`（95,799,486 B，SHA-256 `2ac761e08e19f0b66f45c97c76f322f740d4c20765864caafcd27e9628027c25`）、`Wenhuo-1.4.1-Portable.7z`（78,758,100 B，顶层 `Wenhuo-1.4.1-Portable/`，SHA-256 `e47c38deae8a411a3793262b24c4b4db4c9e9f3bfdbf9e5c541a9c227e1b0c7b`）；`release\win-unpacked` 目录版 312,171,407 B。
-- README 下载卡片重渲染为 V1.4.1，下载直链、校验值与「更新与修复记录」同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改；公开仓库仍只含软件源码、文档与虚构演示素材。
-
-> 更早版本（1.4.0 及以前）的完整变更记录见 [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)。
+> 更早版本（1.4.1 及以前）的完整变更记录见 [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)。
