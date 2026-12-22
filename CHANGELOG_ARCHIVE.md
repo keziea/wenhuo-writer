@@ -1,6 +1,6 @@
 # CHANGELOG_ARCHIVE.md
 
-本文件归档文火 1.4.1 及更早版本的完整变更记录；1.4.2 起的最新变更见 [CHANGELOG.md](CHANGELOG.md)。格式参考 Keep a Changelog；版本号遵循语义化版本。
+本文件归档文火 1.4.2 及更早版本的完整变更记录；1.4.3 起的最新变更见 [CHANGELOG.md](CHANGELOG.md)。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
 ## [1.4.0] — 2026-12-16
 
@@ -257,6 +257,25 @@ Windows 安装向导安装目录规范化修复。用户自选安装位置后自
 
 - 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.1`；`Wenhuo-Setup-1.4.1.exe`（95,799,486 B，SHA-256 `2ac761e08e19f0b66f45c97c76f322f740d4c20765864caafcd27e9628027c25`）、`Wenhuo-1.4.1-Portable.7z`（78,758,100 B，顶层 `Wenhuo-1.4.1-Portable/`，SHA-256 `e47c38deae8a411a3793262b24c4b4db4c9e9f3bfdbf9e5c541a9c227e1b0c7b`）；`release\win-unpacked` 目录版 312,171,407 B。
 - README 下载卡片重渲染为 V1.4.1，下载直链、校验值与「更新与修复记录」同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改；公开仓库仍只含软件源码、文档与虚构演示素材。
+
+## [1.4.2] — 2026-12-16
+
+界面观感与动效流畅度升级。不改动数据结构、导出导入逻辑与快捷键，只围绕四套主题、书架、写作页、弹窗与提示条进行视觉与过渡打磨。
+
+### 新增与优化
+
+- **炉火主题重构**：`style.css` 调整暗色暖棕层级、正文文字对比与强调色亮度；正文区叠加顶部暖光与底部余烬微光，顶栏与侧栏采用暖调渐变与高光线。
+- **四主题统一质感**：新增 `--panel-sheen` 顶栏光泽令牌，重调暖纸纸面阴影、玄墨/雾白编辑器底光；按钮新增主按钮高光、悬停轻抬与按下回弹。
+- **书架**：顶栏加入渐隐分隔线与光泽，搜索框聚焦增加暖色光晕，底栏毛玻璃；书卡悬停抬升 4px、封面微缩放并加深投影，封面增加柔和反光层；列表行悬停轻移、小封面轻旋。
+- **写作页**：章节头分隔线改为向右渐隐，目录与辅助面板统一暖调渐变底；目录选中章加入暖色渐变与内描边，设定卡/灵感卡悬停轻抬；状态栏改为毛玻璃；进入专注模式时正文轻微落定，退出按钮悬停抬升。
+- **弹窗与提示条**：弹窗遮罩模糊提升至 6px 并加入模态顶部内高光与更柔的入场位移；底部提示条改为半透明毛玻璃并支持悬停轻抬。
+- **动效**：新增 `--ease-lift` 缓动与书架/写作页柔和淡入；全部动效仍只使用 `transform / opacity`，并保留 `prefers-reduced-motion` 适配。
+- **素材与文档**：重拍炉火、暖纸主题演示截图到 `docs/assets/readme/`；重渲染 V1.4.2 下载卡片；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 版本与产物口径同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+
+### 验证
+
+- `npm run build:renderer` 成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.2）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.2` 两个附件匿名直链 HTTP 200。
+- 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.2`；`Wenhuo-Setup-1.4.2.exe`（95,800,140 B，SHA-256 `71f4c20b17b2d2e8d46ddf75da0767c4f929bab2ce26a961b7105655ee3cb89e`）、`Wenhuo-1.4.2-Portable.7z`（78,759,484 B，顶层 `Wenhuo-1.4.2-Portable/`，SHA-256 `96b50b36601c05a6a9ce2f6d9365cba9869be4fc34fdd048fb89e83682a62302`）；`release\win-unpacked` 目录版 312,177,086 B。
 
 ## 已实现 / 未实现
 

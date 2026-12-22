@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * AI 书稿模板弹窗：导出完整模板 ZIP、复制提示词、导入 AI 写好的工程（文件/文件夹/粘贴）
- * 服务需求：REQ-069、REQ-073；对应功能：FEAT-056、FEAT-060；依据：ADR-0012、ADR-0016、ADR-0017
+ * 服务需求：REQ-069、REQ-073；对应功能：FEAT-056、FEAT-060；依据：ADR-0012、ADR-0016、ADR-0017、ADR-0018
  */
 import { onMounted, ref } from 'vue';
 import { api, type AiTemplateExportResult, type AiTemplateImportResult } from '../api';

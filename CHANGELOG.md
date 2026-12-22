@@ -2,6 +2,17 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.14.2] — 2026-12-22
+
+修复写作区鼠标文本指针移入时先发白透明、过一会儿才变黑且暗色主题偏暗的问题。经排查为 Windows + Chromium 已知缺陷：系统文本 I-beam 走单色光标蒙版，在 GPU Multiplane Overlay 合成下蒙版被错误合成，窗口 CSS 无法控制系统光标颜色与切换时机（ADR-0018）。V1.14.2 改为四主题 16×24 标准比例小号高对比文本指针（`--cursor-text`）：3.2px 反差细边 + 1.4px 芯线，热点 `8 12`，`, text` 兜底；暗色主题亮暖芯/深边、浅色主题深墨芯/浅边，进入写作区即显示主题对应高对比颜色，不再先白后黑。保留 `--caret`、`--text-placeholder`、聚焦隐藏占位、`::selection` 与浅色提亮；不改 schema、书稿目录模板、文件格式与 17 条快捷键，不新增联网、AI 或 JS 光标层。
+
+### 修复与验证
+
+- **四主题 `--cursor-text`**：`ember` `#fff1d6`/`#0a0705`、`ink` `#f3f0e8`/`#07090b`、`parchment` `#1f140c`/`#fffaf0`、`mist` `#101820`/`#ffffff`；`src/style.css` 全局文本输入与 `EditorPane.vue` 纸页/ProseMirror/章节名/源码/章纲/卷纲统一 `cursor: var(--cursor-text, text)`；顶注补 ADR-0018。
+- **规范与测试**：新增 ADR-0018 并在 ADR-0017 追加修订说明；修正 REQ-073 / FEAT-060 验收口径；步骤 29 改为断言各主题指针为 16×24 SVG、热点 `8 12, text` 并校验该主题深浅配色；`tests/e2e.cjs`、`tests/smoke-packaged.cjs` 版本断言改 1.14.2；`package.json`/`package-lock.json` 升至 1.14.2。
+- **验证**：`npx vite build` 成功（156 modules，CSS 136.29 kB / gzip 22.69 kB）；存储层 16/16；端到端全部阶段 `ALL PASSED`（步骤 29 四主题×四种写作模式与章节名通过、0 页面错误）；打包冒烟 5 步通过；`npm run check:repo` `PASS`。
+- **产物与发布**：`Wenhuo-Setup-1.14.2.exe`（95,843,255 B，SHA-256 `e81f3663a8b6dd522636bfa60619bfe4dd07b1561cbae4dfd90aaaf51944620c`）与 `Wenhuo-1.14.2-Portable.7z`（80,840,756 B，SHA-256 `5631907e0e391aac4ebcb4a8a6ce4b61627293436632a10f37dd5de4c4ce6ce1`）发布到 Gitee 发行版 `v1.14.2`（上传前清理最早 `v1.10.0` 旧附件）并同步 GitHub 公开镜像 `keziea/wenhuo-writer`；最旧 `1.4.2` 变更条目迁入 `CHANGELOG_ARCHIVE.md` 保持本文件 ≤ 300 行。
+
 ## [1.14.1] — 2026-12-22
 
 撤回自定义 SVG 鼠标指针并恢复系统标准文本指针。按 ADR-0017 修正 ADR-0016 的指针部分；保留 V1.14.0 高对比文本光标、占位与选区改进；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，不新增联网、AI 或 JS 光标层。
@@ -269,23 +280,4 @@ AI 书稿模板包：导出完整模板交给任意 AI 写整本书，再把 AI 
 - 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.3`；`Wenhuo-Setup-1.4.3.exe`（95,800,206 B，SHA-256 `e8209fbf2b05e95510f3f587917af02122f8962bab122f0aae3aa694138cd3d6`）、`Wenhuo-1.4.3-Portable.7z`（78,759,255 B，顶层 `Wenhuo-1.4.3-Portable/`，SHA-256 `957a3e155837a8ef2f400287e3efc8529d526fd14c1fd6b2a2d288d4e3369ba5`）；`release\win-unpacked` 目录版 312,177,086 B。
 - **文档与素材**：重渲染 V1.4.3 下载卡片（`docs/assets/readme/download-setup.png`、`download-portable.png`）；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 版本与产物口径同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
 
-## [1.4.2] — 2026-12-16
-
-界面观感与动效流畅度升级。不改动数据结构、导出导入逻辑与快捷键，只围绕四套主题、书架、写作页、弹窗与提示条进行视觉与过渡打磨。
-
-### 新增与优化
-
-- **炉火主题重构**：`style.css` 调整暗色暖棕层级、正文文字对比与强调色亮度；正文区叠加顶部暖光与底部余烬微光，顶栏与侧栏采用暖调渐变与高光线。
-- **四主题统一质感**：新增 `--panel-sheen` 顶栏光泽令牌，重调暖纸纸面阴影、玄墨/雾白编辑器底光；按钮新增主按钮高光、悬停轻抬与按下回弹。
-- **书架**：顶栏加入渐隐分隔线与光泽，搜索框聚焦增加暖色光晕，底栏毛玻璃；书卡悬停抬升 4px、封面微缩放并加深投影，封面增加柔和反光层；列表行悬停轻移、小封面轻旋。
-- **写作页**：章节头分隔线改为向右渐隐，目录与辅助面板统一暖调渐变底；目录选中章加入暖色渐变与内描边，设定卡/灵感卡悬停轻抬；状态栏改为毛玻璃；进入专注模式时正文轻微落定，退出按钮悬停抬升。
-- **弹窗与提示条**：弹窗遮罩模糊提升至 6px 并加入模态顶部内高光与更柔的入场位移；底部提示条改为半透明毛玻璃并支持悬停轻抬。
-- **动效**：新增 `--ease-lift` 缓动与书架/写作页柔和淡入；全部动效仍只使用 `transform / opacity`，并保留 `prefers-reduced-motion` 适配。
-- **素材与文档**：重拍炉火、暖纸主题演示截图到 `docs/assets/readme/`；重渲染 V1.4.2 下载卡片；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 版本与产物口径同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
-
-### 验证
-
-- `npm run build:renderer` 成功；`node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.2）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.2` 两个附件匿名直链 HTTP 200。
-- 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.2`；`Wenhuo-Setup-1.4.2.exe`（95,800,140 B，SHA-256 `71f4c20b17b2d2e8d46ddf75da0767c4f929bab2ce26a961b7105655ee3cb89e`）、`Wenhuo-1.4.2-Portable.7z`（78,759,484 B，顶层 `Wenhuo-1.4.2-Portable/`，SHA-256 `96b50b36601c05a6a9ce2f6d9365cba9869be4fc34fdd048fb89e83682a62302`）；`release\win-unpacked` 目录版 312,177,086 B。
-
-> 更早版本（1.4.1 及以前）的完整变更记录见 [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)。
+> 更早版本（1.4.2 及以前）的完整变更记录见 [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)。

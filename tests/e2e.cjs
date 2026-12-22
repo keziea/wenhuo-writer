@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据 → 四主题写作区高对比文本光标与标准系统鼠标指针可见性
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据 → 四主题写作区高对比文本光标、主题标准形文本指针与占位符可见性
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-073 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-060（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015/0016/0017）
+ * 服务需求：REQ-001 → REQ-073 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-060（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015/0016/0017/0018）
  */
 'use strict';
 
@@ -124,7 +124,7 @@ async function waitWriter(page) {
     log('userData =', boot.paths.userDataDir);
     userDataDir = boot.paths.userDataDir;
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.14.1');
+    assert.strictEqual(boot.version, '1.14.2');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -1315,11 +1315,25 @@ async function waitWriter(page) {
     await waitFor(async () => (await page.locator('.modal').count()) === 0);
     log('28. 设定卡片跨类型消歧跳转、文中提及跳转、关联选择器与 books:aux 合并加载全部通过');
 
-    // ===== V1.14.0/V1.14.1 四主题写作区高对比文本光标、标准系统鼠标指针、占位符与选中文本可见性 =====
+    // ===== V1.14.0/V1.14.1/V1.14.2 四主题写作区高对比文本光标、主题标准形文本指针、占位符与选中文本可见性 =====
     // 当前书稿为刚新建的空白第一章：先验证空段落在聚焦时隐藏占位文字，再逐主题检查对比度与输入模式
     assert((await page.locator('.ProseMirror').count()) === 1, '应处于轻预览写作页');
     assert((await page.locator('.ProseMirror').textContent()).trim() === '', '光标验证书第一章应为空');
     const themeIds = ['ember', 'ink', 'parchment', 'mist'];
+    // 避免 Windows/Chromium 单色 I-beam 蒙版在 MPO 合成下瞬时发白，四主题改用标准比例 16×24 小号高对比文本指针（热点 8,12）
+    const cursorSpec = {
+      ember: { core: '%23fff1d6', edge: '%230a0705' },
+      ink: { core: '%23f3f0e8', edge: '%2307090b' },
+      parchment: { core: '%231f140c', edge: '%23fffaf0' },
+      mist: { core: '%23101820', edge: '%23ffffff' },
+    };
+    const assertThemeCursor = (cursor, themeId, label) => {
+      const spec = cursorSpec[themeId];
+      assert(typeof cursor === 'string' && cursor.startsWith('url("data:image/svg+xml'), `${themeId} ${label} 应使用主题高对比标准形文本指针，实际：${cursor}`);
+      assert(cursor.includes("width='16' height='24'"), `${themeId} ${label} 文本指针尺寸应为标准比例 16×24，实际：${cursor}`);
+      assert(cursor.includes(spec.core) && cursor.includes(spec.edge), `${themeId} ${label} 文本指针应使用该主题高对比深/浅配色，实际：${cursor}`);
+      assert(cursor.endsWith(') 8 12, text'), `${themeId} ${label} 文本指针热点应为 8,12 并以 text 兜底，实际：${cursor}`);
+    };
     const caretReport = [];
     for (const themeId of themeIds) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), themeId);
@@ -1346,8 +1360,8 @@ async function waitWriter(page) {
           placeholderBlurred: p ? getComputedStyle(p, '::before').visibility : 'missing',
         };
       });
-      assert.strictEqual(stylesBefore.pmCursor, 'text', `${themeId} 主题写作区应使用系统标准文本鼠标指针（cursor: text）`);
-      assert.strictEqual(stylesBefore.paperCursor, 'text', `${themeId} 主题纸页空白处也应使用系统标准文本鼠标指针（cursor: text）`);
+      assertThemeCursor(stylesBefore.pmCursor, themeId, '写作区');
+      assertThemeCursor(stylesBefore.paperCursor, themeId, '纸页空白处');
       assert.strictEqual(stylesBefore.placeholderBlurred, 'visible', `${themeId} 主题失焦时空白章占位提示应可见`);
       await page.click('.ProseMirror');
       await sleep(80);
@@ -1376,7 +1390,7 @@ async function waitWriter(page) {
         const el = document.querySelector('.chapter-title-input');
         return { caret: getComputedStyle(el).caretColor, cursor: getComputedStyle(el).cursor, bg: getComputedStyle(el).backgroundColor };
       });
-      assert.strictEqual(titleStyle.cursor, 'text', `${themeId} 主题章节名输入框应使用系统标准文本鼠标指针`);
+      assertThemeCursor(titleStyle.cursor, themeId, '章节名输入框');
       const titleCaretContrast = contrastRatio(parseRgb(titleStyle.caret), parseRgb(titleStyle.bg === 'rgba(0, 0, 0, 0)' ? stylesBefore.bg : titleStyle.bg));
       assert(titleCaretContrast >= 7, `${themeId} 主题章节名光标对比度不足：${titleCaretContrast.toFixed(2)}`);
 
@@ -1395,7 +1409,7 @@ async function waitWriter(page) {
           const cs = getComputedStyle(el);
           return { caret: cs.caretColor, cursor: cs.cursor };
         }, mode.selector);
-        assert.strictEqual(ms.cursor, 'text', `${themeId} 主题 ${mode.selector} 应使用系统标准文本鼠标指针`);
+        assertThemeCursor(ms.cursor, themeId, mode.selector);
         const modeContrast = contrastRatio(parseRgb(ms.caret), bg);
         assert(modeContrast >= 7, `${themeId} 主题 ${mode.selector} 光标对比度不足：${modeContrast.toFixed(2)}`);
       }
@@ -1405,7 +1419,7 @@ async function waitWriter(page) {
       caretReport.push(`${themeId}:${caretContrast.toFixed(1)}`);
     }
     assert.strictEqual(caretReport.length, 4, '应覆盖四套主题');
-    log(`29. 四主题写作区高对比文本光标/系统标准鼠标指针/占位符失焦隐藏与四写作模式全部通过（${caretReport.join(' / ')}）`);
+    log(`29. 四主题写作区高对比文本光标/主题标准形文本指针/占位符失焦隐藏与四写作模式全部通过（${caretReport.join(' / ')}）`);
 
     await page.screenshot({ path: path.join(E2E_DIR, '05-writer-after-relaunch.png') });
     await app.close();
