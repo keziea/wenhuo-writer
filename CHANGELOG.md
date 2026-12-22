@@ -2,6 +2,14 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.15.1] — 2026-12-22
+
+修复 V1.15.0 字数变化不跟手（REQ-038、REQ-074 / FEAT-018、FEAT-061 / ADR-0020）：敲字、删字、粘贴后本章/本卷/全书/今日净写字数与统计弹窗总字数/今日净写字数当帧同步变化，不再等 80ms 序列化与 700ms 自动保存刷新；不改数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON、17 条快捷键与离线零 AI 约束。
+
+- **纯文本同帧计数**：`wordCount.ts` 拆出 `countPlainWords`，`EditorPane.vue` 在 ProseMirror `docChanged` 时直接对 `doc.textBetween(...)` 计数并调用 `store.updateLiveWordCount`，`pendingDocWordCount` 供 80ms 后 `commitPendingDoc` 复用，不额外序列化 Markdown；源码/章纲/卷纲继续即时更新。
+- **乐观统计与防回退**：`stores/app.ts` 新增 `adjustStatsForWordDelta`/`updateLiveWordCount`，按当前章字数差量同步 `writingStats` 的 `totalWords`/`todayWords`/当日 `daily` 行/当前书稿 `books` 行；`applyWritingStats` 合并未保存的 `liveWordDelta` 防保存刷新闪回；`flushSave` 仅在提交后未再输入时回填 `res.wordCount`，落盘期间继续输入不被旧值覆盖；`WritingStatsModal.vue` 因直接读取 store 而即时响应。
+- **验证与产物**：`npx vite build` 成功（159 modules，`index 265.66 kB / gzip 84.31 kB`、CSS 140.53 kB / gzip 23.37 kB）；存储层 17/17；端到端全部阶段 `ALL PASSED`（步骤 30 新增 500ms 内底栏四栏同增、退格 4 次即时减 4、落盘后与 `stats:get` 一致断言，0 页面错误）；打包冒烟与产物待补。
+
 ## [1.15.0] — 2026-12-22
 
 新增写作统计（REQ-074 / FEAT-061 / ADR-0019）：按天记录每天净写了多少字、每天写了多长时间，并显示全部书稿当前总字数与按日历史。删除如实扣减、增加如实回升；只存本机独立台账，不改任何数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，不新增 AI 或联网能力。

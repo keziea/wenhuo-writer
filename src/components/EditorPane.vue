@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073、REQ-074；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060、FEAT-061；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011、ADR-0016、ADR-0017、ADR-0018、ADR-0019
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073、REQ-074；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060、FEAT-061；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011、ADR-0016、ADR-0017、ADR-0018、ADR-0019、ADR-0020
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -12,7 +12,7 @@ import { defaultMarkdownParser, defaultMarkdownSerializer, schema } from 'prosem
 import { api } from '../api';
 import { useAppStore } from '../stores/app';
 import { useToastStore } from '../stores/toast';
-import { countWords } from '../utils/wordCount';
+import { countPlainWords, countWords } from '../utils/wordCount';
 import { formatNumber, formatSignedNumber } from '../utils/format';
 import { editorBridge } from '../utils/editorBridge';
 import Icon from './Icon.vue';
@@ -39,8 +39,10 @@ const VOLUME_OUTLINE_CUES = ['卷定位', '主线', '关键事件', '人物走�
 let view: EditorView | null = null;
 let suppressEditorUpdate = false;
 // 性能：ProseMirror 每次 docChanged 不再立即全量序列化，80ms 节流提交最新文档；切章/保存/关窗前由 commitPendingDoc 同步冲刷
+// 实时字数（REQ-074 / ADR-0020）：docChanged 当场对 ProseMirror 纯文本计数并写入 store，不等 80ms 序列化与 700ms 自动保存
 const DOC_COMMIT_DELAY = 80;
 let pendingDoc: EditorState['doc'] | null = null;
+let pendingDocWordCount: number | null = null;
 let docCommitTimer: number | null = null;
 
 function clearDocCommitTimer() {
@@ -52,11 +54,16 @@ function clearDocCommitTimer() {
 
 function commitPendingDoc() {
   clearDocCommitTimer();
-  if (!pendingDoc) return;
+  if (!pendingDoc) {
+    pendingDocWordCount = null;
+    return;
+  }
   const doc = pendingDoc;
   pendingDoc = null;
   const md = docToMarkdown(doc);
-  store.queueSave(md, countWords(md));
+  const wc = pendingDocWordCount ?? countWords(md);
+  pendingDocWordCount = null;
+  store.queueSave(md, wc);
 }
 
 function scheduleDocCommit(doc: EditorState['doc']) {
@@ -225,6 +232,10 @@ function createEditor() {
       const next = view.state.apply(tr);
       view.updateState(next);
       if (tr.docChanged && !suppressEditorUpdate) {
+        // 纯文本即时计数（不序列化 Markdown），敲下/删除一个字当帧刷新本章、本卷、全书与今日字数
+        const plain = next.doc.textBetween(0, next.doc.content.size, '\n', '\n');
+        pendingDocWordCount = countPlainWords(plain);
+        store.updateLiveWordCount(pendingDocWordCount);
         scheduleDocCommit(next.doc);
       }
     },

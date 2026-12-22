@@ -1,6 +1,6 @@
 /**
  * 全局应用状态：启动引导、书架、当前书稿、编辑器保存链路
- * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065、REQ-066、REQ-068、REQ-072、REQ-074；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-059、FEAT-061；依据：ADR-0008、ADR-0009、ADR-0011、ADR-0015、ADR-0019
+ * 服务需求：REQ-001、REQ-012、REQ-018、REQ-020、REQ-031 → REQ-037、REQ-044、REQ-046、REQ-048、REQ-064、REQ-065、REQ-066、REQ-068、REQ-072、REQ-074；对应功能：FEAT-001、FEAT-014、FEAT-017、FEAT-025、FEAT-026、FEAT-027、FEAT-029、FEAT-038、FEAT-039、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-059、FEAT-061；依据：ADR-0008、ADR-0009、ADR-0011、ADR-0015、ADR-0019、ADR-0020
  */
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
@@ -197,16 +197,44 @@ export const useAppStore = defineStore('app', () => {
     return Math.max(0, saved + liveWordDelta.value);
   });
 
+  // 实时字数联动（REQ-074 / ADR-0020）：当前章每增减一个字，立即把差值反映到
+  // 底栏今日字数、总字数、每日记录与当前书稿字数，不等 700ms 自动保存与后端对账；
+  // 后端返回时再补上当前章尚未保存的 liveWordDelta，保证两边连续、不闪回。
+  function adjustStatsForWordDelta(target: WritingStats, delta: number, bookId: string | null) {
+    if (!delta) return;
+    target.totalWords = Math.max(0, Math.round((Number(target.totalWords) || 0) + delta));
+    target.todayWords = Math.round((Number(target.todayWords) || 0) + delta);
+    const row = target.daily.find((d) => d.date === target.today);
+    if (row) row.words = Math.round((Number(row.words) || 0) + delta);
+    if (bookId) {
+      const book = target.books.find((b) => b.id === bookId);
+      if (book) book.totalWords = Math.max(0, Math.round((Number(book.totalWords) || 0) + delta));
+    }
+  }
+
+  function updateLiveWordCount(nextWordCount: number) {
+    const next = Math.max(0, Math.round(Number(nextWordCount) || 0));
+    const prev = currentWordCount.value;
+    if (next === prev) return;
+    const delta = next - prev;
+    currentWordCount.value = next;
+    adjustStatsForWordDelta(writingStats.value, delta, currentBook.value?.info.id || null);
+  }
+
   function applyWritingStats(incoming: WritingStats | null | undefined) {
     if (!incoming) return;
     const sameDay = incoming.today === writingStats.value.today;
-    writingStats.value = {
+    const next: WritingStats = {
       ...incoming,
       daily: Array.isArray(incoming.daily) ? incoming.daily.map((d) => ({ ...d })) : [],
       books: Array.isArray(incoming.books) ? incoming.books.map((b) => ({ ...b })) : [],
       // 本地已计入但尚未落盘的写作秒数补在服务端值上，避免刷新统计时短暂回退
       todaySeconds: incoming.todaySeconds + (sameDay ? unsentWritingSeconds : 0),
     };
+    // 服务端统计只包含已保存正文；把当前章尚未保存的实时增删补回去，避免保存与刷新之间数字闪回
+    const pendingDelta = liveWordDelta.value;
+    if (pendingDelta) adjustStatsForWordDelta(next, pendingDelta, currentBook.value?.info.id || null);
+    writingStats.value = next;
   }
 
   async function refreshWritingStats(): Promise<void> {
@@ -680,7 +708,8 @@ export const useAppStore = defineStore('app', () => {
     chapterContent.value = markdown;
     pendingMarkdown.value = markdown;
     pendingWordCount = wc;
-    currentWordCount.value = wc;
+    // 实时联动：不等自动保存，立刻把当前章字数变化同步到本章/本卷/全书与今日净写字数
+    updateLiveWordCount(wc);
     // 性能：输入期间只更新当前章节实时字数，章节索引与侧栏在 700ms 落盘后再一次性更新
     saveState.value = 'dirty';
     clearSaveTimer();
@@ -890,7 +919,8 @@ export const useAppStore = defineStore('app', () => {
             book.info.updatedAt = res.savedAt;
             book.info.savedAt = res.savedAt;
             if (currentChapterId.value === chapterId) {
-              currentWordCount.value = res.wordCount;
+              // 保存返回时若用户在落盘期间又敲了字，当前实时字数已比提交值新：不能用旧结果回退显示
+              if (currentWordCount.value === wc) updateLiveWordCount(res.wordCount);
               lastSavedAt.value = res.savedAt;
               saveState.value = pendingMarkdown.value === null ? 'saved' : 'dirty';
             }
@@ -1083,6 +1113,7 @@ export const useAppStore = defineStore('app', () => {
     lastSavedAt,
     pendingMarkdown,
     currentWordCount,
+    updateLiveWordCount,
     writingStats,
     todayWords,
     todaySeconds,

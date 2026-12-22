@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 写作统计弹窗：今日净写字数、今日写作时长、全部书稿当前总字数与按日历史记录
- * 服务需求：REQ-074；对应功能：FEAT-061；依据：ADR-0019
+ * 服务需求：REQ-038、REQ-074；对应功能：FEAT-018、FEAT-061；依据：ADR-0019、ADR-0020
  */
 import { computed, onMounted, ref } from 'vue';
 import Modal from './Modal.vue';
