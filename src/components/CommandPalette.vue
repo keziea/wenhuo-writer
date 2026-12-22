@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-067；对应功能：FEAT-054（写作页快速跳转与命令面板）
+ * 服务需求：REQ-067、REQ-073；对应功能：FEAT-054、FEAT-060（写作页快速跳转与命令面板，含高对比文本光标/自定义鼠标指针与占位符对比度；ADR-0016）
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useAppStore } from '../stores/app';
@@ -349,7 +349,7 @@ onBeforeUnmount(() => {
 }
 
 .palette-input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-placeholder, var(--text-faint));
 }
 
 .palette-list {

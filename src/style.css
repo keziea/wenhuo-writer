@@ -1,4 +1,4 @@
-/** 服务需求：REQ-004、REQ-046、REQ-047、REQ-051 → REQ-053；对应功能：FEAT-006、FEAT-037、FEAT-038、FEAT-041、FEAT-042；依据：22_视觉与交互规范 */
+/** 服务需求：REQ-004、REQ-046、REQ-047、REQ-051 → REQ-053、REQ-073；对应功能：FEAT-006、FEAT-037、FEAT-038、FEAT-041、FEAT-042、FEAT-060；依据：22_视觉与交互规范、ADR-0016 */
 /* ============================================================
    文火 · 设计令牌与全局基础样式
    四主题令牌（炉火/暖纸/玄墨/雾白）与全局基础样式；依据 22_视觉与交互规范
@@ -72,7 +72,8 @@
   --text: #e8dac4;
   --text-strong: #fbf0de;
   --text-muted: #b09e84;
-  --text-faint: #84735f;
+  --text-faint: #8d7b66;
+  --text-placeholder: #a8957c;
   --text-inverse: #1a120b;
 
   --accent: #dc904e;
@@ -98,6 +99,8 @@
   --overlay: rgba(8, 5, 3, 0.68);
 
   --selection: rgba(220, 144, 78, 0.32);
+  --caret: #ffd98a;
+  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23120c08' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23ffd98a' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
   --paper-noise-opacity: 0.045;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 228, 196, 0.045), rgba(255, 228, 196, 0) 120px);
@@ -131,7 +134,8 @@
   --text: #d6d2c9;
   --text-strong: #ece8df;
   --text-muted: #97968e;
-  --text-faint: #6c6e6a;
+  --text-faint: #7a7c78;
+  --text-placeholder: #9d9b92;
   --text-inverse: #151411;
 
   --accent: #b9a27c;
@@ -157,6 +161,8 @@
   --overlay: rgba(5, 6, 8, 0.66);
 
   --selection: rgba(185, 162, 124, 0.28);
+  --caret: #ffe0a6;
+  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%230a0c0e' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23ffe0a6' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
   --paper-noise-opacity: 0.035;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 120px);
@@ -190,8 +196,9 @@
 
   --text: #4a3728;
   --text-strong: #2e1f14;
-  --text-muted: #836b55;
-  --text-faint: #a8927b;
+  --text-muted: #7a624c;
+  --text-faint: #947c65;
+  --text-placeholder: #7a624c;
   --text-inverse: #fff9ee;
 
   --accent: #b05f32;
@@ -217,6 +224,8 @@
   --overlay: rgba(48, 32, 16, 0.4);
 
   --selection: rgba(176, 95, 50, 0.22);
+  --caret: #7a2a0e;
+  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23fffdf8' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%237a2a0e' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
   --paper-noise-opacity: 0.025;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 252, 244, 0.5), rgba(255, 252, 244, 0) 120px);
@@ -249,8 +258,9 @@
 
   --text: #3e4852;
   --text-strong: #222b33;
-  --text-muted: #74808b;
-  --text-faint: #9ba5ae;
+  --text-muted: #64717d;
+  --text-faint: #77848f;
+  --text-placeholder: #586570;
   --text-inverse: #f7fafc;
 
   --accent: #5f7f95;
@@ -276,6 +286,8 @@
   --overlay: rgba(24, 33, 41, 0.38);
 
   --selection: rgba(95, 127, 149, 0.24);
+  --caret: #1b405a;
+  --cursor-writer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%23ffffff' stroke-width='5.6'/%3E%3Cpath d='M5 3h12M11 3v24M5 27h12' stroke='%231b405a' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 11 15, text;
   --paper-noise-opacity: 0.018;
 
   --panel-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 120px);
@@ -348,6 +360,31 @@ select {
   user-select: text;
 }
 
+input,
+textarea {
+  caret-color: var(--caret, var(--accent));
+}
+
+input[type='text'],
+input[type='search'],
+input:not([type]),
+textarea,
+[contenteditable='true'] {
+  cursor: var(--cursor-writer, text);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-placeholder, var(--text-faint));
+  opacity: 1;
+}
+
+/* 聚焦时隐藏占位文字，避免与文本光标重叠 */
+input:focus::placeholder,
+textarea:focus::placeholder {
+  color: transparent;
+}
+
 a {
   color: var(--accent);
   text-decoration: none;
@@ -355,6 +392,7 @@ a {
 
 ::selection {
   background: var(--selection);
+  color: var(--text-strong);
 }
 
 :focus {
@@ -576,7 +614,7 @@ a {
 
 .input::placeholder,
 .textarea::placeholder {
-  color: var(--text-faint);
+  color: var(--text-placeholder, var(--text-faint));
 }
 
 .input:hover,

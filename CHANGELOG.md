@@ -2,32 +2,34 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
-## [1.13.0] — 2026-12-22
+## [1.14.0] — 2026-12-22
 
-打开书稿流畅度升级与设定卡片跨类型关联跳转。按 ADR-0015 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿目录模板、卡片 JSON 字段与快捷键，不新增任何联网或 AI 能力。
+四主题写作区光标可见性与界面细节打磨。按 ADR-0016 实施；不改数据库 schema（全局库 v1、局部库 v3 不变）、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，不新增联网、AI 或 JS 光标层。
 
 ### 新增
 
-- **打开书稿分层加载**：`stores/app.ts` `openBookById` 只等待 `books:open` 与当前章正文/章纲即进入写作页，不再等设定/灵感全量扫描；新增 `loadAuxData`/`ensureAuxLoaded`、`auxLoading`/`auxLoadError` 与 `bookOpenSeq`/`auxLoadSeq` 防串书；主进程新增 `books:aux` IPC（`library.loadBookAux` 一次返回 `{cards, cardTypes, inspirations}`），`api.ts` 新增 `BookAuxData` 与 `loadBookAux`；`AuxPanel.vue` 显示「正在载入设定卡片与灵感…」、失败提示与「重新载入」按钮，新建/编辑/图谱前兜底等待辅助数据，失败时阻止覆盖。
-- **文件指纹缓存**：`library.cjs` 新增 `_cardsCache`（`_readCardsFromDir` 按每个卡片文件 `mtimeMs/size/ctimeMs` 复用解析结果，保存/删除卡片时 `_forgetCardCacheFile` 清理）、`_verifyCache`（按 `.meta/book.sqlite` 指纹复用 `book_info.id` 校验结果，删除/重绑/清理登记与关闭书稿时失效）；`listCardTypes` 复用卡片缓存不再二次扫描；`bookStore.cjs` 新增 `getInfoId` 只查 `book_info.id`，`_coverDataUrl` 按封面文件指纹缓存 base64；`openBook` 与 `reconcileRegistry` 各自合并为单次 `_persistGlobal`。
-- **设定跨类型关联消歧**：重写 `cardRelations.ts`：同名多张不再直接断线，按「字段名类型线索（如对位妖族→妖族境界）> 同类型 > 非未分类 > 字段更完整 > 更新更晚 > 编号」取确定性主目标；字段值「名称（类型）」的括号文字作为类型线索参与消歧；`relationTargetsForField` 与 `buildCardRelations` 共用同一解析器；新增 `buildCardFieldLinks`/`findMentionTargets`/`findMentioningCards`，长文本字段提到已有卡片标题（长标题优先、≥2 字、每字段最多 6 个）生成「文中提及」，反向提及最多 24 张。
-- **详情与编辑跳转**：`CardDetailModal.vue` 一次预计算每字段 `{targets, mentions}`，直接关联芯片之外显示「文中提及」虚线芯片与「正文中被以下卡片提及（N）」跳转列表；`CardEditorModal.vue` 每个字段行新增 `.field-link-btn`「关联」按钮，展开 `.field-picker` 可搜索、按类型排序并跨类型挑选已有卡片追加标题，同名多张时写入 `标题（类型）`；`Icon.vue` 新增 `link` 图标。
-- **视觉与规范**：`AuxPanel.vue` `.setting-card` 增加 `content-visibility:auto; contain-intrinsic-size:auto 112px` 跳过视口外卡片布局绘制；新增 ADR-0015、REQ-072、FEAT-059、KI-024 与 DOC-CONFLICT-025；`00` 关联同步、`01` 升 1.9 新增 TERM-48/TERM-49；同步 10/11/12/20/22/23/30、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX，重渲染 V1.13.0 下载卡片。
-
-### 优化
-
-- **打开书稿与设定页性能**：实测用户含 303 张设定卡片的书稿，旧 `listCards` 首次约 113–148 ms、`listCardTypes` 再耗约 117 ms 且全压在前端切写作页之前；优化后 `listCards` 首次约 148 ms、后续约 5.6–7.3 ms，`listCardTypes` 约 7.2–9.8 ms，`openBook` 冷/热解析约 7–9 ms；卡片/类型/灵感后台单次读取，写正文不再被设定扫描阻塞。
-- **真实书稿关联质量**：303 张卡片（250 个唯一标题、约 36 组同名跨类型/未分类重复）生成关系边由旧算法 9 条提升为 94 条，未解析 `[[引用]]` 为 0；`人族境界/渡厄境` 等字段正确指向 `妖族境界/妖神境`，事件简介可跳转提及的人物与地点。
-
-### 修复
-
-- **不同设定类型互相关联却无跳转按钮**：修复旧规则「同名多张一律不连线」导致大量跨类型对应卡片无字段芯片、图谱边和跳转入口的问题；统一 `relationTargetsForField` 与 `buildCardRelations` 口径差异；补齐括号类型提示、跨类型关联选择器、文中提及与反向提及跳转入口。
-- **打开设定多的书稿先卡一下**：修复 `openBookById` 切页前等待全量卡片/类型读取、`listCardTypes` 重复整目录扫描、`getBook` 构造整份状态含封面 base64、`openBook` 两次写全局库等阻塞点；同时补充辅助数据加载失败重试，避免加载失败后编辑覆盖空数据。
+- **四主题高对比文本光标与自定义 SVG 文本指针**：`src/style.css` 四主题新增 `--caret`（ember `#ffd98a` 13.9、ink `#ffe0a6` 14.6、parchment `#7a2a0e` 9.2、mist `#1b405a` 9.0，对编辑区底色对比度均 ≥ 7）与 `--cursor-writer`（22×30 双描边 I-beam data URI，热点 `11 15`，深/浅外描边 + 主题高对比内芯，`, text` 兜底）；全局 `input, textarea`、`EditorPane.vue` `.editor-paper`/`.ProseMirror`/`.source-input`/`.outline-input`/`.chapter-title-input` 显式使用 `var(--caret)` 与 `var(--cursor-writer)`，按钮仍为手型。
+- **占位、选区与弱提示对比度**：新增 `--text-placeholder`（ember `#a8957c`、ink `#9d9b92`、parchment `#7a624c`、mist `#586570`，四主题 ≥ 4.5）；输入框与 ProseMirror 空章占位聚焦时隐藏、失焦恢复，避免占位首字遮挡行首光标；`::selection` 增 `color: var(--text-strong)`；提亮浅色主题 `--text-faint`/`--text-muted`；`WriterView.vue`/`ShelfView.vue`/`CommandPalette.vue`/`AiTemplateModal.vue` 占位统一改新令牌。
+- **规范与文档**：新增 ADR-0016、REQ-073、FEAT-060 与 KI-025；`01` 升 2.0 新增 TERM-50；同步 00/10/11/12/20/22/23/30/31、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX，重渲染 V1.14.0 下载卡片。
 
 ### 验证
 
-- `node --test tests\storage.test.cjs` 16/16 通过（新增第 16 项：卡片缓存、外部改动/删除感知、`loadBookAux`、登记校验缓存指纹失效与重绑、`getInfoId`）；`node tests/e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误；新增步骤 28：设定跨类型消歧跳转、文中提及跳转、跨类型关联选择器与 `books:aux`）；`npx vite build` 成功（156 modules，`index 255.99 kB / gzip 81.09 kB`、`editor 226.88 kB`、`vue 78.89 kB`、`vendor 102.08 kB`、CSS 133.60 kB，无 >500 kB 告警）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（版本断言 1.13.0）。
-- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.13.0`；`Wenhuo-Setup-1.13.0.exe`、`Wenhuo-1.13.0-Portable.7z` 与 `release\win-unpacked` 体积/SHA-256 见 README 与 `PROGRESS.md`；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.13.0` 双附件上传（上传前清理最早 `v1.7.0` 发行版二进制附件释放配额，直链下载复核 SHA-256 一致），并同步发布 GitHub 公开镜像 `keziea/wenhuo-writer` 与 `v1.13.0` 发行版双附件（API digest 与本地 SHA-256 一致）。
+- 存储层 16/16；端到端全部阶段 `ALL PASSED`（新增步骤 29：四主题 × 轻预览/源码/章纲/卷纲与章节名，光标对比度、自定义指针、空章占位聚焦隐藏与占位对比度均通过，0 页面错误）；`npx vite build` 成功（156 modules，`index 255.99 kB / gzip 81.09 kB`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 136.53 kB / gzip 22.71 kB）；打包冒烟 5 步 `ALL PASSED`（版本断言 1.14.0）与 `npm run check:repo` `PASS`。
+- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.14.0`；`Wenhuo-Setup-1.14.0.exe`（95,843,517 B，SHA-256 `2e3abd13d40a1aef606f8c2cf69356585221a110bad536d6712fb42d2f0e2bb6`）与 `Wenhuo-1.14.0-Portable.7z`（78,804,991 B，SHA-256 `190e425c998f1d9b488291e1144dc5ffdef63012c1a814dc1a05876be9f0462e`）发布到 Gitee 发行版 `v1.14.0`（上传前清理最早 `v1.8.0` 旧附件）并同步 GitHub 公开镜像 `keziea/wenhuo-writer`（直链与 API digest 复核 SHA-256 一致）。
+
+## [1.13.0] — 2026-12-22
+
+打开书稿流畅度升级与设定卡片跨类型关联跳转。按 ADR-0015 实施；不改数据库 schema、书稿目录模板、卡片 JSON 字段与快捷键，不新增任何联网或 AI 能力。
+
+### 新增与优化
+
+- **打开书稿分层加载与缓存**：`stores/app.ts` `openBookById` 只等 `books:open` 与当前章即切写作页，设定/类型/灵感经新增 `books:aux` IPC 后台单次加载（`auxLoading`/`auxLoadError`/`ensureAuxLoaded` 与序号防串书）；`library.cjs` 新增 `_cardsCache`（文件 `mtime/size/ctime` 指纹）、`_verifyCache`（`.meta/book.sqlite` 指纹）、`loadBookAux`，`listCardTypes` 复用缓存，`openBook`/`reconcileRegistry` 各自单次落盘；`bookStore.cjs` 新增 `getInfoId` 轻量查编号与封面 `_coverCache`；`AuxPanel.vue` 增载入态/失败重试与 `.setting-card` `content-visibility:auto`。
+- **设定跨类型关联与跳转**：重写 `cardRelations.ts` 同名消歧（字段名类型线索 > 同类型 > 非未分类 > 字段完整度 > 更新更晚 > 编号，括号 `名称（类型）` 参与），`relationTargetsForField`/`buildCardRelations` 同口径；新增 `buildCardFieldLinks`/`findMentionTargets`/`findMentioningCards`；`CardDetailModal.vue` 增「文中提及」与反向提及跳转；`CardEditorModal.vue` 每字段新增可跨类型搜索的「关联」选择器，同名自动写 `标题（类型）`；`Icon.vue` 增 `link`；`AuxPanel.vue` 补载入态与重试。
+- **规范与文档**：新增 ADR-0015、REQ-072、FEAT-059、KI-024、DOC-CONFLICT-025；`01` 升 1.9 新增 TERM-48/49；同步 10/11/12/20/22/23/30、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX，重渲染 V1.13.0 下载卡片。
+
+### 验证
+
+- 存储层 16/16（新增第 16 项）、端到端全部阶段 `ALL PASSED`（新增步骤 28，0 页面错误）、`npx vite build` 成功（156 modules，`index 255.99 kB / gzip 81.09 kB`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 133.60 kB）、打包冒烟 5 步（版本断言 1.13.0）与 `npm run check:repo` `PASS`；`package.json` 升至 `1.13.0`，`Wenhuo-Setup-1.13.0.exe`（95,842,987 B）与 `Wenhuo-1.13.0-Portable.7z`（78,802,499 B）发布至 Gitee 发行版 `v1.13.0`（上传前清理 `v1.7.0` 旧附件）并同步 GitHub 公开镜像 `keziea/wenhuo-writer`（附件 digest 与本地 SHA-256 一致）。
 
 ## [1.12.0] — 2026-12-21
 
@@ -35,20 +37,18 @@
 
 ### 新增
 
-- **登记编号失配自愈**：`library.cjs` 新增 `readBookInfoIdFromFolder`、`pathKey`、`reconcileRegistry`（`pruneStaleRegistry` 保留为别名）：逐行校验 `book_registry`——文件夹或 `.meta/book.sqlite` 不存在时 `_dropRegistrationRow` 清理登记、关闭缓存并清掉相关 `lastOpenedBookId`；库可读时读取 `book_info.id`，与登记 `book_id` 不一致时 `_rekeyRegistration` 清理同路径/同编号冲突登记后按内部编号重建登记并同步 `lastOpenedBookId`（解决用户真实机器上「书架卡片 id 取内部编号、注册表却存旧编号导致删除报『书稿不在书库中』」的根因）；元数据损坏或缺少 `book_info` 时保留登记并由 `listBooks` 返回 `broken:true`、`brokenReason` 的 `_fallbackSummary` 占位卡；末尾清理孤儿 `lastOpenedBookId`。`listBooks`/`createBook`/`importBookFolder`/`importAllData`/`importAiTemplate`/`exportAllData`/`runAutoBackup` 均接入自愈；`getBook` 发现内部编号失配时关闭连接、重绑登记并抛 `code='BOOK_ID_REKEYED'`。
-- **`forgetBook` 与删除兜底**：`library.cjs` 新增 `forgetBook(bookId, folderPath)` 按书稿编号与文件夹路径删除全部关联登记、关闭内存缓存、清「上次打开」，登记不存在也不抛错；`unregisterBook` 改为调用它；`_register` 在同路径残留其他编号旧登记时关闭旧缓存并替换删除，不再撞 `folder_path UNIQUE`。`main.cjs` 重写 `confirmDeleteBook(bookId)`：先取初始登记再 `reconcileRegistry`；无文件夹路径的幽灵卡直接 `forgetBook` 返回 `{deleted:true, missing:true, orphan:true}`；文件夹不存在弹「移除失效书稿记录」确认（取消 / 从书架移除，`response===1`）后 `forgetBook` 返回 missing；文件夹存在时 `getBook` 取标题失败则用文件夹名兜底，确认后 `shell.trashItem`（失败但目录已消失按缺失清理；回收站不可用则二次弹窗「永久删除书稿文件夹」确认后 `fs.rmSync(folderPath,{recursive:true,force:true})`，返回 `{deleted:true, permanent:true, incomplete}`）；成功路径统一 `forgetBook`。不论外部文件夹存在与否，点删除都能删掉。
-- **新建书稿链路加固**：`sanitizeFileName` 对 Windows 保留设备名 `CON/PRN/AUX/NUL/COM1-9/LPT1-9`（含带扩展名写法）末尾追加 `_` 并二次去除尾部点空格；`createBook` 前置自愈、父目录为文件时报「保存路径不是文件夹」、`fs.mkdirSync` 失败包装中文错误，从 `BookStore.create` 到 `openBook` 全程 try/catch 失败回滚（关闭缓存、删除登记、清上次打开、删除本次新建文件夹），不留占名半成品；`importBookFolder`、`importAiTemplate` 统一改用 `_register` 登记。
-- **前端与视觉**：`api.ts` `BookSummary` 增 `broken?`/`brokenReason?`，`deleteBook` 返回类型增 `orphan?`/`permanent?`；`ShelfView.vue` 窗口重新聚焦 250ms 防抖自动刷新书架（弹窗/右键菜单打开时不刷），删除失败时也先 `refreshBooks()` 再提示，成功 toast 区分失效移除 / 永久删除 / 移入回收站，点击损坏卡片提示「这本书稿的元数据无法读取，请右键删除或从备份恢复」；`BookCard.vue`、`BookRow.vue` 对 `broken` 显示「无法读取」徽章与「右键可删除，或从备份恢复」提示；`style.css` 新增 `.badge.broken`（`--danger`/`--danger-soft`）。
-- **规范与文档**：新增 `docs/L0_宪法/adr/ADR-0014-书稿登记失配自愈与删除兜底.md`；新增 REQ-071 / FEAT-058，扩写 REQ-013 删除验收；`10` 扩至 71 条需求、`11` 扩至 58 条功能、`12` 新增 V1.12 段；`00` 关联同步 V1.12.0，`01` 升 1.8 新增 TERM-46「登记编号失配」、TERM-47「损坏占位卡片」；`21` 升 1.10 同步保留设备名、`reconcileRegistry`/`forgetBook` 与失配重绑语义（DDL/schema 未变）；同步 20/22/23/30/31、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX，重渲染 V1.12.0 下载卡片。
+- **登记编号失配自愈**：`library.cjs` 新增 `readBookInfoIdFromFolder`、`pathKey`、`reconcileRegistry`（`pruneStaleRegistry` 为别名）：入口逐行校验 `book_registry`，失效清理、按内部 `book_info.id` 重绑失配登记并同步 `lastOpenedBookId`、元数据损坏返回 `broken:true` 占位卡、清理孤儿 `lastOpenedBookId`；`listBooks`/`createBook`/`importBookFolder`/`importAllData`/`importAiTemplate`/`exportAllData`/`runAutoBackup` 均接入；`getBook` 发现失配时改绑并抛 `BOOK_ID_REKEYED`。
+- **`forgetBook` 与删除兜底**：`library.cjs` 新增 `forgetBook(bookId, folderPath)` 按编号与路径清理全部登记/缓存/「上次打开」（登记不存在不抛错），`unregisterBook` 改调它，`_register` 同路径替换旧编号；`main.cjs` `confirmDeleteBook` 先自愈再删，幽灵卡直接成功，缺失文件夹确认「移除失效书稿记录」后清理，回收站不可用弹「永久删除」二次确认后 `fs.rmSync`；前端 `api.ts`/`ShelfView.vue`/`BookCard.vue`/`BookRow.vue`/`style.css` 增 `broken` 占位徽章、聚焦 250ms 防抖刷新、删除失败先刷新与区分提示。
+- **新建书稿链路加固**：`sanitizeFileName` 规避 Windows 保留设备名（`CON/PRN/AUX/NUL/COM1-9/LPT1-9` 追加 `_`）；`createBook` 前置自愈、父目录为文件与建夹失败中文报错、从 `BookStore.create` 到 `openBook` 全程失败回滚（关缓存/删登记/清上次打开/删本次新建目录）；`importBookFolder`/`importAiTemplate` 统一 `_register`。
+- **规范与文档**：新增 ADR-0014、REQ-071、FEAT-058，扩写 REQ-013；`01` 升 1.8 新增 TERM-46/47；`21` 升 1.10 同步命名与删除语义；同步 10/11/12/20/22/23/30/31、README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 并重渲染下载卡片。
 
 ### 修复
 
-- **外部删除书稿文件夹后软件内删除失败 / 删不掉 / 同目录建不了新书**：修复用户下载 V1.11.0 后仍复现的问题。根因是旧版本重建书稿时用新内部编号覆盖了登记或遗留孤儿 `lastOpenedBookId`，书架卡片按内部 `book_info.id` 删除时注册表按旧 `book_id` 查不到而抛「书稿不在书库中」；同时同路径旧登记残留在 `createBook` 登记时触发 `book_registry.folder_path UNIQUE` 冲突，造成原目录无法新建同名书稿并遗留半成品文件夹。现删除先自愈重绑、再按编号+路径无条件清理；建书前先自愈并用替换式登记，失败完整回滚，原目录可正常新建（有残留同名文件夹时自动编号 `002`/`003`…）。
+- **外部删除书稿文件夹后仍删不掉 / 同目录建不了新书**：修复 V1.11.0 残留问题——根因为登记 `book_id` 与内部 `book_info.id` 失配、孤儿 `lastOpenedBookId` 与同路径旧登记 UNIQUE 冲突；现删除先自愈重绑再按编号+路径无条件清理，建书先自愈并用替换式登记、失败完整回滚，原目录可正常同名开新书（有残留时自动编号 `002`/`003`…）。
 
 ### 验证
 
-- `node --test tests\storage.test.cjs` 15/15 通过（新增第 15 项：登记 `book_id` 与 `book_info.id` 失配后 `listBooks` 重绑且 `lastOpenedBookId` 同步、`getBook` 自愈抛 `BOOK_ID_REKEYED`、`forgetBook` 对不存在登记不抛错、损坏 `book.sqlite` 返回 `broken:true` 占位卡、`CON`/`nul.txt` 保留名建夹为 `CON_`/`nul.txt_`、父目录为文件报「保存路径不是文件夹」、封面非法建书失败回滚后无残留且同名重试复用原名）；`node tests/e2e.cjs` 全部阶段 `ALL PASSED`（0 页面错误；版本断言 1.12.0；新增步骤 26 登记编号失配自愈：关闭应用后直接改写 `.e2e/userdata/library.sqlite` 将某书登记 `book_id` 改为 `b_legacy_mismatch_001` 并改 `lastOpenedBookId`，重启断言自愈改绑；步骤 27 外部删除后删除兜底：`rmSync` 删夹后右键删除弹「移除失效书稿记录」、提示「书稿文件夹已不存在，已从书架移除记录」、卡片消失、`books:list` 无残留）；`npx vite build` 成功（156 modules，`index 248.07 kB / gzip 78.60 kB`、`editor 226.88 kB`、`vue 78.89 kB`、`vendor 102.08 kB`、CSS 130.25 kB，无 >500 kB 告警）；`node tests/smoke-packaged.cjs` 5 步 `ALL PASSED`（版本断言 1.12.0）。
-- **版本与产物**：`package.json` / `package-lock.json` 升至 `1.12.0`；`release\win-unpacked` 312,407,116 B（约 297.9 MB，24 个文件）；`Wenhuo-Setup-1.12.0.exe` 95,839,438 B（约 95.8 MB，SHA-256 `9a637f9bafdd81a58270c3c1c27c6d0acd17fe46b0e9c8bcfa9b5c0f8e3c6396`）；`Wenhuo-1.12.0-Portable.7z` 78,799,561 B（约 78.8 MB，顶层 `Wenhuo-1.12.0-Portable/`，24 个文件，SHA-256 `af5f5c5dc2c5eb2e32e4e95128898eb30a91043f5d518995ccf1ac6902272646`）；重渲染 V1.12.0 下载卡片；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.12.0` 双附件上传（上传前清理 `v1.6.0` 旧附件释放配额）。
+- 存储层 15/15（新增第 15 项）、端到端全部阶段 `ALL PASSED`（新增步骤 26–27，0 页面错误）、`npx vite build` 成功（156 modules，`index 248.07 kB`、CSS 130.25 kB）、打包冒烟 5 步与 `npm run check:repo` 通过；`package.json` 升至 `1.12.0`，安装版 `Wenhuo-Setup-1.12.0.exe` 95,839,438 B、绿色包 `Wenhuo-1.12.0-Portable.7z` 78,799,561 B 发布至 Gitee 发行版 `v1.12.0`（上传前清理 `v1.6.0` 旧附件）。
 
 ## [1.11.0] — 2026-12-21
 

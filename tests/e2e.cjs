@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据 → 四主题写作区光标可见性
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-072 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015）
+ * 服务需求：REQ-001 → REQ-073 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-060（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015/0016）
  */
 'use strict';
 
@@ -20,6 +20,21 @@ const ELECTRON_PATH = require('electron');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...args) => console.log('[e2e]', ...args);
+
+function parseRgb(text) {
+  const m = String(text || '').match(/rgba?\(([^)]+)\)/);
+  if (!m) return null;
+  return m[1].split(',').map((v) => parseFloat(v)).slice(0, 3);
+}
+function relativeLuminance(rgb) {
+  const c = rgb.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrastRatio(a, b) {
+  const x = relativeLuminance(a);
+  const y = relativeLuminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
 
 async function waitFor(fn, timeout = 8000, interval = 120) {
   const start = Date.now();
@@ -109,7 +124,7 @@ async function waitWriter(page) {
     log('userData =', boot.paths.userDataDir);
     userDataDir = boot.paths.userDataDir;
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.13.0');
+    assert.strictEqual(boot.version, '1.14.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -1299,6 +1314,99 @@ async function waitWriter(page) {
     await page.click('.modal-foot button:has-text("取消")');
     await waitFor(async () => (await page.locator('.modal').count()) === 0);
     log('28. 设定卡片跨类型消歧跳转、文中提及跳转、关联选择器与 books:aux 合并加载全部通过');
+
+    // ===== V1.14.0 四主题写作区光标、鼠标指针、占位符与选中文本可见性 =====
+    // 当前书稿为刚新建的空白第一章：先验证空段落在聚焦时隐藏占位文字，再逐主题检查对比度与输入模式
+    assert((await page.locator('.ProseMirror').count()) === 1, '应处于轻预览写作页');
+    assert((await page.locator('.ProseMirror').textContent()).trim() === '', '光标验证书第一章应为空');
+    const themeIds = ['ember', 'ink', 'parchment', 'mist'];
+    const caretReport = [];
+    for (const themeId of themeIds) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), themeId);
+      await sleep(80);
+      const stylesBefore = await page.evaluate(() => {
+        const pm = document.querySelector('.ProseMirror');
+        const p = pm.querySelector('p.pm-empty') || pm.querySelector('p');
+        const paper = document.querySelector('.editor-paper');
+        const pane = document.querySelector('.editor-pane');
+        const paperBg = getComputedStyle(paper).backgroundColor;
+        const bg = paperBg !== 'rgba(0, 0, 0, 0)' ? paperBg : getComputedStyle(pane).backgroundColor;
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--text-placeholder)';
+        document.body.appendChild(probe);
+        const placeholderColor = getComputedStyle(probe).color;
+        probe.remove();
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        return {
+          bg,
+          placeholderColor,
+          pmCaret: getComputedStyle(pm).caretColor,
+          pmCursor: getComputedStyle(pm).cursor,
+          paperCursor: getComputedStyle(paper).cursor,
+          placeholderBlurred: p ? getComputedStyle(p, '::before').visibility : 'missing',
+        };
+      });
+      assert(stylesBefore.pmCursor.startsWith('url("data:image/svg+xml'), `${themeId} 主题写作区应使用高对比自定义文本鼠标指针`);
+      assert(stylesBefore.pmCursor.endsWith(', text'), `${themeId} 主题自定义鼠标指针应以 text 兜底`);
+      assert(stylesBefore.paperCursor.startsWith('url("data:image/svg+xml'), `${themeId} 主题纸页空白处也应使用自定义文本鼠标指针`);
+      assert.strictEqual(stylesBefore.placeholderBlurred, 'visible', `${themeId} 主题失焦时空白章占位提示应可见`);
+      await page.click('.ProseMirror');
+      await sleep(80);
+      const stylesFocused = await page.evaluate(() => {
+        const pm = document.querySelector('.ProseMirror');
+        const p = pm.querySelector('p.pm-empty') || pm.querySelector('p');
+        return {
+          placeholderFocused: p ? getComputedStyle(p, '::before').visibility : 'missing',
+          active: document.activeElement === pm,
+        };
+      });
+      assert(stylesFocused.active, `${themeId} 主题点击写作区后 ProseMirror 应获得焦点`);
+      assert.strictEqual(stylesFocused.placeholderFocused, 'hidden', `${themeId} 主题聚焦空白章时应隐藏占位提示，避免遮住光标`);
+      const bg = parseRgb(stylesBefore.bg);
+      const caret = parseRgb(stylesBefore.pmCaret);
+      const placeholder = parseRgb(stylesBefore.placeholderColor);
+      assert(bg && caret && placeholder, `${themeId} 主题颜色解析失败：${JSON.stringify(stylesBefore)}`);
+      const caretContrast = contrastRatio(caret, bg);
+      const placeholderContrast = contrastRatio(placeholder, bg);
+      assert(caretContrast >= 7, `${themeId} 主题文本光标对比度不足：${caretContrast.toFixed(2)}`);
+      assert(placeholderContrast >= 4.5, `${themeId} 主题占位文字对比度不足：${placeholderContrast.toFixed(2)}`);
+
+      // 章节目名输入框：光标与鼠标指针同样必须高对比
+      await page.focus('.chapter-title-input');
+      const titleStyle = await page.evaluate(() => {
+        const el = document.querySelector('.chapter-title-input');
+        return { caret: getComputedStyle(el).caretColor, cursor: getComputedStyle(el).cursor, bg: getComputedStyle(el).backgroundColor };
+      });
+      assert(titleStyle.cursor.startsWith('url("data:image/svg+xml'), `${themeId} 主题章节名输入框应使用自定义文本鼠标指针`);
+      const titleCaretContrast = contrastRatio(parseRgb(titleStyle.caret), parseRgb(titleStyle.bg === 'rgba(0, 0, 0, 0)' ? stylesBefore.bg : titleStyle.bg));
+      assert(titleCaretContrast >= 7, `${themeId} 主题章节名光标对比度不足：${titleCaretContrast.toFixed(2)}`);
+
+      // 源码 / 章纲 / 卷纲三个写作输入模式：光标、鼠标指针与占位文字对比度一致达标
+      const modes = [
+        { btn: 2, selector: '.source-input' },
+        { btn: 3, selector: '.outline-input:not(.volume-outline-input)' },
+        { btn: 4, selector: '.volume-outline-input' },
+      ];
+      for (const mode of modes) {
+        await page.click(`.mode-switch .seg-btn:nth-child(${mode.btn})`);
+        await page.waitForSelector(mode.selector, { state: 'visible' });
+        await page.focus(mode.selector);
+        const ms = await page.evaluate((sel) => {
+          const el = document.querySelector(sel);
+          const cs = getComputedStyle(el);
+          return { caret: cs.caretColor, cursor: cs.cursor };
+        }, mode.selector);
+        assert(ms.cursor.startsWith('url("data:image/svg+xml'), `${themeId} 主题 ${mode.selector} 应使用自定义文本鼠标指针`);
+        const modeContrast = contrastRatio(parseRgb(ms.caret), bg);
+        assert(modeContrast >= 7, `${themeId} 主题 ${mode.selector} 光标对比度不足：${modeContrast.toFixed(2)}`);
+      }
+      await page.click('.mode-switch .seg-btn:nth-child(1)');
+      await page.waitForSelector('.ProseMirror', { state: 'visible' });
+      await sleep(150);
+      caretReport.push(`${themeId}:${caretContrast.toFixed(1)}`);
+    }
+    assert.strictEqual(caretReport.length, 4, '应覆盖四套主题');
+    log(`29. 四主题写作区高对比光标/自定义鼠标指针/占位符失焦隐藏与四写作模式全部通过（${caretReport.join(' / ')}）`);
 
     await page.screenshot({ path: path.join(E2E_DIR, '05-writer-after-relaunch.png') });
     await app.close();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011、ADR-0016
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -955,17 +955,23 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--text-strong);
+  caret-color: var(--caret, var(--accent));
+  cursor: var(--cursor-writer, text);
   padding: 0 8px;
   margin-left: -5px;
   transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
 }
 
 .chapter-title-input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-placeholder, var(--text-faint));
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 400;
   letter-spacing: 0.02em;
+}
+
+.chapter-title-input:focus::placeholder {
+  color: transparent;
 }
 
 .chapter-title-input:hover {
@@ -1073,6 +1079,7 @@ onBeforeUnmount(() => {
   background: var(--editor-surface, transparent);
   box-shadow: var(--editor-page-shadow, none);
   border-radius: var(--editor-page-radius, 0px);
+  cursor: var(--cursor-writer, text);
 }
 
 @container (max-width: 760px) {
@@ -1106,12 +1113,17 @@ onBeforeUnmount(() => {
   padding: 0;
   overflow: hidden;
   tab-size: 2;
-  caret-color: var(--accent);
+  caret-color: var(--caret, var(--accent));
+  cursor: var(--cursor-writer, text);
   user-select: text;
 }
 
 .source-input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-placeholder, var(--text-faint));
+}
+
+.source-input:focus::placeholder {
+  color: transparent;
 }
 
 /* ---------------- 章纲视图 ---------------- */
@@ -1268,13 +1280,18 @@ onBeforeUnmount(() => {
   letter-spacing: 0.025em;
   padding: 0;
   overflow: hidden;
-  caret-color: var(--accent);
+  caret-color: var(--caret, var(--accent));
+  cursor: var(--cursor-writer, text);
   user-select: text;
 }
 
 .outline-input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-placeholder, var(--text-faint));
   line-height: 1.9;
+}
+
+.outline-input:focus::placeholder {
+  color: transparent;
 }
 
 .volume-outline-view .outline-bar {
@@ -1305,7 +1322,8 @@ onBeforeUnmount(() => {
   font-weight: var(--editor-weight);
   line-height: var(--editor-line);
   letter-spacing: 0.02em;
-  caret-color: var(--accent);
+  caret-color: var(--caret, var(--accent));
+  cursor: var(--cursor-writer, text);
   user-select: text;
 }
 
@@ -1322,11 +1340,16 @@ onBeforeUnmount(() => {
   content: '落笔于此，开始写这一章…';
   float: left;
   height: 0;
-  color: var(--text-faint);
+  color: var(--text-placeholder, var(--text-faint));
   pointer-events: none;
   text-indent: 0;
   font-family: var(--font-editor);
   font-style: normal;
+}
+
+/* 聚焦时隐藏占位文字，避免与文本光标重叠而看不清光标 */
+.editor-paper :deep(.ProseMirror:focus p.pm-empty::before) {
+  visibility: hidden;
 }
 
 .editor-paper :deep(.ProseMirror h1),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069、REQ-070、REQ-071；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056、FEAT-057、FEAT-058；依据：ADR-0013、ADR-0014
+ * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069、REQ-070、REQ-071、REQ-073；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056、FEAT-057、FEAT-058、FEAT-060；依据：ADR-0013、ADR-0014、ADR-0016
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type BookStatus, type BookSummary } from '../api';
@@ -576,7 +576,7 @@ function emptyDesc(): string {
 }
 
 .search-box input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-placeholder, var(--text-faint));
 }
 
 .clear-search {

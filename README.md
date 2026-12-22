@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.13.0/Wenhuo-Setup-1.13.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.13.0 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.13.0/Wenhuo-1.13.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.14.0/Wenhuo-Setup-1.14.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.14.0 安装程序（.exe，95.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.14.0/Wenhuo-1.14.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，78.8 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.13.0/Wenhuo-Setup-1.13.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.14.0/Wenhuo-Setup-1.14.0.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.13.0/Wenhuo-1.13.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.14.0/Wenhuo-1.14.0-Portable.7z"><b>立即下载绿色便携版（.7z · 78.8 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.13.0 · 打开书稿即开即写不卡顿；设定卡片跨类型同名自动消歧跳转，描述文字提到的卡片也能一键直达</b> · Windows 10 / 11 x64 · 完全离线 · 零内置 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.14.0 · 四套主题写作区光标与鼠标指针一眼可见；空章占位不再遮挡光标，浅色主题弱提示与选区文字同步提亮</b> · Windows 10 / 11 x64 · 完全离线 · 零内置 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.13.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.14.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.13.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.13.0)，并同步发布到 [GitHub 镜像仓库 keziea/wenhuo-writer](https://github.com/keziea/wenhuo-writer)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.14.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.14.0)，并同步发布到 [GitHub 镜像仓库 keziea/wenhuo-writer](https://github.com/keziea/wenhuo-writer)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -86,6 +86,7 @@
 - **写作台顺手度（V1.8.0）**：`Ctrl+K` 或顶栏「跳转」打开命令面板，一处搜索章节、卷纲与快捷动作；顶栏「Aa」打开排版速调浮层，主题、字号（14–28px）、行间距与栏宽即时生效并自动保存；`F1` 或顶栏信息图标速查当前快捷键与写作小贴士；章纲/卷纲工具条新增「复制模板」「粘贴」，把带小标题的标准模板发给外部 AI，写完粘回即自动保存；空书稿中央「新建第一章」一键开写。
 - **多格式、按范围导出**：支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）；范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号会原样写入；导出内容可选「书稿正文 / 大纲（卷纲 + 章纲）」——整书/按卷按「卷 → 卷纲 → 各章章纲」合并（卷纲独立成页并排在章纲前），按章只导出章纲，未写内容自动跳过。
 - **完整数据迁移**：书架顶栏「数据迁移」把全部书稿（正文、章纲、卷纲、局部库、设定卡片与类型、灵感、快照、封面）与软件设置打包成一个 ZIP；换电脑、重装或刷机后，从 ZIP 或解压后的文件夹一键导入，本机同编号书稿自动跳过，不覆盖现有内容。
+- **四主题写作光标与占位可见性（V1.14.0）**：炉火、玄墨、暖纸、雾白四套主题分别配置高对比文本插入光标（对编辑区底色对比度 9.0–14.6）与 22×30 双描边 I-beam 鼠标指针，在轻预览、源码、章纲、卷纲、章节名与所有文本输入框里都一眼可见；空章与输入框的占位提示改用高对比颜色并在聚焦时隐藏，不再遮住行首光标；选中文字显式使用强文字色，浅色主题的弱提示文字同步提亮。
 - **打开畅快与设定跨类型跳转（V1.13.0）**：打开设定很多的书稿（实测 303 张卡片）先进入写作页，只等书稿状态与当前章，设定/灵感在右侧面板后台载入并显示载入态与失败重试；卡片、登记校验与封面按文件指纹缓存，重复打开与刷新不再整目录重扫。设定字段跨类型同名自动消歧（字段名类型线索 > 同类型 > 非「未分类」> 字段完整 > 更新更晚 > 编号），支持「名称（类型）」精确指定；长文本提到已有卡片显示「文中提及」虚线芯片，详情另有反向提及列表；编辑卡片每字段新增「关联」按钮，可搜索并跨类型挑选已有卡片，同名自动写「标题（类型）」。
 - **登记失配自愈与删除兜底（V1.12.0）**：打开文火后在外部把某本书稿文件夹删掉/移走，回到书架右键那本书点「删除」一定删得掉——文件夹不存在时弹「移除失效书稿记录」，确认后只移除书架记录并提示「书稿文件夹已不存在，已从书架移除记录」；旧登记编号与书稿内部编号不一致时自动按内部编号重绑（切换窗口回来自动刷新书架）；登记残缺的幽灵卡片直接移除；元数据损坏的书稿显示红色「无法读取」占位卡，同样可右键删除或从备份恢复；系统回收站不可用时二次确认后永久删除。新建书稿加前置自愈、冲突替换与失败回滚，不留占名半成品，原目录可正常同名开新书（仍有同名文件夹时自动编号 `002`/`003`/`004`…）。
 - **同名书稿自动编号与外部删除容错（V1.11.0）**：同一目录再开同名书稿不会覆盖——第一本保持原名，第二本起自动在文件夹名末尾追加 `002`、`003`、`004`、`005`… 一直递增（AI 模板导入与完整数据导入同样适用）；外部删除或失效登记会在刷新/开新书/导入时自动清理。
@@ -96,8 +97,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.13.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.13.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.13.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.14.0.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.14.0-Portable.7z` | 78.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.14.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -111,14 +112,21 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.13.0.exe` | `f5cb46145ba13369de9ea01beed369504683c4afc7d6d184173569bbd261617e` |
-| `Wenhuo-1.13.0-Portable.7z` | `8a493775f1c396b49c3277c885cc5aaa9b3685eeac7fe28910f43c87f2e5d616` |
+| `Wenhuo-Setup-1.14.0.exe` | `2e3abd13d40a1aef606f8c2cf69356585221a110bad536d6712fb42d2f0e2bb6` |
+| `Wenhuo-1.14.0-Portable.7z` | `190e425c998f1d9b488291e1144dc5ffdef63012c1a814dc1a05876be9f0462e` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.14.0 · 2026-12-22
+
+**修复：鼠标光标放进写作区就看不见、与背景颜色碰撞**
+- 四套主题（炉火、暖纸、玄墨、雾白）分别新增高对比文本插入光标颜色（实测对编辑区底色对比度：炉火 13.9、玄墨 14.6、暖纸 9.2、雾白 9.0），覆盖轻预览、章节名、源码、章纲、卷纲与全部文本输入框；同时为写作纸页和文本输入配置四主题双描边 SVG I-beam 鼠标指针（深/浅外描边 + 主题高对比内芯），不再只依赖系统默认黑色指针。
+- **细节修复**：空章占位文字与输入框 placeholder 改为高对比颜色，聚焦时自动隐藏、失焦恢复，不再遮住行首光标；`::selection` 显式使用强文字色；浅色主题的弱提示文字（`--text-faint`/`--text-muted`）提亮；书名、搜索框、命令面板与模板输入占位色统一。
+- 不改数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON 字段与 17 条快捷键；存储层测试 16/16、端到端全部阶段 `ALL PASSED`（新增步骤 29：四主题×轻预览/源码/章纲/卷纲与章节名逐项校验光标对比度、自定义指针与占位行为，0 页面错误）、打包冒烟 5 步与 `npm run check:repo` 通过；安装版 `Wenhuo-Setup-1.14.0.exe`（95,843,517 B）与绿色便携版 `Wenhuo-1.14.0-Portable.7z`（78,804,991 B）发布到 Gitee 发行版 `v1.14.0` 并同步 GitHub 公开镜像。
 
 ### V1.13.0 · 2026-12-22
 
@@ -235,13 +243,13 @@ git clone https://gitee.com/azs_A/wenhuo-writer.git
 cd wenhuo-writer
 npm install
 npm run dev                    # 开发模式：Vite (127.0.0.1:5173) + Electron
-npm test                       # 存储层测试（tests\storage.test.cjs，15 项）
+npm test                       # 存储层测试（tests\storage.test.cjs，16 项）
 npx vite build                 # 仅构建渲染层到 dist/
 node tests\e2e.cjs             # Electron 端到端冒烟（隔离 .e2e/）
 npm run build                  # 免安装目录版 → release\win-unpacked\文火.exe
 node tests\smoke-packaged.cjs  # 打包产物冒烟（5 步，隔离 .e2e-packaged/）
 npm run icon                   # 由 build\icon.svg 生成图标
-npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.13.0.exe
+npm run dist                   # NSIS 安装包 → release\Wenhuo-Setup-1.14.0.exe
 npm run check:repo             # 检查 Git 当前文件与历史不含用户数据/二进制
 ```
 
