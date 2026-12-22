@@ -4,7 +4,7 @@
 |---|---|
 | 更新日期 | 2026-12-22 |
 | 当前版本 | 文火 V1.14.0（`package.json`：`1.14.0`） |
-| 当前阶段 | V1.14.0 四主题写作区光标可见性与界面细节打磨（FEAT-060 / REQ-073 / ADR-0016）：四主题 `--caret` 高对比文本光标、`--cursor-writer` 双描边 SVG 文本鼠标指针、`--text-placeholder` 与聚焦隐藏占位、`::selection` 文字色及浅色弱提示提亮；不改 schema、目录模板、文件格式与快捷键；代码、回归、文档与双形态打包完成，Gitee 与 GitHub 发布进行中 |
+| 当前阶段 | V1.14.0 四主题写作区光标可见性与界面细节打磨（FEAT-060 / REQ-073 / ADR-0016）：四主题 `--caret` 高对比文本光标、`--cursor-writer` 双描边 SVG 文本鼠标指针、`--text-placeholder` 与聚焦隐藏占位、`::selection` 文字色及浅色弱提示提亮；不改 schema、目录模板、文件格式与快捷键；代码、回归、文档、双形态打包、Gitee 发行版与 GitHub 公开镜像同步全部完成 |
 | 阻塞项 | 无 |
 
 ## 1. 编号完成情况
@@ -54,8 +54,8 @@
 | 绿色便携包 | `release\portable-stage-1.14.0\Wenhuo-1.14.0-Portable`（复制自 `win-unpacked`，去 `debug.log`），预建 `_tmp` 后以 7za 最高压缩 | 成功，`Wenhuo-1.14.0-Portable.7z` 78,804,991 B（约 78.8 MB），顶层 `Wenhuo-1.14.0-Portable/`，24 个文件，SHA-256 `190e425c998f1d9b488291e1144dc5ffdef63012c1a814dc1a05876be9f0462e` | `release\Wenhuo-1.14.0-Portable.7z` |
 | 打包产物冒烟 | `node tests\smoke-packaged.cjs` | 5 步 `ALL PASSED`（版本断言 1.14.0，0 页面错误） | `%TEMP%\wenhuo-smoke-v114.log` |
 | 仓库清洁审计 | `npm run check:repo`（`GIT_EXE` 指向便携 MinGit） | `PASS`（提交前审计：跟踪 127 文件、未跟踪 1 文件即 ADR-0016、历史路径 127 条） | 命令行输出 |
-| Gitee 公开发布 | 公开仓库 + 发行版 v1.14.0 | 待上传（计划先清理最早 `v1.8.0` 旧附件释放 1 GiB 配额；上传后回填 release id、附件 id、字节数与直链 SHA-256 复核结果） | `https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.14.0` |
-| GitHub 公开镜像 | 公开仓库 `keziea/wenhuo-writer` + 发行版 v1.14.0 | 待推送与上传（上传后回填 release id、API digest 与本地 SHA-256 复核结果） | `https://github.com/keziea/wenhuo-writer/releases/tag/v1.14.0` |
+| Gitee 公开发布 | 公开仓库 + 发行版 v1.14.0（release id `1494419`） | 已完成：上传前清理最早 `v1.8.0`（release id `1468871`）双附件释放 1 GiB 配额；`Wenhuo-Setup-1.14.0.exe`（附件 id `4284621`，95,843,517 B）与 `Wenhuo-1.14.0-Portable.7z`（附件 id `4284700`，78,804,991 B）上传成功，匿名直链下载复核 SHA-256 与本地一致 | `https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.14.0` |
+| GitHub 公开镜像 | 公开仓库 `keziea/wenhuo-writer` + 发行版 v1.14.0（release id `492458558`） | 已完成：推送 `master` 与 `v1.14.0` tag；`Wenhuo-Setup-1.14.0.exe`（asset id `920392039`）与 `Wenhuo-1.14.0-Portable.7z`（asset id `920398951`）经 `curl` 二进制上传，API 返回大小与 `digest` 均与本地 SHA-256 一致 | `https://github.com/keziea/wenhuo-writer/releases/tag/v1.14.0` |
 
 > 说明：上表为本轮最终构建后的实际执行结果；历史安装包与绿色包为旧版产物（`.gitignore` 已排除，不上传源码仓库）；当前交付物为 `Wenhuo-Setup-1.14.0.exe` 与 `Wenhuo-1.14.0-Portable.7z`。
 
@@ -65,7 +65,7 @@
 2. 前端视觉：`src/style.css` 四主题新增 `--caret`/`--cursor-writer`/`--text-placeholder`，提亮浅色 `--text-faint`/`--text-muted`，全局 `input, textarea` 光标与文本指针、聚焦隐藏 placeholder、`::selection` 文字色；`EditorPane.vue` 纸页/ProseMirror/章节名/源码/章纲/卷纲统一光标与指针、空章占位聚焦隐藏；`WriterView.vue`/`ShelfView.vue`/`CommandPalette.vue`/`AiTemplateModal.vue` 占位统一改 `--text-placeholder`、书名输入聚焦隐藏占位；相关文件顶部注释补 REQ-073/FEAT-060/ADR-0016。
 3. 测试：`tests/e2e.cjs` 版本断言 1.14.0，新增步骤 29（`parseRgb`/`relativeLuminance`/`contrastRatio`，四主题 × 四种写作模式与章节名光标对比度、自定义指针、空章占位聚焦隐藏、占位对比度）；`tests/smoke-packaged.cjs` 版本断言 1.14.0；`package.json`/`package-lock.json` 升至 1.14.0。
 4. 回归与打包：`npx vite build` 成功（156 modules，CSS 136.53 kB）；存储层 16/16；端到端全部阶段 `ALL PASSED`（0 页面错误，新增步骤 29）；`npm run build`/`npm run dist`/绿色便携 `.7z` 生成并跑打包冒烟 5 步 `ALL PASSED`；`npm run check:repo` `PASS`；下载卡片重渲染为 V1.14.0。
-5. 发布与文档（进行中）：安装版与绿色便携版上传 Gitee 发行版 `v1.14.0`（上传前清理 `v1.8.0` 旧附件，双附件直链复核 SHA-256 一致）并同步 GitHub 公开镜像 `keziea/wenhuo-writer`（API digest 与本地 SHA-256 一致）；同步 README、CHANGELOG、AGENTS、KNOWN_ISSUES、docs/INDEX 与 00/01/10/11/12/20/22/23/30/31。
+5. 发布与文档：安装版与绿色便携版上传 Gitee 发行版 `v1.14.0`（release id `1494419`，上传前清理 `v1.8.0` 旧附件，双附件匿名直链复核 SHA-256 一致）并同步 GitHub 公开镜像 `keziea/wenhuo-writer`（release id `492458558`，API digest 与本地 SHA-256 一致）；同步 README、CHANGELOG、AGENTS、KNOWN_ISSUES、docs/INDEX 与 00/01/10/11/12/20/22/23/30/31。
 
 ## 6. 任务清单状态
 
@@ -83,4 +83,4 @@
 | V1.11.0 书稿重名自动编号与外部删除容错（修复 / 测试 / 文档 / 发布） | 已完成 |
 | V1.12.0 登记失配自愈、删除无条件兜底与建书链路加固（修复 / 测试 / 文档 / 发布） | 已完成 |
 | V1.13.0 打开书稿流畅度升级与设定跨类型关联跳转（修复 / 测试 / 文档 / 发布） | 已完成 |
-| V1.14.0 四主题写作区光标可见性与界面细节打磨（修复 / 测试 / 文档 / 发布） | 进行中（代码、测试、打包与文档完成；Gitee/GitHub 发布收尾） |
+| V1.14.0 四主题写作区光标可见性与界面细节打磨（修复 / 测试 / 文档 / 发布） | 已完成 |
