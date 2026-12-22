@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+// 服务需求：REQ-074；对应功能：FEAT-061；依据：ADR-0019（addWritingSecondsSync 关窗同步落盘写作时长）
 
 declare module '*.vue' {
   import type { DefineComponent } from 'vue';
@@ -18,6 +19,12 @@ interface WenhuoBridge {
   };
   saveVolumeOutlineSync(payload: { bookId: string; volumeId: string; markdown: string }): {
     ok: boolean;
+    error?: string;
+  };
+  addWritingSecondsSync(seconds: number): {
+    ok?: boolean;
+    date?: string;
+    todaySeconds?: number;
     error?: string;
   };
   platform: string;

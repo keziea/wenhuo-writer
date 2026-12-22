@@ -1,6 +1,6 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068、REQ-069、REQ-072；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055、FEAT-056、FEAT-059；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、ADR-0012、ADR-0015、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068、REQ-069、REQ-072、REQ-074；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055、FEAT-056、FEAT-059、FEAT-061；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、ADR-0012、ADR-0015、ADR-0019、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
@@ -224,9 +224,35 @@ export interface BookAuxData {
   inspirations: Inspiration[];
 }
 
+export interface WritingDailyRecord {
+  date: string;
+  /** 当日书稿正文净增减字数：新增为正，删除为负 */
+  words: number;
+  /** 当日实际输入写作时长（秒） */
+  seconds: number;
+}
+
+export interface WritingBookStat {
+  id: string;
+  title: string;
+  archived: boolean;
+  totalWords: number;
+}
+
+export interface WritingStats {
+  today: string;
+  todayWords: number;
+  todaySeconds: number;
+  totalWords: number;
+  daily: WritingDailyRecord[];
+  books: WritingBookStat[];
+  reconcileError?: string;
+}
+
 export interface BootstrapData {
   settings: AppSettings;
   books: BookSummary[];
+  stats: WritingStats | null;
   paths: { userDataDir: string; defaultBooksDir: string };
   version: string;
   platform: string;
@@ -301,6 +327,12 @@ async function call<T>(channel: string, payload?: unknown): Promise<T> {
 export const api = {
   bootstrap: () => call<BootstrapData>('app:bootstrap'),
   updateSettings: (partial: Partial<AppSettings>) => call<AppSettings>('settings:update', partial),
+
+  getWritingStats: () => call<WritingStats>('stats:get'),
+  addWritingSeconds: (seconds: number) =>
+    call<{ date: string; todaySeconds: number }>('stats:addSeconds', { seconds }),
+  seedLegacyWritingWords: (words: number) => call<WritingStats>('stats:seedLegacyWords', { words }),
+  addWritingSecondsSync: (seconds: number) => window.wenhuo?.addWritingSecondsSync?.(seconds) ?? null,
 
   listBooks: () => call<BookSummary[]>('books:list'),
   createBook: (options: { title?: string; template?: TemplateId; parentDir?: string; coverSourcePath?: string | null }) =>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018 → REQ-025、REQ-060、REQ-064、REQ-066；对应功能：FEAT-010 → FEAT-013、FEAT-024、FEAT-047、FEAT-051、FEAT-053
+ * 服务需求：REQ-018 → REQ-025、REQ-060、REQ-064、REQ-066、REQ-074；对应功能：FEAT-010 → FEAT-013、FEAT-024、FEAT-047、FEAT-051、FEAT-053、FEAT-061；依据：ADR-0019
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { api, type BookState, type Chapter, type Volume } from '../api';
@@ -250,11 +250,13 @@ async function handleMenuSelect(id: string) {
         store.currentBook = res.state;
         expanded.add(res.volumeId);
         await store.selectChapter(res.chapterId);
+        await store.refreshWritingStats();
         toast.success('已复制本卷');
       } else {
         const res = await api.duplicateChapter(store.currentBookId, ctx.id);
         store.currentBook = res.state;
         await store.selectChapter(res.chapterId);
+        await store.refreshWritingStats();
         toast.success('已复制本章');
       }
     } else if (id === 'delete') {
@@ -445,6 +447,7 @@ async function restoreChapter(id: string) {
     const res = await api.restoreChapter(store.currentBookId, id);
     store.currentBook = res.state;
     await store.selectChapter(res.chapterId);
+    await store.refreshWritingStats();
     toast.success('章节已恢复');
   } catch (err) {
     toast.error(err instanceof Error ? err.message : String(err));

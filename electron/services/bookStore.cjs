@@ -1,7 +1,7 @@
 /**
  * 单本书稿存储：局部 sqlite 元数据 + 书稿目录内的 Markdown 正文
  * 铁律：正文只写入 01_正文/卷/章.md；本文件绝不把正文写入数据库。
- * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055、REQ-064、REQ-066、REQ-072；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044、FEAT-051、FEAT-053、FEAT-059；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006、ADR-0007、ADR-0009、ADR-0015
+ * 服务需求：REQ-015、REQ-016、REQ-019 → REQ-025、REQ-030、REQ-034、REQ-035、REQ-045、REQ-055、REQ-064、REQ-066、REQ-072、REQ-074；对应功能：FEAT-008、FEAT-009、FEAT-011 → FEAT-013、FEAT-024、FEAT-026、FEAT-027、FEAT-036、FEAT-044、FEAT-051、FEAT-053、FEAT-059、FEAT-061；依据：ADR-0001、ADR-0004、ADR-0005、ADR-0006、ADR-0007、ADR-0009、ADR-0015、ADR-0019
  */
 'use strict';
 
@@ -523,6 +523,26 @@ class BookStore {
     return {
       ...state.info,
       folderPath: this.folderPath,
+    };
+  }
+
+  /** 轻量读取当前有效正文字数合计（排除回收站章与回收站卷），供写作统计对账使用 */
+  getActiveWordTotal() {
+    const row = queryOne(
+      this.db,
+      'SELECT COALESCE(SUM(c.word_count), 0) AS total FROM chapters c JOIN volumes v ON v.id = c.volume_id WHERE c.deleted_at IS NULL AND v.deleted_at IS NULL'
+    );
+    return Math.max(0, Math.round(Number(row && row.total) || 0));
+  }
+
+  /** 轻量读取书稿统计行（不构造整份卷章状态，不读取封面 base64） */
+  getStatsSummary() {
+    const info = queryOne(this.db, 'SELECT id, title, archived FROM book_info LIMIT 1');
+    return {
+      id: info && info.id ? String(info.id) : '',
+      title: info && info.title ? String(info.title) : '',
+      archived: !!(info && info.archived),
+      totalWords: this.getActiveWordTotal(),
     };
   }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069、REQ-070、REQ-071、REQ-073；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056、FEAT-057、FEAT-058、FEAT-060；依据：ADR-0013、ADR-0014、ADR-0016、ADR-0017、ADR-0018
+ * 服务需求：REQ-001 → REQ-013、REQ-020、REQ-049、REQ-062、REQ-069、REQ-070、REQ-071、REQ-073、REQ-074；对应功能：FEAT-001 → FEAT-007、FEAT-019 → FEAT-023、FEAT-025、FEAT-039、FEAT-043、FEAT-049、FEAT-056、FEAT-057、FEAT-058、FEAT-060、FEAT-061；依据：ADR-0013、ADR-0014、ADR-0016、ADR-0017、ADR-0018、ADR-0019
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type BookStatus, type BookSummary } from '../api';
@@ -14,6 +14,7 @@ import BookMetaModal from './BookMetaModal.vue';
 import SettingsModal from './SettingsModal.vue';
 import DataTransferModal from './DataTransferModal.vue';
 import AiTemplateModal from './AiTemplateModal.vue';
+import WritingStatsModal from './WritingStatsModal.vue';
 import ContextMenu, { type MenuEntry } from './ContextMenu.vue';
 import Icon from './Icon.vue';
 import BrandMark from './BrandMark.vue';
@@ -30,12 +31,13 @@ const showNewBook = ref(false);
 const showSettings = ref(false);
 const showDataTransfer = ref(false);
 const showAiTemplate = ref(false);
+const showStats = ref(false);
 const metaModal = ref<{ book: BookSummary; focus: 'title' | 'status' | 'tags' | 'all' } | null>(null);
 const menu = ref<{ x: number; y: number; book: BookSummary; items: MenuEntry[] } | null>(null);
 
 function onShelfKeydown(e: KeyboardEvent) {
   if (shortcutCaptureState.active || e.defaultPrevented) return;
-  if (showNewBook.value || showSettings.value || showDataTransfer.value || showAiTemplate.value || metaModal.value || menu.value) return;
+  if (showNewBook.value || showSettings.value || showDataTransfer.value || showAiTemplate.value || showStats.value || metaModal.value || menu.value) return;
   const combo = normalizeShortcutEvent(e);
   if (!combo) return;
   const map = store.settings.shortcuts || DEFAULT_SHORTCUT_MAP;
@@ -53,7 +55,7 @@ function onShelfKeydown(e: KeyboardEvent) {
 let focusTimer: number | null = null;
 
 function onWindowFocus() {
-  if (showNewBook.value || showSettings.value || showDataTransfer.value || showAiTemplate.value || metaModal.value || menu.value) return;
+  if (showNewBook.value || showSettings.value || showDataTransfer.value || showAiTemplate.value || showStats.value || metaModal.value || menu.value) return;
   if (focusTimer !== null) window.clearTimeout(focusTimer);
   focusTimer = window.setTimeout(() => {
     focusTimer = null;
@@ -264,6 +266,9 @@ function emptyDesc(): string {
             <Icon name="x" :size="13" />
           </button>
         </div>
+        <button class="btn btn-ghost" type="button" title="写作统计：每天净写了多少字、每天写了多长时间、一共写了多少字" data-testid="open-writing-stats-shelf" @click="showStats = true">
+          <Icon name="history" :size="16" /><span class="hide-narrow">写作统计</span>
+        </button>
         <button class="btn btn-ghost" type="button" title="导出完整 AI 书稿模板给任意 AI 写作，或导入 AI 按模板写好的书稿" data-testid="open-ai-template" @click="showAiTemplate = true">
           <Icon name="spark" :size="16" /><span class="hide-narrow">AI 书稿模板</span>
         </button>
@@ -381,6 +386,7 @@ function emptyDesc(): string {
     <SettingsModal v-if="showSettings" @close="showSettings = false" />
     <DataTransferModal v-if="showDataTransfer" @close="showDataTransfer = false" />
     <AiTemplateModal v-if="showAiTemplate" @close="showAiTemplate = false" />
+    <WritingStatsModal v-if="showStats" @close="showStats = false" />
     <BookMetaModal
       v-if="metaModal"
       :book="metaModal.book"

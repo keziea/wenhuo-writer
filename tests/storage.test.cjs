@@ -1,8 +1,8 @@
 /**
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、卷纲与章纲、快照回滚、
- * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015
+ * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入、写作统计台账。
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072、REQ-074；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-061（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015、ADR-0019
  */
 'use strict';
 
@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const AdmZip = require('adm-zip');
 const { Library } = require('../electron/services/library.cjs');
+const { WritingStatsStore, localDateKey } = require('../electron/services/stats.cjs');
 const { countWords, decodeBuffer, txtToMarkdown } = require('../electron/services/text.cjs');
 
 function copyDirSync(src, dst) {
@@ -1324,5 +1325,107 @@ test('V1.13.0 设定卡片缓存、辅助数据合并读取与登记校验缓存
     assert.equal(store.getInfoId(), 'b_v113_actual', '轻量读取内部编号应与登记一致');
   } finally {
     lib.close();
+  }
+});
+
+test('写作统计台账：总字数随增删同步、每日净写字数可增可减、时长累计并持久化', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const state = await lib.createBook({ title: '统计测试', template: 'short', parentDir: path.join(root, 'books') });
+    const bookId = state.info.id;
+    const folderPath = path.join(root, 'books', '统计测试');
+    const ch = state.chapters[0];
+
+    // 首次读取只建立基线：空书稿总字数 0，不把旧稿字数算成今天新增
+    let stats = await lib.getWritingStats();
+    assert.equal(stats.totalWords, 0);
+    assert.equal(stats.todayWords, 0);
+    assert.equal(stats.todaySeconds, 0);
+    assert.ok(stats.daily.every((row) => row.words === 0 && row.seconds === 0));
+
+    // 新增正文 → 总字数增加，今日净写字数同步增加
+    await lib.saveChapter(bookId, ch.id, '一二三四', 4);
+    stats = await lib.getWritingStats();
+    assert.equal(stats.totalWords, 4);
+    assert.equal(stats.todayWords, 4);
+    assert.equal(stats.daily[0].words, 4);
+
+    // 删除正文文字 → 总字数减少，今日净写字数同步减少而不是维持原值
+    await lib.saveChapter(bookId, ch.id, '一二', 2);
+    stats = await lib.getWritingStats();
+    assert.equal(stats.totalWords, 2);
+    assert.equal(stats.todayWords, 2);
+
+    // 本章移入回收站 → 总字数与今日净写字数一起下降
+    await lib.deleteChapter(bookId, ch.id);
+    stats = await lib.getWritingStats();
+    assert.equal(stats.totalWords, 0);
+    assert.equal(stats.todayWords, 0);
+
+    // 从回收站恢复 → 字数与今日净写字数一起还原
+    await lib.restoreChapter(bookId, ch.id);
+    stats = await lib.getWritingStats();
+    assert.equal(stats.totalWords, 2);
+    assert.equal(stats.todayWords, 2);
+
+    // 写作时长累加、负值/非法值不加
+    const t1 = lib.addWritingSeconds(65);
+    assert.equal(t1.todaySeconds, 65);
+    lib.addWritingSeconds(-20);
+    lib.addWritingSeconds('bad');
+    stats = await lib.getWritingStats();
+    assert.equal(stats.todaySeconds, 65);
+    assert.equal(stats.daily[0].seconds, 65);
+
+    // 删除整本书（移除登记）→ 总字数下降且当日净写字数同步扣减
+    lib.forgetBook(bookId, folderPath);
+    stats = await lib.getWritingStats();
+    assert.equal(stats.totalWords, 0);
+    assert.equal(stats.todayWords, 0);
+
+    // 重开应用（重建 Library）后统计从 writing-stats.json 持久化恢复
+    lib.close();
+    const reopened = new Library({
+      userDataDir: path.join(root, 'appdata'),
+      defaultBooksDir: path.join(root, 'books'),
+    });
+    await reopened.init();
+    try {
+      const persisted = await reopened.getWritingStats();
+      assert.equal(persisted.totalWords, 0);
+      assert.equal(persisted.todayWords, 0);
+      assert.equal(persisted.todaySeconds, 65);
+      assert.equal(persisted.daily[0].seconds, 65);
+      assert.ok(fs.existsSync(path.join(root, 'appdata', 'writing-stats.json')));
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    try {
+      lib.close();
+    } catch (_) {
+      // 已在上方关闭
+    }
+  }
+
+  // 旧版 localStorage 今日字数迁移只补一次；损坏 JSON 自动重建不抛错
+  const migrationRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wenhuo-stats-migrate-'));
+  try {
+    const appdata = path.join(migrationRoot, 'appdata');
+    fs.mkdirSync(appdata, { recursive: true });
+    const seeded = new WritingStatsStore({ userDataDir: appdata });
+    const today = localDateKey();
+    const first = seeded.seedDayIfEmpty(123, today);
+    assert.equal(first.words, 123);
+    const second = seeded.seedDayIfEmpty(99, today);
+    assert.equal(second.words, 123);
+
+    fs.writeFileSync(path.join(appdata, 'writing-stats.json'), '{broken json');
+    const recovered = new WritingStatsStore({ userDataDir: appdata });
+    assert.equal(recovered.getDay(today).words, 0);
+    assert.equal(recovered.reconcileTotal(10, today).initialized, true);
+    assert.equal(recovered.addSeconds(12, today).seconds, 12);
+  } finally {
+    fs.rmSync(migrationRoot, { recursive: true, force: true });
   }
 });

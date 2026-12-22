@@ -1,6 +1,21 @@
 # CHANGELOG_ARCHIVE.md
+本文件归档文火 1.4.3 及更早版本的完整变更记录；1.4.4 起的最新变更见 [CHANGELOG.md](CHANGELOG.md)。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
-本文件归档文火 1.4.2 及更早版本的完整变更记录；1.4.3 起的最新变更见 [CHANGELOG.md](CHANGELOG.md)。格式参考 Keep a Changelog；版本号遵循语义化版本。
+## [1.4.3] — 2026-12-16
+安装向导目录回归修复。修复 Windows NSIS 安装器在自选安装位置后未把 `wenhuo-writer` 子目录正确写入安装路径的问题；不改动应用数据、数据结构与界面。
+
+
+- **安装目录回调读取控件失败**：`build/installer.nsh` 原 `WenhuoDirectoryLeave` 通过 `GetWindowText` 读取目录页输入框（控件 1019），实际返回空串，导致 `SendMessage` 写入空路径、`StrCpy $INSTDIR` 把安装目录清空。新版在目录页 `Leave` 时直接检查并规范化 NSIS 已写入的 `$INSTDIR`，再通过 `WM_SETTEXT` 把完整路径同步回输入框，不再依赖读取控件文本。
+- **路径规范化保留**：`WenhuoEnsureSubdir` 继续处理盘符根（`E:\` → `E:\wenhuo-writer`）、普通目录（`E:\Apps` → `E:\Apps\wenhuo-writer`）、末尾反斜杠、大小写不敏感与已在 `wenhuo-writer` 内不重复追加，并避免把 `wenhuo-writer-old` 误判为已包含子目录；electron-builder 自带 `instFilesPre` 继续兜底。
+
+### 验证
+
+- **真实图形安装向导实测**：启动 `Wenhuo-Setup-1.4.3.exe` 走完整安装流程，目录页填入临时父目录 `...\Temp\wh-real-test\Apps`，完成安装后文件落在 `...\Apps\wenhuo-writer`（含 `文火.exe`、`resources`、`locales`、`Uninstall 文火.exe`），桌面快捷方式 `文火.lnk` 与开始菜单 `文火.lnk` 正常创建；随后以 `/currentuser /S` 静默卸载，安装目录、快捷方式与开始菜单项均清理干净（临时测试目录已删除）。
+- `node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.3）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.3` 两个附件匿名直链 HTTP 200。
+- 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.3`；`Wenhuo-Setup-1.4.3.exe`（95,800,206 B，SHA-256 `e8209fbf2b05e95510f3f587917af02122f8962bab122f0aae3aa694138cd3d6`）、`Wenhuo-1.4.3-Portable.7z`（78,759,255 B，顶层 `Wenhuo-1.4.3-Portable/`，SHA-256 `957a3e155837a8ef2f400287e3efc8529d526fd14c1fd6b2a2d288d4e3369ba5`）；`release\win-unpacked` 目录版 312,177,086 B。
+- **文档与素材**：重渲染 V1.4.3 下载卡片（`docs/assets/readme/download-setup.png`、`download-portable.png`）；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 版本与产物口径同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
+
+> 更早版本（1.4.2 及以前）的完整变更记录见 [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)。
 
 ## [1.4.0] — 2026-12-16
 
@@ -281,4 +296,4 @@ Windows 安装向导安装目录规范化修复。用户自选安装位置后自
 
 | 已实现 | 未实现 |
 |---|---|
-| 归档文火 1.0.0 → 1.4.0 全部版本的变更、验证与安全说明，历史内容保持原样。 | 不记录 1.4.1 及以后版本（见 CHANGELOG.md）；不含未发布占位项。 |
+| 归档文火 1.0.0 → 1.4.3 全部版本的变更、验证与安全说明，历史内容保持原样。 | 不记录 1.4.4 及以后版本（见 CHANGELOG.md）；不含未发布占位项。 |

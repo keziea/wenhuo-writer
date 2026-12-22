@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069、REQ-070、REQ-072；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056、FEAT-057、FEAT-059；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012、ADR-0013、ADR-0015
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069、REQ-070、REQ-072、REQ-074；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056、FEAT-057、FEAT-059、FEAT-061；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012、ADR-0013、ADR-0015、ADR-0019
  */
 'use strict';
 
@@ -260,9 +260,16 @@ function registerIpc() {
 
   handle('app:bootstrap', async () => {
     const books = await library.listBooks();
+    let stats = null;
+    try {
+      stats = await library.getWritingStats();
+    } catch (err) {
+      console.warn('[stats] 启动时读取写作统计失败：', err && err.message ? err.message : err);
+    }
     return {
       settings: library.getSettings(),
       books,
+      stats,
       paths: {
         userDataDir: library.userDataDir,
         defaultBooksDir: library.defaultBooksDir,
@@ -270,6 +277,22 @@ function registerIpc() {
       version: app.getVersion(),
       platform: process.platform,
     };
+  });
+
+  // V1.15.0：本机写作统计（REQ-074 / FEAT-061 / ADR-0019）——每日净写字数、每日写作时长与全部书稿当前总字数
+  handle('stats:get', async () => library.getWritingStats());
+  handle('stats:addSeconds', async ({ seconds } = {}) => library.addWritingSeconds(seconds));
+  handle('stats:seedLegacyWords', async ({ words } = {}) => library.seedLegacyWritingWords(words));
+
+  // 关闭窗口前同步落盘：把尚未批量提交的写作秒数写入本机统计台账
+  ipcMain.on('stats:addSecondsSync', (event, payload) => {
+    try {
+      const seconds = Number(payload && payload.seconds);
+      const result = library.addWritingSeconds(seconds);
+      event.returnValue = { ok: true, ...result };
+    } catch (err) {
+      event.returnValue = { ok: false, error: err && err.message ? err.message : String(err) };
+    }
   });
 
   handle('settings:update', async (partial) => library.updateSettings(partial));

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011、ADR-0016、ADR-0017、ADR-0018
+ * 服务需求：REQ-020、REQ-028 → REQ-031、REQ-034、REQ-035、REQ-038、REQ-040、REQ-041、REQ-050、REQ-052、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073、REQ-074；对应功能：FEAT-014 → FEAT-018、FEAT-026、FEAT-027、FEAT-032、FEAT-040、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060、FEAT-061；依据：ADR-0003、ADR-0007、ADR-0009、ADR-0011、ADR-0016、ADR-0017、ADR-0018、ADR-0019
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { EditorState, Plugin, type Transaction } from 'prosemirror-state';
@@ -13,14 +13,16 @@ import { api } from '../api';
 import { useAppStore } from '../stores/app';
 import { useToastStore } from '../stores/toast';
 import { countWords } from '../utils/wordCount';
-import { formatNumber } from '../utils/format';
+import { formatNumber, formatSignedNumber } from '../utils/format';
 import { editorBridge } from '../utils/editorBridge';
 import Icon from './Icon.vue';
+import WritingStatsModal from './WritingStatsModal.vue';
 
 const store = useAppStore();
 const toast = useToastStore();
 
 const editorHost = ref<HTMLElement | null>(null);
+const statsOpen = ref(false);
 const sourceRef = ref<HTMLTextAreaElement | null>(null);
 const sourceText = ref('');
 const outlineRef = ref<HTMLTextAreaElement | null>(null);
@@ -107,10 +109,12 @@ const dailyPercent = computed(() => {
   return Math.min(100, Math.max(0, Math.round((store.todayWords / goal) * 100)));
 });
 const dailyGoalTitle = computed(() => {
-  const base = `今日已写 ${store.todayWords} 字`;
-  return store.dailyGoal > 0
-    ? `${base} / 目标 ${store.dailyGoal} 字（可在 设置 → 字体与排版 调整每日字数目标）`
-    : `${base}（可在 设置 → 字体与排版 开启每日字数目标）`;
+  const base = `今日净写 ${formatSignedNumber(store.todayWords)} 字`;
+  const goalHint =
+    store.dailyGoal > 0
+      ? ` / 目标 ${formatNumber(store.dailyGoal)} 字（可在 设置 → 字体与排版 调整每日字数目标）`
+      : '（可在 设置 → 字体与排版 开启每日字数目标）';
+  return `${base}${goalHint}；点击打开写作统计`;
 });
 const activeSaveState = computed(() => {
   if (store.editorMode === 'outline') return store.outlineSaveState;
@@ -866,19 +870,22 @@ onBeforeUnmount(() => {
             <span>全书 <b>{{ formatNumber(store.bookWords) }}</b></span>
           </template>
           <i aria-hidden="true" />
-          <span
+          <button
+            type="button"
             class="daily-goal"
+            data-testid="open-writing-stats"
             :class="{ reached: store.dailyGoal > 0 && store.todayWords >= store.dailyGoal }"
             :title="dailyGoalTitle"
+            @click="statsOpen = true"
           >
             <span v-if="store.dailyGoal > 0" class="daily-bar" aria-hidden="true">
               <em class="daily-fill" :style="{ width: `${dailyPercent}%` }" />
             </span>
             <span>
-              今日 <b>{{ formatNumber(store.todayWords) }}</b>
+              今日 <b :class="{ negative: store.todayWords < 0 }">{{ formatSignedNumber(store.todayWords) }}</b>
               <template v-if="store.dailyGoal > 0"> / {{ formatNumber(store.dailyGoal) }}</template>
             </span>
-          </span>
+          </button>
         </div>
         <div class="save-state" :class="activeSaveState">
           <Icon
@@ -891,6 +898,7 @@ onBeforeUnmount(() => {
       </footer>
     </template>
   </section>
+  <WritingStatsModal v-if="statsOpen" @close="statsOpen = false" />
 </template>
 
 <style scoped>
@@ -1528,10 +1536,30 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 2px 5px;
+  margin: -2px -5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.daily-goal:hover,
+.daily-goal:focus-visible {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text-strong);
 }
 
 .daily-goal.reached b {
   color: var(--green);
+}
+
+.daily-goal b.negative {
+  color: var(--danger);
 }
 
 .daily-bar {

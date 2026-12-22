@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072、REQ-074；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-061；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015、ADR-0019
  */
 'use strict';
 
@@ -24,6 +24,7 @@ const {
 } = require('./db.cjs');
 const { countWords, decodeBuffer, txtToMarkdown, normalizeTags, escapeHtml, markdownToPlainText, markdownToHtml } = require('./text.cjs');
 const { BookStore, pad } = require('./bookStore.cjs');
+const { WritingStatsStore, localDateKey } = require('./stats.cjs');
 const {
   normalizeFieldList,
   normalizeTypes,
@@ -269,8 +270,10 @@ class Library {
     this.cache = new Map(); // bookId -> { folderPath, store }
     this._cardsCache = new Map(); // bookId -> { dir, files: Map<文件名, {mtimeMs,size,ctimeMs,card}> }
     this._verifyCache = new Map(); // folderPathKey -> { mtimeMs,size,ctimeMs,ok,id,message }
+    this._statsSummaryCache = new Map(); // bookId -> { folderPath, mtimeMs, size, ctimeMs, summary }（ADR-0019 轻量统计缓存）
     this.autoBackupTimer = null;
     this.autoBackupErrorHandler = null;
+    this.stats = new WritingStatsStore({ userDataDir: this.userDataDir });
   }
 
   async init() {
@@ -321,6 +324,7 @@ class Library {
     this.cache.clear();
     this._cardsCache.clear();
     this._verifyCache.clear();
+    this._statsSummaryCache.clear();
     try {
       if (this.db) this.db.close();
     } catch (_) {
@@ -398,6 +402,61 @@ class Library {
 
   getSettings() {
     return JSON.parse(JSON.stringify(this.settings));
+  }
+
+  // ---------- 本机写作统计（REQ-074 / FEAT-061 / ADR-0019） ----------
+
+  /**
+   * 汇总全部已登记书稿的当前正文总字数（排除回收站章、回收站卷、缺失或损坏书稿），
+   * 并与写作统计台账的旧总字数基线对齐：总字数差值记入当日净写字数。
+   * 删除书稿/章卷、删改正文都会让总字数减少，当日净写字数同步减少。
+   */
+  async getWritingStats() {
+    const books = [];
+    let totalWords = 0;
+    for (const row of this._registryRows()) {
+      if (!this._isBookRegistrationUsable(row.folder_path)) continue;
+      try {
+        const summary = await this._readStatsSummary(row);
+        if (summary && summary.id && summary.id !== row.book_id) continue;
+        books.push(summary);
+        totalWords += Math.max(0, Number(summary.totalWords) || 0);
+      } catch (_) {
+        // 元数据损坏或无法读取的书稿不计入总字数，但保留登记供删除或从备份恢复
+      }
+    }
+    let reconcileError = null;
+    try {
+      this.stats.reconcileTotal(totalWords);
+    } catch (err) {
+      reconcileError = err;
+      console.warn('[stats] 对齐总字数失败：', err && err.message ? err.message : err);
+    }
+    const today = localDateKey();
+    const todayEntry = this.stats.getDay(today);
+    books.sort((a, b) => b.totalWords - a.totalWords || String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN'));
+    return {
+      today,
+      todayWords: todayEntry.words,
+      todaySeconds: todayEntry.seconds,
+      totalWords,
+      daily: this.stats.getDailyList(),
+      books,
+      reconcileError: reconcileError ? String(reconcileError.message || reconcileError) : '',
+    };
+  }
+
+  addWritingSeconds(seconds) {
+    const today = localDateKey();
+    const entry = this.stats.addSeconds(seconds, today);
+    return { date: today, todaySeconds: entry.seconds };
+  }
+
+  /** 把 V1.9.0 本机 localStorage 的今日字数迁入台账（仅当日无记录时生效一次） */
+  async seedLegacyWritingWords(words) {
+    const today = localDateKey();
+    this.stats.seedDayIfEmpty(words, today);
+    return this.getWritingStats();
   }
 
   updateSettings(partial) {
@@ -587,6 +646,44 @@ class Library {
         // ignore
       }
       this.cache.delete(bookId);
+    }
+    if (bookId) this._statsSummaryCache.delete(bookId);
+  }
+
+  /**
+   * 读取单本书稿的轻量统计数据（编号、书名、归档、有效正文总字数）。
+   * 当前已缓存书稿直接读内存；其它书稿按 book.sqlite 文件指纹复用摘要缓存，
+   * 未命中时临时打开并在读取后立即关闭，避免为了总字数把全部书稿常驻内存。
+   */
+  async _readStatsSummary(row) {
+    const dbFile = path.join(row.folder_path, '.meta', 'book.sqlite');
+    const cachedEntry = this.cache.get(row.book_id);
+    if (cachedEntry && cachedEntry.folderPath === row.folder_path && fs.existsSync(dbFile)) {
+      return cachedEntry.store.getStatsSummary();
+    }
+    const sig = this._fileSignature(dbFile);
+    if (!sig) throw new Error('书稿元数据文件不存在');
+    const hit = this._statsSummaryCache.get(row.book_id);
+    if (hit && hit.folderPath === row.folder_path && hit.mtimeMs === sig.mtimeMs && hit.size === sig.size && hit.ctimeMs === sig.ctimeMs) {
+      return { ...hit.summary };
+    }
+    const store = await BookStore.open(row.folder_path);
+    try {
+      const summary = store.getStatsSummary();
+      this._statsSummaryCache.set(row.book_id, {
+        folderPath: row.folder_path,
+        mtimeMs: sig.mtimeMs,
+        size: sig.size,
+        ctimeMs: sig.ctimeMs,
+        summary: { ...summary },
+      });
+      return summary;
+    } finally {
+      try {
+        store.close();
+      } catch (_) {
+        // ignore
+      }
     }
   }
 

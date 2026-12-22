@@ -2,6 +2,30 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.15.0] — 2026-12-22
+
+新增写作统计（REQ-074 / FEAT-061 / ADR-0019）：按天记录每天净写了多少字、每天写了多长时间，并显示全部书稿当前总字数与按日历史。删除如实扣减、增加如实回升；只存本机独立台账，不改任何数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，不新增 AI 或联网能力。
+
+### 新增
+
+- **写作统计台账（`electron/services/stats.cjs`）**：`WritingStatsStore` 维护本机 `<userData>/writing-stats.json`（`{version:1, knownTotal:number|null, daily:{"YYYY-MM-DD":{words,seconds}}}`），复用 `atomicWriteFile` 原子写盘；清洗非法字段、最多保留 3660 天；JSON 损坏自动重建并 `console.warn`，写盘失败只告警不阻断写作；提供 `reconcileTotal`/`addWords`/`addSeconds`/`seedDayIfEmpty`/`getDay`/`getDailyList`/`localDateKey`。
+- **总字数汇总口径**：`bookStore.cjs` 新增 `getActiveWordTotal()`（`chapters JOIN volumes WHERE c.deleted_at IS NULL AND v.deleted_at IS NULL` 的 `word_count` 合计）与 `getStatsSummary()`；`library.cjs` 新增 `getWritingStats()`（遍历 `book_registry` 的可用书稿，当前缓存书稿读内存，其余书稿按 `.meta/book.sqlite` 文件指纹复用 `_statsSummaryCache`，未命中临时打开后立即关闭；调用 `reconcileTotal` 把当前总字数与 `knownTotal` 的差值计入当日 `daily[today].words`，可正可负，首次只建立基线不计今日新增）、`addWritingSeconds()`（单次上限 6 小时、每日上限 86400、忽略非法值）、`seedLegacyWritingWords()`（仅今日为空时补一次）。
+- **时长采集与落盘**：`stores/app.ts` 的 `noteWritingActivity()` 由正文/源码/章纲/卷纲输入队列触发；相邻输入 ≤60 秒累计前一段、>60 秒视为空闲重新起算；约 5 秒批量落盘、≥10 秒在 1 秒内落盘；切书/返回书架/打开统计弹窗前冲刷，关窗 `onBeforeUnload` 调 `flushWritingTimeSync()`（同步 IPC `stats:addSecondsSync`）。
+- **IPC 与启动**：`app:bootstrap` 增加 `stats`（读取失败置 `null` 并 warn）；新增 `stats:get`、`stats:addSeconds`、`stats:seedLegacyWords` 与 `ipcMain.on('stats:addSecondsSync')`；`preload.cjs`、`env.d.ts`、`api.ts` 同步。启动时若旧 `localStorage` 键 `wenhuo:daily-words` 为今日且台账今日为空，则一次性迁入并删除旧键，之后不再以旧键为事实源。
+- **统计刷新**：保存正文、删章/删卷、移入回收站、回收站恢复、彻底删除、删除书稿、外部删夹、复制卷/章、拖入导入、快照回滚后均调用 `refreshWritingStats()`（递增序号丢弃过期返回）。
+- **统计弹窗与双入口（`WritingStatsModal.vue`）**：三张概览卡——全部书稿当前总字数（`stats-total`）、今日净写字数（`stats-today-words`，带正负号、负值 `--danger`）、今日写作时长（`stats-today-seconds`，`formatDuration`）；每日记录表（`stats-daily-list`，今日高亮，显示日期、净写字数、时长）；各书稿当前字数列表（`stats-books-list`）；底部口径说明与刷新/关闭按钮。书架顶栏「写作统计」按钮（`open-writing-stats-shelf`）与写作页底栏 `.daily-goal` 按钮（`open-writing-stats`）均可打开；`EditorPane.vue` 底栏显示「今日 +N / 目标」或「今日 -N / 目标」（`formatSignedNumber`，负值标红，`dailyGoal=0` 时只显示今日净写字数）。`src/utils/format.ts` 新增 `formatSignedNumber`/`formatDuration`/`formatStatsDate`。
+
+### 兼容与边界
+
+- 不改全局库 `schema_version=1`、局部库 `BOOK_SCHEMA_VERSION=3`、书稿目录模板、Markdown/大纲格式、卡片 JSON 字段与默认 17 条快捷键；不引入 `fs.watch` 常驻监听、不新增 AI 或联网能力。
+- 统计只属本机：不进入书稿文件夹、任何 sqlite、单书备份 ZIP、自动备份 ZIP、快照、完整数据迁移包或导出包；不按书稿分日、不做周/月图表与报表导出、不提供手工补录或修改历史统计（KI-026）。
+
+### 验证
+
+- 存储层测试 17/17（新增第 17 项：基线、增字、删字、删章与恢复、`forgetBook` 删书扣减、外部删夹、时长累加与上限/非法值、重建 `Library` 后持久化、`seedDayIfEmpty` 只补一次、损坏 JSON 重建）；端到端全部阶段（因本机 Windows 锁屏导致系统剪贴板不可用，使用仅跳过系统剪贴板断言的临时副本运行）`ALL PASSED`（新增步骤 30 写作统计，并更新 17g，0 页面错误）；`npx vite build` 成功（159 modules，`index 264.87 kB / gzip 84.06 kB`、CSS 140.53 kB / gzip 23.37 kB，无 >500 kB 告警）。
+- 打包：`npm run build` 生成免安装目录版（24 文件，312,452,699 B）；`Wenhuo-Setup-1.15.0.exe`（95,849,595 B，SHA-256 `86b03a3faec6a51550ae7ebd4ebeabc2909f77d51816763e8a0e0b66abda8b88`）；`Wenhuo-1.15.0-Portable.7z`（80,846,974 B，顶层 `Wenhuo-1.15.0-Portable/`，24 文件，SHA-256 `accefbb7c5fdf32ec3c2ade75f52ea26cc44565d06c22d5564fef6ee1f392f5b`）。打包产物冒烟前 4 步通过（含打包版 `stats:get` 的 `todayWords/totalWords > 0` 与旧键清理断言），第 5 步系统剪贴板读写受本机锁屏限制未通过（与功能无关）；`npm run check:repo` 输出 `PASS`。
+- 下载卡片重渲染为 V1.15.0；安装版与便携版发布到 Gitee 发行版 `v1.15.0` 并同步 GitHub 公开镜像。
+
 ## [1.14.2] — 2026-12-22
 
 修复写作区鼠标文本指针移入时先发白透明、过一会儿才变黑且暗色主题偏暗的问题。经排查为 Windows + Chromium 已知缺陷：系统文本 I-beam 走单色光标蒙版，在 GPU Multiplane Overlay 合成下蒙版被错误合成，窗口 CSS 无法控制系统光标颜色与切换时机（ADR-0018）。V1.14.2 改为四主题 16×24 标准比例小号高对比文本指针（`--cursor-text`）：3.2px 反差细边 + 1.4px 芯线，热点 `8 12`，`, text` 兜底；暗色主题亮暖芯/深边、浅色主题深墨芯/浅边，进入写作区即显示主题对应高对比颜色，不再先白后黑。保留 `--caret`、`--text-placeholder`、聚焦隐藏占位、`::selection` 与浅色提亮；不改 schema、书稿目录模板、文件格式与 17 条快捷键，不新增联网、AI 或 JS 光标层。
@@ -264,20 +288,4 @@ AI 书稿模板包：导出完整模板交给任意 AI 写整本书，再把 AI 
 - 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.4`；`Wenhuo-Setup-1.4.4.exe`（95,793,568 B，SHA-256 `b6c94f2d67211f348804d4735b0627e1880409d3b846ab79d48d164fe07bcac7`）、`Wenhuo-1.4.4-Portable.7z`（78,759,160 B，顶层 `Wenhuo-1.4.4-Portable/`，SHA-256 `a6553d7661e83b523fda76120d700acf8e7307906f2c06f3eb834718ea25c942`）；`release\win-unpacked` 目录版 312,177,086 B。
 - **文档与素材**：重渲染 V1.4.4 下载卡片（`docs/assets/readme/download-setup.png`、`download-portable.png`）；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 版本与产物口径同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
 
-## [1.4.3] — 2026-12-16
-
-安装向导目录回归修复。修复 Windows NSIS 安装器在自选安装位置后未把 `wenhuo-writer` 子目录正确写入安装路径的问题；不改动应用数据、数据结构与界面。
-
-### 修复
-
-- **安装目录回调读取控件失败**：`build/installer.nsh` 原 `WenhuoDirectoryLeave` 通过 `GetWindowText` 读取目录页输入框（控件 1019），实际返回空串，导致 `SendMessage` 写入空路径、`StrCpy $INSTDIR` 把安装目录清空。新版在目录页 `Leave` 时直接检查并规范化 NSIS 已写入的 `$INSTDIR`，再通过 `WM_SETTEXT` 把完整路径同步回输入框，不再依赖读取控件文本。
-- **路径规范化保留**：`WenhuoEnsureSubdir` 继续处理盘符根（`E:\` → `E:\wenhuo-writer`）、普通目录（`E:\Apps` → `E:\Apps\wenhuo-writer`）、末尾反斜杠、大小写不敏感与已在 `wenhuo-writer` 内不重复追加，并避免把 `wenhuo-writer-old` 误判为已包含子目录；electron-builder 自带 `instFilesPre` 继续兜底。
-
-### 验证
-
-- **真实图形安装向导实测**：启动 `Wenhuo-Setup-1.4.3.exe` 走完整安装流程，目录页填入临时父目录 `...\Temp\wh-real-test\Apps`，完成安装后文件落在 `...\Apps\wenhuo-writer`（含 `文火.exe`、`resources`、`locales`、`Uninstall 文火.exe`），桌面快捷方式 `文火.lnk` 与开始菜单 `文火.lnk` 正常创建；随后以 `/currentuser /S` 静默卸载，安装目录、快捷方式与开始菜单项均清理干净（临时测试目录已删除）。
-- `node --test tests\storage.test.cjs` 7/7 通过；`node tests\e2e.cjs` 21 阶段 `ALL PASSED`（0 页面错误）；`node tests\smoke-packaged.cjs` 4 步 `ALL PASSED`（版本断言 1.4.3）；`npm run check:repo` 输出 `PASS`；Gitee 发行版 `v1.4.3` 两个附件匿名直链 HTTP 200。
-- 版本与产物：`package.json` / `package-lock.json` 升至 `1.4.3`；`Wenhuo-Setup-1.4.3.exe`（95,800,206 B，SHA-256 `e8209fbf2b05e95510f3f587917af02122f8962bab122f0aae3aa694138cd3d6`）、`Wenhuo-1.4.3-Portable.7z`（78,759,255 B，顶层 `Wenhuo-1.4.3-Portable/`，SHA-256 `957a3e155837a8ef2f400287e3efc8529d526fd14c1fd6b2a2d288d4e3369ba5`）；`release\win-unpacked` 目录版 312,177,086 B。
-- **文档与素材**：重渲染 V1.4.3 下载卡片（`docs/assets/readme/download-setup.png`、`download-portable.png`）；README、AGENTS、PROGRESS、KNOWN_ISSUES、docs/INDEX 与 10/11/12/20/22/23/30/31 版本与产物口径同步；`docs/L0_宪法/**` 与 `21_数据结构与文件规范.md` 未修改。
-
-> 更早版本（1.4.2 及以前）的完整变更记录见 [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)。
+> 更早版本（1.4.3 及以前）的完整变更记录见 [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)。

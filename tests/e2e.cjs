@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据 → 四主题写作区高对比文本光标、主题标准形文本指针与占位符可见性
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据 → 四主题写作区高对比文本光标、主题标准形文本指针与占位符可见性 → 写作统计（每日净写字数/写作时长/总字数随增删同步）
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-073 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-060（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015/0016/0017/0018）
+ * 服务需求：REQ-001 → REQ-074 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-060、FEAT-061（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015/0016/0017/0018/0019）
  */
 'use strict';
 
@@ -124,7 +124,7 @@ async function waitWriter(page) {
     log('userData =', boot.paths.userDataDir);
     userDataDir = boot.paths.userDataDir;
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.14.2');
+    assert.strictEqual(boot.version, '1.15.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -861,7 +861,7 @@ async function waitWriter(page) {
     await page.waitForSelector('.editor-status .daily-goal');
     const readToday = async () => {
       const raw = (await page.textContent('.daily-goal')) || '';
-      const m = raw.replace(/,/g, '').match(/今日\s*(\d+)/);
+      const m = raw.replace(/,/g, '').match(/今日\s*([+-]?\d+)/);
       return { raw, value: m ? Number(m[1]) : 0 };
     };
     const beforeDaily = await readToday();
@@ -880,8 +880,12 @@ async function waitWriter(page) {
     }, 8000);
     const afterDaily = await readToday();
     assert(afterDaily.value > beforeDaily.value, `今日字数应从 ${beforeDaily.value} 增长，实际 ${afterDaily.value}`);
-    const todayLog = await page.evaluate(() => window.localStorage.getItem('wenhuo:daily-words'));
-    assert(todayLog && JSON.parse(todayLog).total >= afterDaily.value, '今日写作进度应持久化到本机界面存储');
+    const statsAfterFlow = await page.evaluate(() => window.wenhuo.invoke('stats:get'));
+    assert(statsAfterFlow.todayWords >= afterDaily.value, '主进程写作统计的今日净写字数应与底栏一致');
+    assert(
+      (await page.evaluate(() => window.localStorage.getItem('wenhuo:daily-words'))) === null,
+      'V1.15.0 起旧 localStorage 今日进度应迁移并清理，不再作为事实源'
+    );
     // 保存后章节索引字数与底栏当前章字数一致（验证停止每键回写后，落盘时仍会回填侧栏）
     const activeWords = (await page.textContent('.chapter-row.active .row-words').catch(() => '')) || '';
     const footerWords = (await page.evaluate(() => document.querySelector('.word-stats')?.textContent || '')) || '';
@@ -1420,6 +1424,88 @@ async function waitWriter(page) {
     }
     assert.strictEqual(caretReport.length, 4, '应覆盖四套主题');
     log(`29. 四主题写作区高对比文本光标/主题标准形文本指针/占位符失焦隐藏与四写作模式全部通过（${caretReport.join(' / ')}）`);
+
+    // ===== V1.15.0 写作统计：每天净写字数、每天写作时长、全部书稿当前总字数，删除后同步减少 =====
+    const readStats = () => page.evaluate(() => window.wenhuo.invoke('stats:get'));
+    const baseStats = await readStats();
+    assert(baseStats && Array.isArray(baseStats.daily) && Array.isArray(baseStats.books), 'stats:get 应返回每日记录与书稿字数列表');
+
+    // 点击写作底栏的今日进度按钮打开统计弹窗，核对概览与每日记录
+    await page.waitForSelector('[data-testid="open-writing-stats"]');
+    await page.click('[data-testid="open-writing-stats"]');
+    await page.waitForSelector('[data-testid="writing-stats-modal"]');
+    const modalText = (await page.textContent('[data-testid="writing-stats-modal"]')) || '';
+    assert(modalText.includes('全部书稿当前总字数') && modalText.includes('今日净写字数') && modalText.includes('今日写作时长'), '统计弹窗应包含三张概览卡');
+    assert((await page.locator('[data-testid="stats-daily-list"] tbody tr').count()) >= 1, '统计弹窗应展示每日记录');
+    assert((await page.textContent('[data-testid="stats-total"]')).includes('字'), '概览应显示总字数');
+    await page.click('.modal-foot .btn-primary:has-text("关闭")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+
+    // 输入约 9 个字并停留 1 秒以上：总字数、今日净写字数、今日写作时长都应增长
+    const typedText = '统计验证正文十个字';
+    await page.click('.ProseMirror');
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(typedText, { delay: 150 });
+    const bodyHasTyped = () =>
+      walk(BOOKS_DIR).some(
+        (f) => f.endsWith('.md') && !f.includes(`${path.sep}05_章纲${path.sep}`) && fs.readFileSync(f, 'utf8').includes(typedText)
+      );
+    await waitFor(async () => bodyHasTyped() && (await page.textContent('.save-state').catch(() => '')).includes('已保存'), 8000);
+    let grownStats;
+    // 写作时长在本机先累计、约 5 秒批量落盘；等待一次落盘后核对主进程台账已增长
+    await waitFor(async () => {
+      grownStats = await readStats();
+      return (
+        grownStats.totalWords === baseStats.totalWords + typedText.length &&
+        grownStats.todayWords === baseStats.todayWords + typedText.length &&
+        grownStats.todaySeconds > baseStats.todaySeconds
+      );
+    }, 9000);
+    assert(grownStats.todaySeconds > baseStats.todaySeconds, `写作时长应随真实输入增长：${baseStats.todaySeconds} → ${grownStats.todaySeconds}`);
+    const grownFooter = await readToday();
+    assert.strictEqual(grownFooter.value, grownStats.todayWords, '底栏今日净写字数应与统计台账一致');
+
+    // 删掉刚输入的后 4 个字：总字数与今日净写字数都应同步下降，而不是保持原值
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press('Backspace');
+    await waitFor(async () => {
+      const s = await readStats();
+      return s.totalWords === baseStats.totalWords + (typedText.length - 4) && s.todayWords === baseStats.todayWords + (typedText.length - 4);
+    }, 8000);
+    const afterWordDelete = await readStats();
+
+    // 弹窗内数据与台账一致
+    await page.click('[data-testid="open-writing-stats"]');
+    await page.waitForSelector('[data-testid="writing-stats-modal"]');
+    await waitFor(async () => {
+      const totalText = (await page.textContent('[data-testid="stats-total"]').catch(() => '')) || '';
+      const todayText = (await page.textContent('[data-testid="stats-today-words"]').catch(() => '')) || '';
+      return totalText.includes(String(afterWordDelete.totalWords).replace(/\B(?=(\d{3})+(?!\d))/g, ',')) && todayText.includes('+');
+    }, 8000);
+    await page.screenshot({ path: path.join(E2E_DIR, '06-writing-stats.png') });
+    await page.click('.modal-foot .btn-primary:has-text("关闭")');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+
+    // 删除当前章 → 统计总字数与今日净写字数同步扣减；从回收站恢复后同步还原
+    await page.locator('.chapter-row.active').click({ button: 'right' });
+    await page.waitForSelector('.context-menu');
+    await page.click('.context-menu .menu-item:has-text("删除本章")');
+    await waitFor(async () => {
+      const s = await readStats();
+      return s.totalWords === baseStats.totalWords && s.todayWords === baseStats.todayWords;
+    }, 8000);
+    await page.click('.trash-entry');
+    await page.waitForSelector('.trash-item');
+    await page.click('.trash-item .btn:has-text("恢复")');
+    await waitFor(async () => {
+      const s = await readStats();
+      return s.totalWords === baseStats.totalWords + (typedText.length - 4) && s.todayWords === baseStats.todayWords + (typedText.length - 4);
+    }, 8000);
+    await page.click('.side-title .back-btn');
+    await sleep(400);
+    const restoredStats = await readStats();
+    assert.strictEqual(restoredStats.totalWords, baseStats.totalWords + (typedText.length - 4), '恢复章节后总字数应还原');
+    assert.strictEqual(restoredStats.daily[0].seconds, restoredStats.todaySeconds, '每日记录的今日时长应与今日写作时长一致');
+    log('30. V1.15.0 写作统计：弹窗三概览与每日记录、输入增字/删字减字、写作时长累计、删章扣减与恢复还原全部通过');
 
     await page.screenshot({ path: path.join(E2E_DIR, '05-writer-after-relaunch.png') });
     await app.close();
