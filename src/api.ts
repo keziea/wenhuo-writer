@@ -1,6 +1,6 @@
 /**
  * 渲染进程 API 契约：所有主进程能力都通过 window.wenhuo.invoke 调用
- * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068、REQ-069、REQ-072、REQ-074；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055、FEAT-056、FEAT-059、FEAT-061；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、ADR-0012、ADR-0015、ADR-0019、20_技术架构
+ * 服务需求：REQ-058、REQ-064、REQ-065、REQ-066、REQ-067、REQ-068、REQ-069、REQ-072、REQ-074、REQ-075；对应功能：FEAT-045、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-055、FEAT-056、FEAT-059、FEAT-061、FEAT-062；依据：ADR-0002（前后端边界）、ADR-0007、ADR-0008、ADR-0009、ADR-0010、ADR-0011、ADR-0012、ADR-0015、ADR-0019、ADR-0021、20_技术架构
  */
 
 export type BookStatus = 'serializing' | 'paused' | 'completed';
@@ -364,8 +364,9 @@ export const api = {
     volumeId?: string | null;
     volumeIds?: string[];
     chapterIds?: string[];
-    format: 'md' | 'txt' | 'epub' | 'html';
-    content?: 'book' | 'outline';
+    format: 'md' | 'txt' | 'epub' | 'html' | 'docx' | 'json';
+    content?: 'book' | 'outline' | 'settings' | 'all';
+    typeNames?: string[];
   }) => call<{ path: string } | null>('books:export', payload),
   searchBook: (bookId: string, query: string, options: { isRegex: boolean; caseSensitive: boolean }) =>
     call<SearchResult>('books:search', { bookId, query, options }),

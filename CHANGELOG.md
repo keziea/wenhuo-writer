@@ -2,37 +2,30 @@
 
 本文件记录所有对文火项目有影响的变更。格式参考 Keep a Changelog；版本号遵循语义化版本。
 
+## [1.16.0] — 2026-12-24
+
+升级导出中心（REQ-075、REQ-061 / FEAT-062、FEAT-048 / ADR-0021）：导出入口分为「书稿正文 / 大纲（卷纲 + 章纲）/ 整个设定 / 全部内容 ZIP」四类，正文与大纲新增 Word（DOCX）并保留 MD/TXT/EPUB/HTML 与整书、按卷、按章范围；整个设定支持按类型勾选并导出 MD/TXT/EPUB/HTML/DOCX/JSON；全部内容统一格式打包 ZIP 并附说明；不改数据库 schema、书稿目录模板、Markdown/大纲/卡片 JSON、17 条快捷键与离线零 AI 约束。
+
+### 新增与变更
+
+- **四类导出对象**：`library.buildExport` 的 `content` 支持 `book / outline / settings / all`（缺省仍为 `book`）；`ExportModal.vue` 重做为导出中心，顶部 `.content-choice[data-content]` 四张对象卡，正文/大纲保留整书/按卷/按章与全选/清空、预计份数与空范围报错；`AuxPanel.vue` 新增 `.export-settings-btn`「导出」，经 `WriterView.vue` `openExport('settings')` 直达整个设定导出。
+- **整个设定六格式**：按 `_types.json` 类型顺序升序、卡片 `order` 升序、字段原顺序输出 `# 书名 · 设定资料`、`> 共 N 个设定类型 · M 张卡片`、`## 类型（N 张）`、`### 卡片名`、`- **字段**：值`；`typeNames` 支持按类型筛选，空选择/无卡片/无设定给中文错误；JSON 结构为 `{kind:'wenhuo-settings-export',version:1,exportedAt,book:{id,title},typeCount,cardCount,types:[{name,fields,cards}]}`。
+- **全部内容 ZIP**：`_buildAllExport` 把正文、大纲（仅有卷纲/章纲时）、设定资料（有卡片时）、灵感碎片（有条目时）统一所选格式打包为 `<书名>-全部内容.zip`，顶层 `<书名>-全部内容/` 含 `正文.<ext>`、`大纲.<ext>`、`设定资料.<ext>`、`灵感碎片.<ext>` 与 `导出说明.txt`，空部分自动跳过并标注，全空报「这本还没有可导出的内容」。
+- **DOCX 与共用 EPUB**：`buildDocxBuffer` 用已装 `adm-zip` 生成最小完整 OOXML（Content_Types、rels、document、styles）并解析标题/引用/列表/代码块/粗斜体与 XML 转义，不新增依赖；`buildEpubBuffer` 抽为正文/大纲/设定/灵感共用，保持 `mimetype` 首项不压缩、EPUB 3 OPF/nav/独立 XHTML 结构。
+- **主进程与前端**：`main.cjs` `books:export` 透传 `content/typeNames`、按对象设置保存标题（导出书稿 / 导出大纲 / 导出整个设定 / 导出全部内容）并扩展 docx/json/zip 过滤器；`api.ts` 同步类型；打开导出中心先 `ensureAuxLoaded()`，载入中/失败/无卡片均提示，导出前 `flushSave()`，取消保存不落盘。
+
+### 验证与产物
+
+- `npx vite build` 成功（159 modules，`index 273.78 kB / gzip 86.64 kB`、`editor 226.88 kB`、`vendor 102.08 kB`、`vue 78.89 kB`、CSS 141.31 kB / gzip 23.45 kB`，无 >500 kB 告警）；存储层 18/18（新增第 18 项设定六格式、类型筛选/错误、全部内容 ZIP md/docx、无设定行为）；端到端 `ALL PASSED`（新增 20a–20d：设定面板直达导出、类型筛选 JSON、全部内容 ZIP、正文 DOCX；0 页面错误）；打包冒烟 5/5；`npm run check:repo` `PASS`。
+- 安装版 `Wenhuo-Setup-1.16.0.exe`（95,855,260 B，SHA-256 `148343663530723ac1d543208252249cc10396678656255b21d82feba505b30a`）与绿色便携包 `Wenhuo-1.16.0-Portable.7z`（80,851,335 B，SHA-256 `de15bd8e36d431a424a9ebea77f489a853d11c1f85498a77c0716375cc2a7884`）发布到 Gitee 发行版 `v1.16.0` 并同步 GitHub 公开镜像；下载卡片与 README 导出截图更新为 V1.16.0。
+
 ## [1.15.1] — 2026-12-22
 
-修复 V1.15.0 字数变化不跟手（REQ-038、REQ-074 / FEAT-018、FEAT-061 / ADR-0020）：敲字、删字、粘贴后本章/本卷/全书/今日净写字数与统计弹窗总字数/今日净写字数当帧同步变化，不再等 80ms 序列化与 700ms 自动保存刷新；不改数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON、17 条快捷键与离线零 AI 约束。
-
-- **纯文本同帧计数**：`wordCount.ts` 拆出 `countPlainWords`，`EditorPane.vue` 在 ProseMirror `docChanged` 时直接对 `doc.textBetween(...)` 计数并调用 `store.updateLiveWordCount`，`pendingDocWordCount` 供 80ms 后 `commitPendingDoc` 复用，不额外序列化 Markdown；源码/章纲/卷纲继续即时更新。
-- **乐观统计与防回退**：`stores/app.ts` 新增 `adjustStatsForWordDelta`/`updateLiveWordCount`，按当前章字数差量同步 `writingStats` 的 `totalWords`/`todayWords`/当日 `daily` 行/当前书稿 `books` 行；`applyWritingStats` 合并未保存的 `liveWordDelta` 防保存刷新闪回；`flushSave` 仅在提交后未再输入时回填 `res.wordCount`，落盘期间继续输入不被旧值覆盖；`WritingStatsModal.vue` 因直接读取 store 而即时响应。
-- **验证与产物**：`npx vite build` 成功（159 modules，`index 265.66 kB / gzip 84.31 kB`、CSS 140.53 kB / gzip 23.37 kB）；存储层 17/17；端到端全部阶段 `ALL PASSED`（步骤 30 新增 500ms 内底栏四栏同增、退格 4 次即时减 4、落盘后与 `stats:get` 一致断言，0 页面错误）；打包冒烟与产物待补。
+修复字数变化不跟手（REQ-038、REQ-074 / FEAT-018、FEAT-061 / ADR-0020）：`wordCount.ts` 拆出 `countPlainWords`；`EditorPane.vue` 在 ProseMirror `docChanged` 时用纯文本同帧计数并调用 `store.updateLiveWordCount`，`pendingDocWordCount` 供节流提交复用；`stores/app.ts` 新增 `adjustStatsForWordDelta`/`updateLiveWordCount` 乐观同步总字数/今日净写字数/当日行/当前书稿行，`applyWritingStats` 合并 `liveWordDelta`，`flushSave` 仅在提交后未再输入时回填 `res.wordCount`；不改数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键。验证：存储 17/17、端到端全部阶段 `ALL PASSED`（步骤 30 新增 500ms 内四栏同增与退格即时减断言，0 页面错误）、打包冒烟 5 步、`check:repo` `PASS`；双形态产物发布 Gitee `v1.15.1` 并同步 GitHub。
 
 ## [1.15.0] — 2026-12-22
 
-新增写作统计（REQ-074 / FEAT-061 / ADR-0019）：按天记录每天净写了多少字、每天写了多长时间，并显示全部书稿当前总字数与按日历史。删除如实扣减、增加如实回升；只存本机独立台账，不改任何数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，不新增 AI 或联网能力。
-
-### 新增
-
-- **写作统计台账（`electron/services/stats.cjs`）**：`WritingStatsStore` 维护本机 `<userData>/writing-stats.json`（`{version:1, knownTotal:number|null, daily:{"YYYY-MM-DD":{words,seconds}}}`），复用 `atomicWriteFile` 原子写盘；清洗非法字段、最多保留 3660 天；JSON 损坏自动重建并 `console.warn`，写盘失败只告警不阻断写作；提供 `reconcileTotal`/`addWords`/`addSeconds`/`seedDayIfEmpty`/`getDay`/`getDailyList`/`localDateKey`。
-- **总字数汇总口径**：`bookStore.cjs` 新增 `getActiveWordTotal()`（`chapters JOIN volumes WHERE c.deleted_at IS NULL AND v.deleted_at IS NULL` 的 `word_count` 合计）与 `getStatsSummary()`；`library.cjs` 新增 `getWritingStats()`（遍历 `book_registry` 的可用书稿，当前缓存书稿读内存，其余书稿按 `.meta/book.sqlite` 文件指纹复用 `_statsSummaryCache`，未命中临时打开后立即关闭；调用 `reconcileTotal` 把当前总字数与 `knownTotal` 的差值计入当日 `daily[today].words`，可正可负，首次只建立基线不计今日新增）、`addWritingSeconds()`（单次上限 6 小时、每日上限 86400、忽略非法值）、`seedLegacyWritingWords()`（仅今日为空时补一次）。
-- **时长采集与落盘**：`stores/app.ts` 的 `noteWritingActivity()` 由正文/源码/章纲/卷纲输入队列触发；相邻输入 ≤60 秒累计前一段、>60 秒视为空闲重新起算；约 5 秒批量落盘、≥10 秒在 1 秒内落盘；切书/返回书架/打开统计弹窗前冲刷，关窗 `onBeforeUnload` 调 `flushWritingTimeSync()`（同步 IPC `stats:addSecondsSync`）。
-- **IPC 与启动**：`app:bootstrap` 增加 `stats`（读取失败置 `null` 并 warn）；新增 `stats:get`、`stats:addSeconds`、`stats:seedLegacyWords` 与 `ipcMain.on('stats:addSecondsSync')`；`preload.cjs`、`env.d.ts`、`api.ts` 同步。启动时若旧 `localStorage` 键 `wenhuo:daily-words` 为今日且台账今日为空，则一次性迁入并删除旧键，之后不再以旧键为事实源。
-- **统计刷新**：保存正文、删章/删卷、移入回收站、回收站恢复、彻底删除、删除书稿、外部删夹、复制卷/章、拖入导入、快照回滚后均调用 `refreshWritingStats()`（递增序号丢弃过期返回）。
-- **统计弹窗与双入口（`WritingStatsModal.vue`）**：三张概览卡——全部书稿当前总字数（`stats-total`）、今日净写字数（`stats-today-words`，带正负号、负值 `--danger`）、今日写作时长（`stats-today-seconds`，`formatDuration`）；每日记录表（`stats-daily-list`，今日高亮，显示日期、净写字数、时长）；各书稿当前字数列表（`stats-books-list`）；底部口径说明与刷新/关闭按钮。书架顶栏「写作统计」按钮（`open-writing-stats-shelf`）与写作页底栏 `.daily-goal` 按钮（`open-writing-stats`）均可打开；`EditorPane.vue` 底栏显示「今日 +N / 目标」或「今日 -N / 目标」（`formatSignedNumber`，负值标红，`dailyGoal=0` 时只显示今日净写字数）。`src/utils/format.ts` 新增 `formatSignedNumber`/`formatDuration`/`formatStatsDate`。
-
-### 兼容与边界
-
-- 不改全局库 `schema_version=1`、局部库 `BOOK_SCHEMA_VERSION=3`、书稿目录模板、Markdown/大纲格式、卡片 JSON 字段与默认 17 条快捷键；不引入 `fs.watch` 常驻监听、不新增 AI 或联网能力。
-- 统计只属本机：不进入书稿文件夹、任何 sqlite、单书备份 ZIP、自动备份 ZIP、快照、完整数据迁移包或导出包；不按书稿分日、不做周/月图表与报表导出、不提供手工补录或修改历史统计（KI-026）。
-
-### 验证
-
-- 存储层测试 17/17（新增第 17 项：基线、增字、删字、删章与恢复、`forgetBook` 删书扣减、外部删夹、时长累加与上限/非法值、重建 `Library` 后持久化、`seedDayIfEmpty` 只补一次、损坏 JSON 重建）；端到端全部阶段（因本机 Windows 锁屏导致系统剪贴板不可用，使用仅跳过系统剪贴板断言的临时副本运行）`ALL PASSED`（新增步骤 30 写作统计，并更新 17g，0 页面错误）；`npx vite build` 成功（159 modules，`index 264.87 kB / gzip 84.06 kB`、CSS 140.53 kB / gzip 23.37 kB，无 >500 kB 告警）。
-- 打包：`npm run build` 生成免安装目录版（24 文件，312,452,699 B）；`Wenhuo-Setup-1.15.0.exe`（95,849,595 B，SHA-256 `86b03a3faec6a51550ae7ebd4ebeabc2909f77d51816763e8a0e0b66abda8b88`）；`Wenhuo-1.15.0-Portable.7z`（80,846,974 B，顶层 `Wenhuo-1.15.0-Portable/`，24 文件，SHA-256 `accefbb7c5fdf32ec3c2ade75f52ea26cc44565d06c22d5564fef6ee1f392f5b`）。打包产物冒烟前 4 步通过（含打包版 `stats:get` 的 `todayWords/totalWords > 0` 与旧键清理断言），第 5 步系统剪贴板读写受本机锁屏限制未通过（与功能无关）；`npm run check:repo` 输出 `PASS`。
-- 下载卡片重渲染为 V1.15.0；安装版与便携版发布到 Gitee 发行版 `v1.15.0` 并同步 GitHub 公开镜像。
+新增本机写作统计台账（REQ-074 / FEAT-061 / ADR-0019）：`electron/services/stats.cjs` 维护 `<userData>/writing-stats.json`（`{version:1,knownTotal,daily}`，原子写盘、清洗、保留 3660 天、损坏重建）；`bookStore.getActiveWordTotal()` 汇总未删除章与卷，`library.getWritingStats()` 用总字数对账把差值计入当日净写字数（可正可负，首次只建基线），`addWritingSeconds()` 按真实输入活动累计时长；`main.cjs`/`preload.cjs`/`api.ts` 新增 `stats:get/addSeconds/seedLegacyWords/addSecondsSync`，`stores/app.ts` 新增统计状态、刷新序号防旧覆盖、约 5 秒批量落盘与关窗同步；新增 `WritingStatsModal.vue`（三概览卡、每日记录、各书稿字数）与书架/底栏双入口；旧 `wenhuo:daily-words` 一次性迁入并清理；不改数据库 schema、书稿目录模板、Markdown/大纲格式、卡片 JSON 与 17 条快捷键，统计不进入备份/完整数据包。验证：存储 17/17、端到端步骤 30（锁屏临时副本）、打包冒烟前 4 步、`check:repo` `PASS`；双形态产物发布 Gitee `v1.15.0` 并同步 GitHub。
 
 ## [1.14.2] — 2026-12-22
 

@@ -1,8 +1,8 @@
 /**
  * Electron 端到端冒烟测试：书架 → 开新书 → 写作/自动保存 → 源码 → 状态不锁 → 快照回滚
- * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据 → 四主题写作区高对比文本光标、主题标准形文本指针与占位符可见性 → 写作统计（每日净写字数/写作时长/总字数随增删同步）
+ * → 检索替换 → 设定/灵感 → 拖入导入 → 回收站 → 主题 → 归档恢复 → 备份 → 重启持久化 → 导出 → 章纲/大纲导出 → 设定卡片体系与关系图谱 → AI 书稿模板包 → 重名自动编号与外部删除容错 → 登记编号失配自愈 → 设定跨类型关联与辅助数据 → 四主题写作区高对比文本光标、主题标准形文本指针与占位符可见性 → 写作统计（每日净写字数/写作时长/总字数随增删同步） → V1.16.0 导出中心（整个设定/全部内容 ZIP/Word DOCX/JSON）
  * 运行：node tests/e2e.cjs
- * 服务需求：REQ-001 → REQ-074 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-060、FEAT-061（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015/0016/0017/0018/0019）
+ * 服务需求：REQ-001 → REQ-075 关键链路；对应功能：FEAT-045、FEAT-046、FEAT-047、FEAT-048、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-060、FEAT-061、FEAT-062（Electron 端到端冒烟，依赖 ADR-0003/0006/0007/0008/0009/0011/0012/0013/0014/0015/0016/0017/0018/0019/0021）
  */
 'use strict';
 
@@ -124,7 +124,7 @@ async function waitWriter(page) {
     log('userData =', boot.paths.userDataDir);
     userDataDir = boot.paths.userDataDir;
     assert(boot.paths.userDataDir.toLowerCase().startsWith(E2E_DIR.toLowerCase()), `用户数据目录未隔离：${boot.paths.userDataDir}`);
-    assert.strictEqual(boot.version, '1.15.1');
+    assert.strictEqual(boot.version, '1.16.0');
 
     const offline = await page.evaluate(async () => {
       try {
@@ -975,6 +975,107 @@ async function waitWriter(page) {
     assert(epubZip.readAsText('OEBPS/content.opf').includes('<dc:title>未命名书稿</dc:title>'));
     assert(epubZip.readAsText('OEBPS/nav.xhtml').includes('第1卷 风起'));
     log('20. 导出整书 EPUB 成功（mimetype 首项、OPF 与目录齐全）');
+
+    // ===== V1.16.0 导出中心：整个设定（面板直达）、类型筛选 JSON、全部内容 ZIP、Word DOCX =====
+    await page.click('.aux-tab:has-text("设定")');
+    await page.waitForSelector('.export-settings-btn');
+    await page.click('.export-settings-btn');
+    await page.waitForSelector('.modal:has-text("导出整个设定")');
+    await page.waitForSelector('.modal .settings-type-row');
+    const settingsTypeCount = await page.locator('.modal .settings-type-row').count();
+    assert(settingsTypeCount >= 2, `设定导出应列出至少 2 个类型，实际 ${settingsTypeCount}`);
+    assert.strictEqual(
+      await page.locator('.modal .content-choice[data-content="settings"].active').count(),
+      1,
+      '设定面板的导出按钮应直达「整个设定」导出'
+    );
+    await page.screenshot({ path: path.join(E2E_DIR, '06b-export-settings.png') });
+    const settingsMdPath = path.join(E2E_DIR, 'export-settings.md');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+    }, settingsMdPath);
+    await page.click('.modal-foot .btn-primary');
+    await waitFor(() => fs.existsSync(settingsMdPath) && fs.statSync(settingsMdPath).size > 0);
+    const settingsMdOut = fs.readFileSync(settingsMdPath, 'utf8');
+    assert(settingsMdOut.includes('# 未命名书稿 · 设定资料'), '整个设定 Markdown 缺少标头');
+    assert(settingsMdOut.includes('## 人物') && settingsMdOut.includes('沈青梧'), '整个设定 Markdown 缺少人物卡片');
+    assert(settingsMdOut.includes('## 宗门') && settingsMdOut.includes('青灯宗'), '整个设定 Markdown 缺少宗门卡片');
+    assert(!settingsMdOut.includes('第一段验证文字'), '整个设定导出不应混入正文');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    log('20a. 设定面板「导出」直达整个设定：默认全选类型并导出 Markdown 成功（不混正文）');
+
+    // 整个设定：清空后只选第一个类型，导出 JSON 验证类型筛选与数据完整性
+    const settingsJsonPath = path.join(E2E_DIR, 'export-settings-filter.json');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+    }, settingsJsonPath);
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
+    await page.waitForSelector('.modal:has-text("导出书稿")');
+    await page.click('.modal .content-choice[data-content="settings"]');
+    await page.waitForSelector('.modal .settings-type-picker .pick-row');
+    const firstTypeName = (await page.textContent('.modal .settings-type-row .pick-label')).trim();
+    await page.click('.modal .settings-type-picker .picker-quick button:has-text("清空")');
+    await page.locator('.modal .settings-type-row input').first().check();
+    await page.click('.modal .choice-card[data-format="json"]');
+    await page.click('.modal-foot .btn-primary');
+    await waitFor(() => fs.existsSync(settingsJsonPath) && fs.statSync(settingsJsonPath).size > 0);
+    const settingsJsonOut = JSON.parse(fs.readFileSync(settingsJsonPath, 'utf8'));
+    assert.strictEqual(settingsJsonOut.kind, 'wenhuo-settings-export');
+    assert.strictEqual(settingsJsonOut.types.length, 1, '类型筛选后 JSON 应只包含 1 个类型');
+    assert.strictEqual(settingsJsonOut.types[0].name, firstTypeName, 'JSON 类型名应与勾选一致');
+    assert(settingsJsonOut.cardCount >= 1 && settingsJsonOut.types[0].cards.length >= 1, '筛选类型的卡片不应为空');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    log('20b. 整个设定按类型筛选导出 JSON 成功（只含勾选类型与完整字段）');
+
+    // 全部内容 ZIP：正文 + 大纲 + 设定资料 + 灵感碎片 + 导出说明
+    const allZipPath = path.join(E2E_DIR, 'export-all.zip');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+    }, allZipPath);
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
+    await page.waitForSelector('.modal:has-text("导出书稿")');
+    await page.click('.modal .content-choice[data-content="all"]');
+    await page.waitForSelector('.modal .all-summary');
+    const allSummaryText = await page.textContent('.modal .all-summary');
+    assert(allSummaryText.includes('正文') && allSummaryText.includes('大纲') && allSummaryText.includes('设定资料') && allSummaryText.includes('灵感碎片'), '全部内容摘要应列出四部分');
+    await page.click('.modal .choice-card:has-text("纯文本")');
+    await page.click('.modal-foot .btn-primary');
+    await waitFor(() => fs.existsSync(allZipPath) && fs.statSync(allZipPath).size > 0);
+    const allZipOut = new AdmZip(allZipPath);
+    const allZipNames = allZipOut.getEntries().map((e) => e.entryName.replace(/\\/g, '/'));
+    for (const part of ['正文.txt', '大纲.txt', '设定资料.txt', '灵感碎片.txt', '导出说明.txt']) {
+      assert(allZipNames.some((n) => n.endsWith(`/${part}`)), `全部内容 ZIP 缺少 ${part}：${allZipNames.join(', ')}`);
+    }
+    const allBodyOut = allZipOut.readAsText(allZipNames.find((n) => n.endsWith('/正文.txt')));
+    const allOutlineOut = allZipOut.readAsText(allZipNames.find((n) => n.endsWith('/大纲.txt')));
+    const allSettingsOut = allZipOut.readAsText(allZipNames.find((n) => n.endsWith('/设定资料.txt')));
+    const allInspOut = allZipOut.readAsText(allZipNames.find((n) => n.endsWith('/灵感碎片.txt')));
+    assert(allBodyOut.includes('第一段验证文字'), '全部内容 ZIP 正文缺少已写正文');
+    assert(allOutlineOut.includes('章纲独有标记-青灯渡口'), '全部内容 ZIP 大纲缺少章纲');
+    assert(allSettingsOut.includes('沈青梧') && allSettingsOut.includes('青灯宗'), '全部内容 ZIP 设定资料缺少卡片');
+    assert(allInspOut.includes('灵感'), '全部内容 ZIP 灵感碎片缺少内容');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    log('20c. 全部内容导出 ZIP 成功（正文/大纲/设定资料/灵感碎片/说明齐全）');
+
+    // 小说文本类型补充：正文导出 Word DOCX 可打开且保留标题与正文
+    const docxPath = path.join(E2E_DIR, 'export-book.docx');
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+    }, docxPath);
+    await page.click('.writer-top button[aria-label="导出书稿与章纲"]');
+    await page.waitForSelector('.modal:has-text("导出书稿")');
+    await page.click('.modal .choice-card:has-text("整书")');
+    await page.click('.modal .choice-card[data-format="docx"]');
+    await page.click('.modal-foot .btn-primary');
+    await waitFor(() => fs.existsSync(docxPath) && fs.statSync(docxPath).size > 0);
+    const docxOut = new AdmZip(docxPath);
+    const docxFileNames = docxOut.getEntries().map((e) => e.entryName);
+    assert(docxFileNames.includes('[Content_Types].xml') && docxFileNames.includes('word/document.xml') && docxFileNames.includes('word/styles.xml'), `DOCX 结构异常：${docxFileNames.join(', ')}`);
+    const docxXmlOut = docxOut.readAsText('word/document.xml');
+    assert(docxXmlOut.includes('第一段验证文字') && docxXmlOut.includes('拖入章节第一行'), 'DOCX 缺少整书正文');
+    assert(docxXmlOut.includes('第1卷 风起') && docxXmlOut.includes('w:pStyle w:val="Heading1"'), 'DOCX 应保留卷标题与标题样式');
+    await waitFor(async () => (await page.locator('.modal').count()) === 0);
+    log('20d. 正文导出 Word DOCX 成功（保留卷名、章节标题、正文与段落样式）');
 
     // 数据迁移：导出完整 ZIP → 同包导入安全跳过已有书稿
     await page.click('.writer-top button[aria-label="返回书架"]');

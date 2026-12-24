@@ -3,21 +3,21 @@
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.15.1/Wenhuo-Setup-1.15.1.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.15.1 安装程序（.exe，95.8 MB）" width="49%"></a>
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.15.1/Wenhuo-1.15.1-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，80.8 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.16.0/Wenhuo-Setup-1.16.0.exe"><img src="docs/assets/readme/download-setup.png" alt="下载文火 V1.16.0 安装程序（.exe，95.9 MB）" width="49%"></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.16.0/Wenhuo-1.16.0-Portable.7z"><img src="docs/assets/readme/download-portable.png" alt="下载绿色便携压缩包（.7z，80.9 MB）" width="49%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.15.1/Wenhuo-Setup-1.15.1.exe"><b>立即下载安装版（.exe · 95.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.16.0/Wenhuo-Setup-1.16.0.exe"><b>立即下载安装版（.exe · 95.9 MB）</b></a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.15.1/Wenhuo-1.15.1-Portable.7z"><b>立即下载绿色便携版（.7z · 80.8 MB）</b></a>
+  <a href="https://gitee.com/azs_A/wenhuo-writer/releases/download/v1.16.0/Wenhuo-1.16.0-Portable.7z"><b>立即下载绿色便携版（.7z · 80.9 MB）</b></a>
 </p>
 
-<p align="center"><b>V1.15.1 · 写作统计 + 即时字数联动：敲字、删字、粘贴后本章/本卷/全书/今日净写字数与统计弹窗当帧同步变化，不等自动保存刷新；每日净写字数删除扣减、每日写作时长、全部书稿当前总字数逐日留档</b> · Windows 10 / 11 x64 · 离线零 AI · 本地优先 · MIT</p>
+<p align="center"><b>V1.16.0 · 导出中心：支持导出整个设定（可按类型勾选）、全部内容 ZIP，以及书稿正文 / 大纲（按整书、按卷、按章）的 Markdown、TXT、EPUB、HTML、Word DOCX 与设定 JSON</b> · Windows 10 / 11 x64 · 离线零 AI · 本地优先 · MIT</p>
 
-> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.15.1-Portable` 双击 `文火.exe` 即可使用，不写注册表。
+> 点击上方卡片即可直接下载：**安装版**支持自选安装目录——在目录页点完整的「浏览...」按钮选择任意父目录（如 `E:\` 或 `E:\Apps`）后，输入框会**立刻显示**自动追加好的完整路径（`E:\wenhuo-writer` 或 `E:\Apps\wenhuo-writer`），再点安装即可落盘，并创建快捷方式；**绿色便携版**为免安装压缩包（`.7z`），解压到任意文件夹后进入 `Wenhuo-1.16.0-Portable` 双击 `文火.exe` 即可使用，不写注册表。
 >
-> 两个文件均托管在 [Gitee 发行版 v1.15.1](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.15.1)，并同步发布到 [GitHub 镜像仓库 keziea/wenhuo-writer](https://github.com/keziea/wenhuo-writer)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
+> 两个文件均托管在 [Gitee 发行版 v1.16.0](https://gitee.com/azs_A/wenhuo-writer/releases/tag/v1.16.0)，并同步发布到 [GitHub 镜像仓库 keziea/wenhuo-writer](https://github.com/keziea/wenhuo-writer)；如果卡片未加载，可使用上面的文字链接。安装包尚未购买 Windows 代码签名证书，首次运行若出现 SmartScreen 提示，请点「更多信息 → 仍要运行」。
 
 ## 关于文火
 
@@ -39,9 +39,13 @@
 
 *书架：封面、状态、字数、标签一目了然；支持卡片 / 列表、搜索、筛选、排序与归档区。*
 
-![导出书稿](docs/assets/readme/export.png)
+![导出中心：书稿正文 / 大纲 / 整个设定 / 全部内容](docs/assets/readme/export.png)
 
-*导出书稿：整书 / 按卷勾选 / 按章勾选，四种标准格式：Markdown、TXT、EPUB 3、单文件 HTML。*
+*V1.16.0 导出中心：可选书稿正文、大纲（卷纲 + 章纲）、整个设定或全部内容 ZIP；正文/大纲支持整书 / 按卷 / 按章与 Markdown、TXT、EPUB 3、单文件 HTML、Word DOCX，设定支持六格式（含 JSON）与按类型勾选。*
+
+![导出整个设定](docs/assets/readme/export-settings.png)
+
+*在右侧设定面板点「导出」可直达「导出整个设定」：默认全选有卡片的类型，可逐类勾选后导出 MD / TXT / EPUB / HTML / Word / JSON。*
 
 ![章纲视图：每章独立大纲](docs/assets/readme/outline.png)
 
@@ -85,7 +89,7 @@
 - **设定卡片体系与关系图谱（V1.6.0）**：类型可自由新增、改名、删除、上移下移，「全部」与各类型下都能新建；卡片既可在弹窗里逐项填写，也可用固定模板批量粘贴建卡（如一次建 16 个境界并保持顺序）；同名内容自动关联（如宗门宗主、宗门地点、人物所属宗门），地点支持「上级地点」多级包含；设定页底部始终显示当前类型范围的关系图谱，可点「放大」查看完整连线、关联明细与暂未连线卡片，在卡片详情点关联即可跳转并按历史返回上一张。
 - **章纲与卷纲（每章 / 每卷独立大纲，V1.5.0 / V1.7.0）**：编辑器顶部「轻预览 / 源码 / 章纲 / 卷纲」四视图，章纲提供人物、场景、情节、伏笔、转折五个提示词按钮；每卷可写自己的卷纲（卷定位、主线、关键事件、人物走向、伏笔、卷末收束），入口在顶栏「卷纲」、卷行卷纲按钮与右键菜单，卷纲视图顶部可直接改卷名；两者分别独立保存为 `05_章纲/` 下的 Markdown，不混正文、不进数据库，局部库升 v3 只加 `volume_outlines` 索引、旧书稿自动备份迁移，复制卷、回收站、备份与完整数据迁移自动携带。
 - **写作台顺手度（V1.8.0）**：`Ctrl+K` 或顶栏「跳转」打开命令面板，一处搜索章节、卷纲与快捷动作；顶栏「Aa」打开排版速调浮层，主题、字号（14–28px）、行间距与栏宽即时生效并自动保存；`F1` 或顶栏信息图标速查当前快捷键与写作小贴士；章纲/卷纲工具条新增「复制模板」「粘贴」，把带小标题的标准模板发给外部 AI，写完粘回即自动保存；空书稿中央「新建第一章」一键开写。
-- **多格式、按范围导出**：支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）；范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号会原样写入；导出内容可选「书稿正文 / 大纲（卷纲 + 章纲）」——整书/按卷按「卷 → 卷纲 → 各章章纲」合并（卷纲独立成页并排在章纲前），按章只导出章纲，未写内容自动跳过。
+- **多格式、按范围导出（V1.16.0 导出中心）**：顶栏「导出」可选四类对象——**书稿正文**、**大纲（卷纲 + 章纲）**、**整个设定**、**全部内容 ZIP**；设定面板的「导出」按钮可直接打开并选中整个设定。正文与大纲支持 Markdown（`.md`）、纯文本（`.txt`）、EPUB 3（`.epub`）、单文件 HTML（`.html`）、Word（`.docx`），范围可选整书、按卷（任选一卷或多卷合并）或按章（自由勾选章节），卷名与章节序号原样写入；大纲整书/按卷按「卷 → 卷纲 → 各章章纲」合并（卷纲独立成页并排在章纲前），按章只导出章纲，未写内容自动跳过。整个设定默认全选有卡片的类型，可按类型勾选，导出 MD / TXT / EPUB / HTML / DOCX / JSON，按「类型顺序 → 卡片排序 → 字段顺序」完整输出；全部内容把正文、大纲、设定资料、灵感碎片统一所选格式打包为 `<书名>-全部内容.zip` 并附「导出说明.txt」，空部分自动跳过。
 - **完整数据迁移**：书架顶栏「数据迁移」把全部书稿（正文、章纲、卷纲、局部库、设定卡片与类型、灵感、快照、封面）与软件设置打包成一个 ZIP；换电脑、重装或刷机后，从 ZIP 或解压后的文件夹一键导入，本机同编号书稿自动跳过，不覆盖现有内容。
 - **四主题写作光标与占位可见性（V1.14.0–V1.14.2）**：炉火、玄墨、暖纸、雾白四套主题分别配置高对比文本插入光标（对编辑区底色对比度 9.0–14.6），并内置 16×24 标准比例小号高对比文本指针——暗色主题亮暖芯+深描边、浅色主题深墨芯+浅描边，鼠标移入写作区立刻显示主题对应颜色，不再先发白透明再变黑，也不大不胖；空章与输入框的占位提示改用高对比颜色并在聚焦时隐藏，不再遮住行首光标；选中文字显式使用强文字色，浅色主题的弱提示文字同步提亮。
 - **打开畅快与设定跨类型跳转（V1.13.0）**：打开设定很多的书稿（实测 303 张卡片）先进入写作页，只等书稿状态与当前章，设定/灵感在右侧面板后台载入并显示载入态与失败重试；卡片、登记校验与封面按文件指纹缓存，重复打开与刷新不再整目录重扫。设定字段跨类型同名自动消歧（字段名类型线索 > 同类型 > 非「未分类」> 字段完整 > 更新更晚 > 编号），支持「名称（类型）」精确指定；长文本提到已有卡片显示「文中提及」虚线芯片，详情另有反向提及列表；编辑卡片每字段新增「关联」按钮，可搜索并跨类型挑选已有卡片，同名自动写「标题（类型）」。详细历史见 [`CHANGELOG.md`](CHANGELOG.md)。
@@ -96,8 +100,8 @@
 
 | 方式 | 文件 | 大小 | 说明 |
 |---|---|---:|---|
-| **安装版（推荐）** | `Wenhuo-Setup-1.15.1.exe` | 95.8 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
-| **绿色便携版** | `Wenhuo-1.15.1-Portable.7z` | 80.8 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.15.1-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
+| **安装版（推荐）** | `Wenhuo-Setup-1.16.0.exe` | 95.9 MB | 双击安装，可自选安装目录；目录页点完整显示的「浏览...」按钮选好父目录后，输入框立刻显示自动追加 `wenhuo-writer` 后的完整路径（如 `E:\Apps\wenhuo-writer`）并据此安装，创建桌面与开始菜单快捷方式「文火」 |
+| **绿色便携版** | `Wenhuo-1.16.0-Portable.7z` | 80.9 MB | 免安装，解压即用（压缩包顶层为 `Wenhuo-1.16.0-Portable` 文件夹）；Windows 11 可直接解压 `.7z`，旧版 Windows 请使用 7-Zip / WinRAR / Bandizip |
 
 **第一次打开：**
 
@@ -111,14 +115,23 @@
 
 | 文件 | SHA-256 |
 |---|---|
-| `Wenhuo-Setup-1.15.1.exe` | `c82e172673c3b7fdeda4e64e063a4df8070ec951e5d7a86be4be482612b86b20` |
-| `Wenhuo-1.15.1-Portable.7z` | `89aae6f7eb6f4dfe2fc2939c73982f719f495cec1ba2b6e70a98987cc836b44c` |
+| `Wenhuo-Setup-1.16.0.exe` | `148343663530723ac1d543208252249cc10396678656255b21d82feba505b30a` |
+| `Wenhuo-1.16.0-Portable.7z` | `de15bd8e36d431a424a9ebea77f489a853d11c1f85498a77c0716375cc2a7884` |
 
 </details>
 
 ## 更新与修复记录
 
 > 每次版本更新与问题修复都会按时间倒序追加在这里，同时同步到 [`CHANGELOG.md`](CHANGELOG.md) 与 Gitee 发行版说明。
+
+### V1.16.0 · 2026-12-24
+
+**新增与升级：导出中心（整个设定 / 全部内容 ZIP / Word 与 JSON / 正文与大纲多格式按范围）**
+- **四类导出对象**：顶栏「导出」与命令面板/导出快捷键打开的导出中心顶部可选「书稿正文」「大纲（卷纲 + 章纲）」「整个设定」「全部内容」；在右侧设定面板点「导出」直接打开并选中「整个设定」。
+- **整个设定**：默认全选有卡片的设定类型，可逐类勾选/全选/清空，导出 Markdown、TXT、EPUB 3、单文件 HTML、Word DOCX 或 JSON（含类型与卡片字段的结构化备份），按类型顺序、卡片排序与字段顺序完整输出。
+- **全部内容 ZIP**：把正文、大纲、设定资料、灵感碎片统一所选格式打包为一个 ZIP，内含 `正文.*`、`大纲.*`、`设定资料.*`、`灵感碎片.*` 与 `导出说明.txt`；当前为空的部分自动跳过并在说明文件标注。
+- **正文与大纲**：保留整书 / 按卷 / 按章与全选/清空，新增 Word（DOCX），连同 Markdown、TXT、EPUB 3、HTML 共五种格式；未选范围、空内容给中文错误，取消保存不产生文件。
+- **验证与发布**：不改数据库 schema、书稿目录模板、Markdown/大纲/卡片 JSON、17 条快捷键与离线零 AI；存储层 18/18、端到端全部阶段（新增 20a–20d，0 页面错误）、打包冒烟 5/5、`npm run check:repo` 通过；`Wenhuo-Setup-1.16.0.exe`（95,855,260 B）与 `Wenhuo-1.16.0-Portable.7z`（80,851,335 B）发布到 Gitee 发行版 `v1.16.0` 并同步 GitHub 公开镜像。
 
 ### V1.15.1 · 2026-12-22
 

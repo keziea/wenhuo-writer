@@ -1,7 +1,7 @@
 /**
  * Electron 主进程：窗口、离线拦截、原生对话框与 IPC 路由
  * 本进程只负责文件系统、SQLite 与窗口；界面与编辑全部在渲染进程完成。
- * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069、REQ-070、REQ-072、REQ-074；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056、FEAT-057、FEAT-059、FEAT-061；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012、ADR-0013、ADR-0015、ADR-0019
+ * 服务需求：REQ-013、REQ-027、REQ-028、REQ-033、REQ-044、REQ-054、REQ-062、REQ-064、REQ-065、REQ-066、REQ-067、REQ-069、REQ-070、REQ-072、REQ-074、REQ-075；对应功能：FEAT-023、FEAT-025、FEAT-016、FEAT-017、FEAT-035、FEAT-043、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-054、FEAT-056、FEAT-057、FEAT-059、FEAT-061、FEAT-062；依据：ADR-0002、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0012、ADR-0013、ADR-0015、ADR-0019、ADR-0021
  */
 'use strict';
 
@@ -378,22 +378,40 @@ function registerIpc() {
     return library.backupBookTo(id, result.filePath);
   });
 
-  handle('books:export', async ({ bookId, scope, volumeId, volumeIds, chapterIds, format, content }) => {
+  handle('books:export', async ({ bookId, scope, volumeId, volumeIds, chapterIds, format, content, typeNames }) => {
     const id = requireString(bookId, '书稿编号');
-    const isOutline = content === 'outline';
-    const built = await library.buildExport(id, { scope, volumeId, volumeIds, chapterIds, format, content: isOutline ? 'outline' : 'book' });
+    const contentValue =
+      content === 'outline' ? 'outline' : content === 'settings' ? 'settings' : content === 'all' ? 'all' : 'book';
+    const built = await library.buildExport(id, {
+      scope,
+      volumeId,
+      volumeIds,
+      chapterIds,
+      format,
+      content: contentValue,
+      typeNames: Array.isArray(typeNames) ? typeNames.map(String) : undefined,
+    });
     fs.mkdirSync(built.defaultDir, { recursive: true });
     const filtersByFormat = {
       md: [{ name: 'Markdown', extensions: ['md'] }],
       txt: [{ name: '纯文本', extensions: ['txt'] }],
       epub: [{ name: 'EPUB 电子书', extensions: ['epub'] }],
       html: [{ name: 'HTML 网页', extensions: ['html'] }],
+      docx: [{ name: 'Word 文档', extensions: ['docx'] }],
+      json: [{ name: 'JSON 数据', extensions: ['json'] }],
+      zip: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
     };
-    const fmt = ['md', 'txt', 'epub', 'html'].includes(format) ? format : 'md';
+    const effectiveFormat = path.extname(built.suggestedName).replace(/^\./, '').toLowerCase() || 'md';
+    const dialogTitles = {
+      book: '导出书稿',
+      outline: '导出大纲（卷纲与章纲）',
+      settings: '导出整个设定',
+      all: '导出全部内容',
+    };
     const result = await dialog.showSaveDialog(mainWindow, {
-      title: isOutline ? '导出大纲（卷纲与章纲）' : '导出书稿',
+      title: dialogTitles[contentValue] || '导出书稿',
       defaultPath: path.join(built.defaultDir, built.suggestedName),
-      filters: filtersByFormat[fmt],
+      filters: filtersByFormat[effectiveFormat] || filtersByFormat.md,
     });
     if (result.canceled || !result.filePath) return null;
     atomicWriteFile(result.filePath, built.content);

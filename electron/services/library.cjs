@@ -1,7 +1,7 @@
 /**
  * 全局书库服务：全局 sqlite、设置、书稿注册表、检索替换、导出、备份与辅助文件
  * 全局库只保存“书稿目录在哪里”和软件设置；每本书自己的元数据在书稿 .meta/book.sqlite。
- * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072、REQ-074；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-061；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015、ADR-0019
+ * 服务需求：REQ-001 → REQ-017、REQ-034、REQ-036、REQ-037、REQ-040 → REQ-044、REQ-046 → REQ-048、REQ-055、REQ-057、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072、REQ-074、REQ-075；对应功能：FEAT-003 → FEAT-005、FEAT-007、FEAT-009、FEAT-026、FEAT-028、FEAT-029、FEAT-031 → FEAT-035、FEAT-037、FEAT-038、FEAT-044、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-061、FEAT-062；依据：ADR-0005、ADR-0006、ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015、ADR-0019、ADR-0021
  */
 'use strict';
 
@@ -257,6 +257,411 @@ function safeJsonRead(filePath, fallback) {
   } catch (_) {
     return fallback;
   }
+}
+
+// ---------- V1.16.0 导出中心：设定资料 / 全部内容 ZIP / DOCX 辅助 ----------
+
+function cardFieldsMarkdown(card) {
+  const fields = Array.isArray(card && card.fields)
+    ? card.fields.filter((f) => f && (String(f.key || '').trim() || String(f.value || '').trim()))
+    : [];
+  if (!fields.length) return '（暂无字段）\n';
+  const lines = [];
+  for (const field of fields) {
+    const key = String(field.key || '备注').trim() || '备注';
+    const value = String(field.value || '').trim();
+    const valueLines = value.split(/\r?\n/);
+    if (valueLines.length <= 1) {
+      lines.push(`- **${key}**：${value}`);
+    } else {
+      lines.push(`- **${key}**：${valueLines[0]}`);
+      for (let i = 1; i < valueLines.length; i += 1) lines.push(`  ${valueLines[i]}`);
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
+/**
+ * 按类型顺序整理设定卡片：类型取自 _types.json（order 升序），卡片按 order 升序、更新更晚在前。
+ * typeNames 未传时导出全部类型；传空数组视为无效选择。
+ */
+function buildSettingsGroups(aux, typeNames) {
+  const cards = Array.isArray(aux && aux.cards) ? aux.cards : [];
+  const types = Array.isArray(aux && aux.cardTypes) ? [...aux.cardTypes] : [];
+  types.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  const byKind = new Map();
+  for (const card of cards) {
+    const kind = String((card && card.kind) || '未分类');
+    if (!byKind.has(kind)) byKind.set(kind, []);
+    byKind.get(kind).push(card);
+  }
+  for (const kind of byKind.keys()) {
+    if (!types.some((t) => t.name === kind)) types.push({ name: kind, fields: [], order: types.length });
+  }
+  const selected = Array.isArray(typeNames) ? new Set(typeNames.map(String)) : null;
+  if (selected && selected.size === 0) throw new Error('请至少选择一个设定类型');
+  const groups = [];
+  for (const type of types) {
+    if (selected && !selected.has(type.name)) continue;
+    const list = (byKind.get(type.name) || []).slice();
+    if (!list.length) continue;
+    list.sort((a, b) => {
+      const ao = a.order != null && Number.isFinite(Number(a.order)) ? Number(a.order) : Number.POSITIVE_INFINITY;
+      const bo = b.order != null && Number.isFinite(Number(b.order)) ? Number(b.order) : Number.POSITIVE_INFINITY;
+      if (ao !== bo) return ao - bo;
+      return (
+        String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) ||
+        String(a.id || '').localeCompare(String(b.id || ''))
+      );
+    });
+    groups.push({ name: type.name, fields: Array.isArray(type.fields) ? type.fields : [], cards: list });
+  }
+  return groups;
+}
+
+function cleanHeadingText(value, fallback) {
+  const text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  return text || fallback;
+}
+
+function buildSettingsMarkdown(bookName, groups) {
+  const total = groups.reduce((n, g) => n + g.cards.length, 0);
+  const lines = [`# ${bookName} · 设定资料`, '', `> 共 ${groups.length} 个设定类型 · ${total} 张卡片`, ''];
+  for (const group of groups) {
+    lines.push(`## ${cleanHeadingText(group.name, '未分类')}（${group.cards.length} 张）`, '');
+    for (const card of group.cards) {
+      lines.push(`### ${cleanHeadingText(card.title, '未命名卡片')}`, '');
+      lines.push(cardFieldsMarkdown(card).trimEnd(), '');
+    }
+  }
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+function sortInspirationsForExport(inspirations) {
+  return [...(Array.isArray(inspirations) ? inspirations : [])].sort((a, b) => {
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+  });
+}
+
+function buildInspirationsMarkdown(bookName, inspirations) {
+  const list = sortInspirationsForExport(inspirations);
+  const lines = [`# ${bookName} · 灵感碎片`, '', `> 共 ${list.length} 条`, ''];
+  list.forEach((item, idx) => {
+    lines.push(`## 灵感 ${idx + 1}${item.pinned ? '（置顶）' : ''}`, '');
+    lines.push(String(item.text || '').trim() || '（空）', '');
+  });
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+function buildInspirationsSections(inspirations) {
+  const list = sortInspirationsForExport(inspirations);
+  return [
+    {
+      label: '灵感碎片',
+      volumeOutline: '',
+      chapters: list.map((item, idx) => ({
+        label: `灵感 ${idx + 1}${item.pinned ? '（置顶）' : ''}`,
+        body: String(item.text || '').trim() || '（空）',
+      })),
+    },
+  ];
+}
+
+function buildSimpleHtmlDocument(docTitle, markdown) {
+  const css = `
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #efe6d6; color: #3a2c20; font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, serif; font-size: 18px; line-height: 1.95; }
+main { max-width: 760px; margin: 0 auto; padding: 48px 32px 80px; background: #fffaf0; box-shadow: 0 12px 40px rgba(70, 45, 20, 0.12); }
+h1 { margin: 1.7em 0 0.8em; padding-bottom: 0.35em; border-bottom: 1px solid #d9c8ae; font-size: 1.65em; letter-spacing: 0.04em; }
+h1:first-child { margin-top: 0; }
+h2 { margin: 1.4em 0 0.7em; font-size: 1.3em; letter-spacing: 0.03em; }
+h3, h4 { margin: 1.3em 0 0.6em; font-size: 1.12em; }
+p { margin: 0 0 0.9em; text-indent: 2em; }
+blockquote { margin: 1em 0; padding: 0.2em 0 0.2em 1em; border-left: 3px solid #c89b68; color: #6b5642; }
+blockquote p { text-indent: 0; }
+ul, ol { margin: 0 0 1.1em; padding-left: 1.5em; }
+li { margin: 0.25em 0; }
+li p { text-indent: 0; }
+pre { padding: 14px 16px; overflow-x: auto; background: #f4ead9; border-radius: 8px; line-height: 1.65; text-indent: 0; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 0.88em; }
+a { color: #a45a2a; }
+hr { width: 36%; margin: 2em auto; border: none; border-top: 1px solid #cbb89c; }
+`;
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(docTitle)}</title>
+<style>${css}</style>
+</head>
+<body>
+<main>
+${markdownToHtml(markdown)}
+</main>
+</body>
+</html>
+`;
+}
+
+function buildEpubBuffer({ title, identifier, sections, isOutline = false }) {
+  const epubSections = sections.filter((s) => s.chapters.length || (isOutline && s.volumeOutline));
+  if (!epubSections.length) {
+    throw new Error(isOutline ? '所选范围内还没有大纲，无法导出 EPUB' : '所选范围内还没有正文，无法导出 EPUB');
+  }
+  const chapterFiles = [];
+  const navGroups = [];
+  let seq = 0;
+  for (const section of epubSections) {
+    const navItems = [];
+    const buildPage = (pageTitle, bodyHtml, fallbackText) => {
+      const markdownHtml = bodyHtml || `<p class="empty">${fallbackText}</p>`;
+      return `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(pageTitle)}</title>
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<p class="volume-label">${escapeHtml(section.label)}</p>
+<h1 class="chapter-title">${escapeHtml(pageTitle)}</h1>
+<div class="chapter-body">
+${markdownHtml}
+</div>
+</body>
+</html>
+`;
+    };
+    if (isOutline && section.volumeOutline) {
+      seq += 1;
+      const fileBase = `chap-${String(seq).padStart(3, '0')}`;
+      const fileName = `${fileBase}.xhtml`;
+      chapterFiles.push({
+        id: fileBase,
+        fileName,
+        xhtml: buildPage('卷纲', markdownToHtml(section.volumeOutline), '（本卷暂无卷纲）'),
+      });
+      navItems.push(`<li><a href="${fileName}">卷纲</a></li>`);
+    }
+    for (const c of section.chapters) {
+      seq += 1;
+      const fileBase = `chap-${String(seq).padStart(3, '0')}`;
+      const fileName = `${fileBase}.xhtml`;
+      const inner = c.body
+        ? markdownToHtml(c.body)
+        : `<p class="empty">${isOutline ? '（本章暂无章纲）' : '（本章暂无正文）'}</p>`;
+      chapterFiles.push({
+        id: fileBase,
+        fileName,
+        xhtml: buildPage(c.label, inner, isOutline ? '（本章暂无章纲）' : '（本章暂无正文）'),
+      });
+      navItems.push(`<li><a href="${fileName}">${escapeHtml(c.label)}</a></li>`);
+    }
+    navGroups.push(`<li><span>${escapeHtml(section.label)}</span><ol>${navItems.join('')}</ol></li>`);
+  }
+  const navXhtml = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh-CN" lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>目录</title>
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<nav epub:type="toc" id="toc">
+<h1>目录</h1>
+<ol>${navGroups.join('')}</ol>
+</nav>
+</body>
+</html>
+`;
+  const modified = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const manifestItems = [
+    '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
+    '<item id="css" href="style.css" media-type="text/css"/>',
+    ...chapterFiles.map((f) => `<item id="${f.id}" href="${f.fileName}" media-type="application/xhtml+xml"/>`),
+  ].join('\n    ');
+  const spineItems = chapterFiles.map((f) => `<itemref idref="${f.id}"/>`).join('\n    ');
+  const contentOpf = `<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="zh-CN">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="pub-id">${escapeHtml(identifier)}</dc:identifier>
+    <dc:title>${escapeHtml(title)}</dc:title>
+    <dc:language>zh-CN</dc:language>
+    <meta property="dcterms:modified">${modified}</meta>
+  </metadata>
+  <manifest>
+    ${manifestItems}
+  </manifest>
+  <spine>
+    ${spineItems}
+  </spine>
+</package>
+`;
+  const containerXml = `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+`;
+  const styleCss = `body { margin: 0; padding: 0; font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, serif; line-height: 1.95; color: #33261b; }
+.volume-label { margin: 0 0 0.4em; font-size: 0.82em; letter-spacing: 0.08em; color: #8a7460; }
+.chapter-title { margin: 0 0 1.1em; padding-bottom: 0.4em; border-bottom: 1px solid #d9c8ae; font-size: 1.5em; line-height: 1.4; letter-spacing: 0.03em; }
+.chapter-body p { margin: 0 0 0.85em; text-indent: 2em; }
+.chapter-body h1, .chapter-body h2, .chapter-body h3, .chapter-body h4 { line-height: 1.45; margin: 1.3em 0 0.6em; text-indent: 0; }
+.chapter-body blockquote { margin: 1em 0; padding: 0.2em 0 0.2em 1em; border-left: 2px solid #c89b68; color: #6b5642; }
+.chapter-body blockquote p { text-indent: 0; }
+.chapter-body pre { padding: 12px 14px; background: #f4ead9; border-radius: 6px; overflow-x: auto; text-indent: 0; }
+.chapter-body code { font-family: monospace; font-size: 0.88em; }
+.chapter-body a { color: #a45a2a; }
+.chapter-body hr { width: 36%; margin: 1.8em auto; border: none; border-top: 1px solid #cbb89c; }
+.chapter-body ul, .chapter-body ol { padding-left: 1.6em; }
+.chapter-body li p { text-indent: 0; }
+.empty { color: #8a7a67; text-indent: 0; }
+${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
+`;
+  const zip = new AdmZip(null, { noSort: true });
+  zip.addFile('mimetype', Buffer.from('application/epub+zip', 'utf8'));
+  const mimeEntry = zip.getEntry('mimetype');
+  if (mimeEntry) mimeEntry.header.method = 0;
+  zip.addFile('META-INF/container.xml', Buffer.from(containerXml, 'utf8'));
+  zip.addFile('OEBPS/content.opf', Buffer.from(contentOpf, 'utf8'));
+  zip.addFile('OEBPS/nav.xhtml', Buffer.from(navXhtml, 'utf8'));
+  zip.addFile('OEBPS/style.css', Buffer.from(styleCss, 'utf8'));
+  chapterFiles.forEach((f) => zip.addFile(`OEBPS/${f.fileName}`, Buffer.from(f.xhtml, 'utf8')));
+  return zip.toBuffer();
+}
+
+function docxInlineRuns(raw) {
+  let text = String(raw == null ? '' : raw);
+  text = text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1');
+  const runs = [];
+  const re = /\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\n]+)\*|_([^_\n]+)_/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) runs.push({ text: text.slice(last, m.index), bold: false, italic: false });
+    if (m[1] || m[2]) runs.push({ text: m[1] || m[2], bold: true, italic: false });
+    else runs.push({ text: m[3] || m[4], bold: false, italic: true });
+    last = re.lastIndex;
+  }
+  if (last < text.length) runs.push({ text: text.slice(last), bold: false, italic: false });
+  return runs.length ? runs : [{ text: '', bold: false, italic: false }];
+}
+
+function docxRunXml(text, opts = {}) {
+  const props = [];
+  if (opts.bold) props.push('<w:b/>');
+  if (opts.italic) props.push('<w:i/>');
+  const rPr = props.length ? `<w:rPr>${props.join('')}</w:rPr>` : '';
+  return `<w:r>${rPr}<w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r>`;
+}
+
+function docxParagraphXml(raw, style = 'Normal') {
+  const runs = docxInlineRuns(raw);
+  const pPr = style && style !== 'Normal' ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : '';
+  return `<w:p>${pPr}${runs.map((r) => docxRunXml(r.text, r)).join('')}</w:p>`;
+}
+
+function markdownToDocxXml(markdown) {
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let inCode = false;
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (/^```/.test(trimmed)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (!trimmed) continue;
+    if (inCode) {
+      out.push(docxParagraphXml(rawLine, 'Code'));
+      continue;
+    }
+    const hm = trimmed.match(/^(#{1,6})\s+(.*)$/);
+    if (hm) {
+      const level = Math.min(hm[1].length, 3);
+      out.push(docxParagraphXml(hm[2], level === 1 ? 'Heading1' : level === 2 ? 'Heading2' : 'Heading3'));
+      continue;
+    }
+    if (/^>\s?/.test(trimmed)) {
+      out.push(docxParagraphXml(trimmed.replace(/^>\s?/, ''), 'Quote'));
+      continue;
+    }
+    if (/^([-*+]|\d+\.)\s+/.test(trimmed)) {
+      out.push(docxParagraphXml(trimmed.replace(/^([-*+]|\d+\.)\s+/, '· '), 'Normal'));
+      continue;
+    }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      out.push(docxParagraphXml('— — —', 'Normal'));
+      continue;
+    }
+    out.push(docxParagraphXml(trimmed, 'Normal'));
+  }
+  if (!out.length) out.push(docxParagraphXml('（暂无内容）', 'Normal'));
+  return out.join('');
+}
+
+/**
+ * 生成最小但结构完整的 WordprocessingML (.docx) 包，供作者投稿或二次排版。
+ * 使用已有 adm-zip，不引入额外依赖，完全离线。
+ */
+function buildDocxBuffer(title, markdown) {
+  const body = markdownToDocxXml(markdown);
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body>
+${body}
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>
+</w:body>
+</w:document>
+`;
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="SimSun" w:hAnsi="SimSun" w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="360" w:after="180"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="300" w:after="140"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="420"/></w:pPr><w:rPr><w:i/><w:color w:val="6B5642"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F4EAD9"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="宋体"/><w:sz w:val="20"/></w:rPr></w:style>
+</w:styles>
+`;
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>
+`;
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>
+`;
+  const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>
+`;
+  const zip = new AdmZip(null, { noSort: true });
+  zip.addFile('[Content_Types].xml', Buffer.from(contentTypes, 'utf8'));
+  zip.addFile('_rels/.rels', Buffer.from(rootRels, 'utf8'));
+  zip.addFile('word/document.xml', Buffer.from(documentXml, 'utf8'));
+  zip.addFile('word/styles.xml', Buffer.from(stylesXml, 'utf8'));
+  zip.addFile('word/_rels/document.xml.rels', Buffer.from(docRels, 'utf8'));
+  void title;
+  return zip.toBuffer();
 }
 
 class Library {
@@ -1091,9 +1496,20 @@ class Library {
   async buildExport(bookId, options = {}) {
     const store = await this.getBook(bookId);
     const state = store.getState();
-    const fmt = ['md', 'txt', 'epub', 'html'].includes(options.format) ? options.format : 'md';
+    const content =
+      options.content === 'outline'
+        ? 'outline'
+        : options.content === 'settings'
+          ? 'settings'
+          : options.content === 'all'
+            ? 'all'
+            : 'book';
+    const defaultDir = path.join(store.folderPath, '04_导出备份', '导出');
+    if (content === 'settings') return this._buildSettingsExport(bookId, state, options, defaultDir);
+    if (content === 'all') return this._buildAllExport(bookId, state, options, defaultDir);
+    const fmt = ['md', 'txt', 'epub', 'html', 'docx'].includes(options.format) ? options.format : 'md';
     const scope = options.scope === 'volume' || options.scope === 'chapter' ? options.scope : 'book';
-    const isOutline = options.content === 'outline';
+    const isOutline = content === 'outline';
     const chaptersByVolume = new Map();
     state.chapters.forEach((c) => {
       if (!chaptersByVolume.has(c.volumeId)) chaptersByVolume.set(c.volumeId, []);
@@ -1165,9 +1581,7 @@ class Library {
             ? sections[0].chapters[0].label
             : `选章${totalChapters}章`;
     const baseName = sanitizeFileName(`${bookName}-${scopeSuffix}${isOutline ? '大纲' : ''}`, '导出');
-    const defaultDir = path.join(store.folderPath, '04_导出备份', '导出');
-
-    if (fmt === 'md') {
+    const buildMarkdown = () => {
       const parts = sections.map((section) => {
         const lines = [isOutline ? `## ${section.label}` : `# ${section.label}`];
         if (isOutline && section.volumeOutline) {
@@ -1181,8 +1595,12 @@ class Library {
         return lines.join('\n\n');
       });
       const header = isOutline ? `# ${bookName} · 大纲\n\n` : '';
+      return header + parts.join('\n\n\n') + '\n';
+    };
+
+    if (fmt === 'md') {
       return {
-        content: header + parts.join('\n\n\n') + '\n',
+        content: buildMarkdown(),
         suggestedName: `${baseName}.md`,
         defaultDir,
       };
@@ -1276,135 +1694,178 @@ ${outlineHeader}${body}
       return { content: doc, suggestedName: `${baseName}.html`, defaultDir };
     }
 
-    // EPUB 3
-    const epubSections = sections.filter((s) => s.chapters.length || (isOutline && s.volumeOutline));
-    if (!epubSections.length) throw new Error(isOutline ? '所选范围内还没有大纲，无法导出 EPUB' : '书稿还没有章节，无法导出 EPUB');
-    const epubTitle = isOutline ? `${bookName} · 大纲` : bookName;
-    const chapterFiles = [];
-    const navGroups = [];
-    let seq = 0;
-    for (const section of epubSections) {
-      const navItems = [];
-      const buildOutlinePage = (title, bodyHtml) => {
-        const markdownHtml = bodyHtml || `<p class="empty">（本卷暂无卷纲）</p>`;
-        return `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtml(title)}</title>
-<link rel="stylesheet" type="text/css" href="style.css" />
-</head>
-<body>
-<p class="volume-label">${escapeHtml(section.label)}</p>
-<h1 class="chapter-title">${escapeHtml(title)}</h1>
-<div class="chapter-body">
-${markdownHtml}
-</div>
-</body>
-</html>
-`;
+    if (fmt === 'docx') {
+      const docTitle = isOutline ? `${bookName} · 大纲` : bookName;
+      return {
+        content: buildDocxBuffer(docTitle, buildMarkdown()),
+        suggestedName: `${baseName}.docx`,
+        defaultDir,
       };
-      if (isOutline && section.volumeOutline) {
-        seq += 1;
-        const fileBase = `chap-${String(seq).padStart(3, '0')}`;
-        const fileName = `${fileBase}.xhtml`;
-        chapterFiles.push({
-          id: fileBase,
-          fileName,
-          xhtml: buildOutlinePage('卷纲', markdownToHtml(section.volumeOutline)),
-        });
-        navItems.push(`<li><a href="${fileName}">卷纲</a></li>`);
-      }
-      for (const c of section.chapters) {
-        seq += 1;
-        const fileBase = `chap-${String(seq).padStart(3, '0')}`;
-        const fileName = `${fileBase}.xhtml`;
-        const inner = c.body
-          ? markdownToHtml(c.body)
-          : `<p class="empty">${isOutline ? '（本章暂无章纲）' : '（本章暂无正文）'}</p>`;
-        chapterFiles.push({
-          id: fileBase,
-          fileName,
-          xhtml: buildOutlinePage(c.label, inner),
-        });
-        navItems.push(`<li><a href="${fileName}">${escapeHtml(c.label)}</a></li>`);
-      }
-      navGroups.push(`<li><span>${escapeHtml(section.label)}</span><ol>${navItems.join('')}</ol></li>`);
     }
-    const navXhtml = `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh-CN" lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>目录</title>
-<link rel="stylesheet" type="text/css" href="style.css" />
-</head>
-<body>
-<nav epub:type="toc" id="toc">
-<h1>目录</h1>
-<ol>${navGroups.join('')}</ol>
-</nav>
-</body>
-</html>
-`;
-    const modified = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const identifier = `urn:wenhuo:${state.info.id}`;
-    const manifestItems = [
-      '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
-      '<item id="css" href="style.css" media-type="text/css"/>',
-      ...chapterFiles.map((f) => `<item id="${f.id}" href="${f.fileName}" media-type="application/xhtml+xml"/>`),
-    ].join('\n    ');
-    const spineItems = chapterFiles.map((f) => `<itemref idref="${f.id}"/>`).join('\n    ');
-    const contentOpf = `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="zh-CN">
-  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="pub-id">${escapeHtml(identifier)}</dc:identifier>
-    <dc:title>${escapeHtml(epubTitle)}</dc:title>
-    <dc:language>zh-CN</dc:language>
-    <meta property="dcterms:modified">${modified}</meta>
-  </metadata>
-  <manifest>
-    ${manifestItems}
-  </manifest>
-  <spine>
-    ${spineItems}
-  </spine>
-</package>
-`;
-    const containerXml = `<?xml version="1.0" encoding="UTF-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-  <rootfiles>
-    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
-  </rootfiles>
-</container>
-`;
-    const styleCss = `body { margin: 0; padding: 0; font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, serif; line-height: 1.95; color: #33261b; }
-.volume-label { margin: 0 0 0.4em; font-size: 0.82em; letter-spacing: 0.08em; color: #8a7460; }
-.chapter-title { margin: 0 0 1.1em; padding-bottom: 0.4em; border-bottom: 1px solid #d9c8ae; font-size: 1.5em; line-height: 1.4; letter-spacing: 0.03em; }
-.chapter-body p { margin: 0 0 0.85em; text-indent: 2em; }
-.chapter-body h1, .chapter-body h2, .chapter-body h3, .chapter-body h4 { line-height: 1.45; margin: 1.3em 0 0.6em; text-indent: 0; }
-.chapter-body blockquote { margin: 1em 0; padding: 0.2em 0 0.2em 1em; border-left: 2px solid #c89b68; color: #6b5642; }
-.chapter-body blockquote p { text-indent: 0; }
-.chapter-body pre { padding: 12px 14px; background: #f4ead9; border-radius: 6px; overflow-x: auto; text-indent: 0; }
-.chapter-body code { font-family: monospace; font-size: 0.88em; }
-.chapter-body a { color: #a45a2a; }
-.chapter-body hr { width: 36%; margin: 1.8em auto; border: none; border-top: 1px solid #cbb89c; }
-.chapter-body ul, .chapter-body ol { padding-left: 1.6em; }
-.chapter-body li p { text-indent: 0; }
-.empty { color: #8a7a67; text-indent: 0; }
-${isOutline ? '.chapter-body p { text-indent: 0; }' : ''}
-`;
+
+    const epubTitle = isOutline ? `${bookName} · 大纲` : bookName;
+    return {
+      content: buildEpubBuffer({
+        title: epubTitle,
+        identifier: `urn:wenhuo:${state.info.id}`,
+        sections,
+        isOutline,
+      }),
+      suggestedName: `${baseName}.epub`,
+      defaultDir,
+    };
+  }
+
+  async _buildSettingsExport(bookId, state, options, defaultDir) {
+    const fmt = ['md', 'txt', 'html', 'epub', 'docx', 'json'].includes(options.format) ? options.format : 'md';
+    const aux = await this.loadBookAux(bookId);
+    const groups = buildSettingsGroups(aux, options.typeNames);
+    if (!groups.length) {
+      if (Array.isArray(options.typeNames)) throw new Error('所选设定类型还没有卡片，无法导出');
+      throw new Error('这本还没有设定资料，请先在右侧「设定」里新建卡片');
+    }
+    const bookName = state.info.title || '未命名书稿';
+    const totalCards = groups.reduce((n, g) => n + g.cards.length, 0);
+    const baseName = sanitizeFileName(`${bookName}-设定资料`, '设定资料');
+    const md = buildSettingsMarkdown(bookName, groups);
+    if (fmt === 'json') {
+      const payload = {
+        kind: 'wenhuo-settings-export',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        book: { id: state.info.id, title: state.info.title || '' },
+        typeCount: groups.length,
+        cardCount: totalCards,
+        types: groups.map((g) => ({ name: g.name, fields: g.fields, cards: g.cards })),
+      };
+      return {
+        content: JSON.stringify(payload, null, 2) + '\n',
+        suggestedName: `${baseName}.json`,
+        defaultDir,
+      };
+    }
+    if (fmt === 'md') return { content: md, suggestedName: `${baseName}.md`, defaultDir };
+    if (fmt === 'txt') {
+      return { content: markdownToPlainText(md) + '\n', suggestedName: `${baseName}.txt`, defaultDir };
+    }
+    if (fmt === 'docx') {
+      return {
+        content: buildDocxBuffer(`${bookName} · 设定资料`, md),
+        suggestedName: `${baseName}.docx`,
+        defaultDir,
+      };
+    }
+    if (fmt === 'epub') {
+      return {
+        content: buildEpubBuffer({
+          title: `${bookName} · 设定资料`,
+          identifier: `urn:wenhuo:${state.info.id}:settings`,
+          sections: groups.map((g) => ({
+            label: `${g.name}（${g.cards.length} 张）`,
+            volumeOutline: '',
+            chapters: g.cards.map((card) => ({
+              label: cleanHeadingText(card.title, '未命名卡片'),
+              body: cardFieldsMarkdown(card),
+            })),
+          })),
+          isOutline: false,
+        }),
+        suggestedName: `${baseName}.epub`,
+        defaultDir,
+      };
+    }
+    return {
+      content: buildSimpleHtmlDocument(`${bookName} · 设定资料`, md),
+      suggestedName: `${baseName}.html`,
+      defaultDir,
+    };
+  }
+
+  /**
+   * 全部内容导出：正文 + 大纲 + 设定资料 + 灵感碎片统一按所选格式生成，打包为 1 个 ZIP。
+   * 没有内容的部分自动跳过，不因某一部分为空阻断整包导出。
+   * 服务需求：REQ-075；对应功能：FEAT-062；依据：ADR-0021
+   */
+  async _buildAllExport(bookId, state, options, defaultDir) {
+    const fmt = ['md', 'txt', 'html', 'epub', 'docx'].includes(options.format) ? options.format : 'md';
+    const bookName = state.info.title || '未命名书稿';
+    const baseName = sanitizeFileName(`${bookName}-全部内容`, '全部内容');
+    const folderName = sanitizeFileName(`${bookName}-全部内容`, '导出');
+    const entries = [];
+    const included = [];
+    const skipped = [];
+    const pushEntry = (label, name, data) => {
+      entries.push({ name, data });
+      included.push(`${label}：${name}`);
+    };
+
+    if (state.chapters.length) {
+      const bodyExport = await this.buildExport(bookId, { content: 'book', scope: 'book', format: fmt });
+      pushEntry(`正文（${state.chapters.length} 章）`, `正文.${fmt}`, bodyExport.content);
+    } else {
+      skipped.push('正文（暂无章节）');
+    }
+
+    const hasOutline = state.volumes.some((v) => v.hasOutline) || state.chapters.some((c) => c.hasOutline);
+    if (hasOutline) {
+      const outlineExport = await this.buildExport(bookId, { content: 'outline', scope: 'book', format: fmt });
+      pushEntry('大纲（卷纲与章纲）', `大纲.${fmt}`, outlineExport.content);
+    } else {
+      skipped.push('大纲（暂无卷纲或章纲）');
+    }
+
+    const aux = await this.loadBookAux(bookId);
+    const settingsGroups = buildSettingsGroups(aux, options.typeNames);
+    if (settingsGroups.length) {
+      const settingsExport = await this._buildSettingsExport(bookId, state, { format: fmt }, defaultDir);
+      const settingsCount = settingsGroups.reduce((n, g) => n + g.cards.length, 0);
+      pushEntry(`设定资料（${settingsGroups.length} 个类型 · ${settingsCount} 张卡片）`, `设定资料.${fmt}`, settingsExport.content);
+    } else {
+      skipped.push('设定资料（暂无卡片）');
+    }
+
+    const inspirations = Array.isArray(aux.inspirations) ? aux.inspirations : [];
+    if (inspirations.length) {
+      let content;
+      const md = buildInspirationsMarkdown(bookName, inspirations);
+      if (fmt === 'md') content = md;
+      else if (fmt === 'txt') content = markdownToPlainText(md) + '\n';
+      else if (fmt === 'html') content = buildSimpleHtmlDocument(`${bookName} · 灵感碎片`, md);
+      else if (fmt === 'docx') content = buildDocxBuffer(`${bookName} · 灵感碎片`, md);
+      else {
+        content = buildEpubBuffer({
+          title: `${bookName} · 灵感碎片`,
+          identifier: `urn:wenhuo:${state.info.id}:inspirations`,
+          sections: buildInspirationsSections(inspirations),
+          isOutline: false,
+        });
+      }
+      pushEntry(`灵感碎片（${inspirations.length} 条）`, `灵感碎片.${fmt}`, content);
+    } else {
+      skipped.push('灵感碎片（暂无灵感）');
+    }
+
+    if (!entries.length) throw new Error('这本还没有可导出的内容，请先写一点正文、大纲或设定资料');
+    const noteLines = [
+      `《${bookName}》全部内容导出`,
+      '',
+      `导出时间：${new Date().toLocaleString('zh-CN', { hour12: false })}`,
+      `统一格式：${fmt.toUpperCase()}`,
+      '',
+      '已包含：',
+      ...included.map((line) => `- ${line}`),
+    ];
+    if (skipped.length) {
+      noteLines.push('', '已跳过（当前没有内容）：', ...skipped.map((line) => `- ${line}`));
+    }
+    noteLines.push('', '说明：本包只包含导出时的副本，不会改动原书稿文件。');
     const zip = new AdmZip(null, { noSort: true });
-    zip.addFile('mimetype', Buffer.from('application/epub+zip', 'utf8'));
-    const mimeEntry = zip.getEntry('mimetype');
-    if (mimeEntry) mimeEntry.header.method = 0;
-    zip.addFile('META-INF/container.xml', Buffer.from(containerXml, 'utf8'));
-    zip.addFile('OEBPS/content.opf', Buffer.from(contentOpf, 'utf8'));
-    zip.addFile('OEBPS/nav.xhtml', Buffer.from(navXhtml, 'utf8'));
-    zip.addFile('OEBPS/style.css', Buffer.from(styleCss, 'utf8'));
-    chapterFiles.forEach((f) => zip.addFile(`OEBPS/${f.fileName}`, Buffer.from(f.xhtml, 'utf8')));
-    return { content: zip.toBuffer(), suggestedName: `${baseName}.epub`, defaultDir };
+    entries.forEach((entry) => {
+      const data = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(String(entry.data || ''), 'utf8');
+      zip.addFile(`${folderName}/${entry.name}`, data);
+    });
+    zip.addFile(`${folderName}/导出说明.txt`, Buffer.from(`\uFEFF${noteLines.join('\r\n')}\r\n`, 'utf8'));
+    return { content: zip.toBuffer(), suggestedName: `${baseName}.zip`, defaultDir };
   }
 
   async createBackupArchive(bookId, destPath) {

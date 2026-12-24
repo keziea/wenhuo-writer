@@ -1,8 +1,8 @@
 /**
  * 后端存储与业务服务测试（不启动 Electron）
  * 覆盖：书稿目录结构、DDL 与 schema_version、卷章移动/复制/回收站、卷纲与章纲、快照回滚、
- * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入、写作统计台账。
- * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072、REQ-074；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-061（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015、ADR-0019
+ * 检索替换、导出、备份、设定/灵感、txt 导入、目录迁移与设置持久化、AI 书稿模板包导出与导入、写作统计台账、V1.16.0 导出中心（整个设定/全部内容 ZIP/DOCX/JSON）。
+ * 服务需求：REQ-055、REQ-056、REQ-057、REQ-058、REQ-061、REQ-062、REQ-064、REQ-065、REQ-066、REQ-068、REQ-069、REQ-070、REQ-071、REQ-072、REQ-074、REQ-075；对应功能：FEAT-044、FEAT-045、FEAT-048、FEAT-049、FEAT-051、FEAT-052、FEAT-053、FEAT-055、FEAT-056、FEAT-057、FEAT-058、FEAT-059、FEAT-061、FEAT-062（存储层回归）；依据：ADR-0007、ADR-0008、ADR-0009、ADR-0011、ADR-0012、ADR-0013、ADR-0014、ADR-0015、ADR-0019、ADR-0021
  */
 'use strict';
 
@@ -1427,5 +1427,188 @@ test('写作统计台账：总字数随增删同步、每日净写字数可增�
     assert.equal(recovered.addSeconds(12, today).seconds, 12);
   } finally {
     fs.rmSync(migrationRoot, { recursive: true, force: true });
+  }
+});
+
+test('V1.16.0 导出中心：整个设定（MD/TXT/HTML/EPUB/DOCX/JSON）、类型筛选、全部内容 ZIP 与 DOCX', async () => {
+  const { lib, root } = await makeLibrary();
+  try {
+    const parentDir = path.join(root, 'books-v116');
+    const state = await lib.createBook({ title: '导出中心测试', template: 'long', parentDir });
+    const bookId = state.info.id;
+    const ch1 = state.chapters[0];
+    const vol1 = state.volumes[0];
+    await lib.saveChapter(bookId, ch1.id, '正文第一段。\n\n**加粗**正文第二段。\n', 0);
+    await lib.saveChapter(bookId, state.chapters[1].id, '第二段独有正文。\n', 0);
+    await lib.saveOutline(bookId, ch1.id, '【人物】沈青梧\n\n章纲独有标记。\n');
+    await lib.saveVolumeOutline(bookId, vol1.id, '【主线】卷纲独有标记。\n');
+
+    await lib.saveCards(bookId, [
+      {
+        id: 'card_p1',
+        kind: '人物',
+        title: '沈青梧',
+        order: 1,
+        fields: [
+          { key: '身份', value: '药铺学徒' },
+          { key: '备注', value: '第一行\n第二行' },
+        ],
+      },
+      { id: 'card_p2', kind: '人物', title: '陆沉舟', order: 2, fields: [{ key: '身份', value: '捕快' }] },
+      {
+        id: 'card_s1',
+        kind: '势力',
+        title: '青灯宗',
+        order: 1,
+        fields: [
+          { key: '立场', value: '中立' },
+          { key: '危险', value: '<script>alert(1)</script>' },
+        ],
+      },
+    ]);
+    await lib.saveCardTypes(bookId, [
+      { name: '人物', fields: ['身份', '备注'], order: 0 },
+      { name: '势力', fields: ['立场', '危险'], order: 1 },
+      { name: '未分类', fields: [], order: 2 },
+    ]);
+    await lib.saveInspiration(bookId, { text: '雨夜旧书店的灯忽明忽暗。' });
+    await lib.saveInspiration(bookId, { text: '置顶的一条灵感。', pinned: true });
+
+    // 1. 整个设定 Markdown：按类型顺序、卡片顺序与字段顺序输出，不混正文
+    const settingsMd = await lib.buildExport(bookId, { content: 'settings', format: 'md' });
+    assert.match(settingsMd.suggestedName, /导出中心测试-设定资料\.md$/);
+    assert.match(settingsMd.content, /^# 导出中心测试 · 设定资料/);
+    assert.match(settingsMd.content, /## 人物（2 张）/);
+    assert.match(settingsMd.content, /### 沈青梧/);
+    assert.match(settingsMd.content, /- \*\*身份\*\*：药铺学徒/);
+    assert.match(settingsMd.content, /- \*\*备注\*\*：第一行\n  第二行/);
+    assert.ok(settingsMd.content.indexOf('## 人物') < settingsMd.content.indexOf('## 势力'));
+    assert.ok(settingsMd.content.indexOf('### 沈青梧') < settingsMd.content.indexOf('### 陆沉舟'));
+    assert.ok(!settingsMd.content.includes('正文第一段'));
+    assert.ok(!settingsMd.content.includes('卷纲独有标记'));
+
+    // 2. 类型筛选：只导出选中的类型
+    const settingsFiltered = await lib.buildExport(bookId, {
+      content: 'settings',
+      format: 'md',
+      typeNames: ['势力'],
+    });
+    assert.match(settingsFiltered.content, /### 青灯宗/);
+    assert.ok(!settingsFiltered.content.includes('沈青梧'));
+    await assert.rejects(
+      () => lib.buildExport(bookId, { content: 'settings', format: 'md', typeNames: [] }),
+      /至少选择一个设定类型/
+    );
+    await assert.rejects(
+      () => lib.buildExport(bookId, { content: 'settings', format: 'md', typeNames: ['不存在类型'] }),
+      /还没有卡片/
+    );
+
+    // 3. TXT / HTML / JSON / EPUB / DOCX 六种形态
+    const settingsTxt = await lib.buildExport(bookId, { content: 'settings', format: 'txt' });
+    assert.match(settingsTxt.suggestedName, /设定资料\.txt$/);
+    assert.match(settingsTxt.content, /人物（2 张）/);
+    assert.match(settingsTxt.content, /沈青梧/);
+    assert.ok(!settingsTxt.content.includes('**身份**'));
+
+    const settingsHtml = await lib.buildExport(bookId, { content: 'settings', format: 'html' });
+    assert.match(settingsHtml.content, /<!DOCTYPE html>/);
+    assert.match(settingsHtml.content, /<h2>人物（2 张）<\/h2>/);
+    assert.match(settingsHtml.content, /<h3>沈青梧<\/h3>/);
+    assert.match(settingsHtml.content, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.ok(!settingsHtml.content.includes('<script>alert(1)</script>'));
+
+    const settingsJson = await lib.buildExport(bookId, { content: 'settings', format: 'json' });
+    const parsed = JSON.parse(settingsJson.content);
+    assert.equal(parsed.kind, 'wenhuo-settings-export');
+    assert.equal(parsed.cardCount, 3);
+    assert.equal(parsed.typeCount, 2);
+    assert.deepEqual(parsed.types.map((t) => t.name), ['人物', '势力']);
+    assert.equal(parsed.types[0].cards[0].title, '沈青梧');
+    assert.equal(parsed.types[1].cards[0].fields[1].value, '<script>alert(1)</script>');
+
+    const settingsEpub = await lib.buildExport(bookId, { content: 'settings', format: 'epub' });
+    const settingsEpubZip = new AdmZip(Buffer.from(settingsEpub.content));
+    assert.equal(settingsEpubZip.getEntries()[0].entryName, 'mimetype');
+    assert.equal(settingsEpubZip.readAsText('mimetype'), 'application/epub+zip');
+    assert.match(settingsEpubZip.readAsText('OEBPS/content.opf'), /导出中心测试 · 设定资料/);
+    assert.ok(
+      settingsEpubZip
+        .getEntries()
+        .filter((e) => e.entryName.endsWith('.xhtml'))
+        .some((e) => settingsEpubZip.readAsText(e).includes('沈青梧'))
+    );
+
+    const settingsDocx = await lib.buildExport(bookId, { content: 'settings', format: 'docx' });
+    const docxZip = new AdmZip(Buffer.from(settingsDocx.content));
+    const docxNames = docxZip.getEntries().map((e) => e.entryName);
+    assert.ok(docxNames.includes('[Content_Types].xml'));
+    assert.ok(docxNames.includes('_rels/.rels'));
+    assert.ok(docxNames.includes('word/document.xml'));
+    assert.ok(docxNames.includes('word/styles.xml'));
+    const docXml = docxZip.readAsText('word/document.xml');
+    assert.match(docXml, /沈青梧/);
+    assert.match(docXml, /药铺学徒/);
+    assert.match(docXml, /w:pStyle w:val="Heading2"/);
+    assert.match(docXml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+
+    // 4. 正文 DOCX：保留标题与正文，不含大纲
+    const bodyDocx = await lib.buildExport(bookId, { scope: 'book', format: 'docx' });
+    assert.match(bodyDocx.suggestedName, /全书\.docx$/);
+    const bodyDocxXml = new AdmZip(Buffer.from(bodyDocx.content)).readAsText('word/document.xml');
+    assert.match(bodyDocxXml, /正文第一段/);
+    assert.match(bodyDocxXml, /加粗/);
+    assert.ok(!bodyDocxXml.includes('章纲独有标记'));
+
+    // 5. 全部内容 ZIP：正文 + 大纲 + 设定资料 + 灵感碎片 + 导出说明，按统一格式生成
+    const allMd = await lib.buildExport(bookId, { content: 'all', format: 'md' });
+    assert.match(allMd.suggestedName, /导出中心测试-全部内容\.zip$/);
+    const allZip = new AdmZip(Buffer.from(allMd.content));
+    const allNames = allZip.getEntries().map((e) => e.entryName);
+    for (const part of ['正文.md', '大纲.md', '设定资料.md', '灵感碎片.md', '导出说明.txt']) {
+      assert.ok(
+        allNames.some((name) => name.endsWith(`/${part}`)),
+        `全部内容 ZIP 应包含 ${part}，实际：${allNames.join(', ')}`
+      );
+    }
+    const allBody = allZip.readAsText(allNames.find((n) => n.endsWith('/正文.md')));
+    const allOutline = allZip.readAsText(allNames.find((n) => n.endsWith('/大纲.md')));
+    const allSettings = allZip.readAsText(allNames.find((n) => n.endsWith('/设定资料.md')));
+    const allInsp = allZip.readAsText(allNames.find((n) => n.endsWith('/灵感碎片.md')));
+    const allNote = allZip.readAsText(allNames.find((n) => n.endsWith('/导出说明.txt')));
+    assert.match(allBody, /正文第一段/);
+    assert.ok(!allBody.includes('章纲独有标记'));
+    assert.match(allOutline, /卷纲独有标记/);
+    assert.match(allOutline, /章纲独有标记/);
+    assert.match(allSettings, /### 青灯宗/);
+    assert.match(allInsp, /置顶的一条灵感/);
+    assert.ok(allInsp.indexOf('置顶的一条灵感') < allInsp.indexOf('雨夜旧书店'));
+    assert.match(allNote, /《导出中心测试》全部内容导出/);
+    assert.match(allNote, /正文\.md/);
+    assert.match(allNote, /设定资料\.md/);
+
+    // 6. 全部内容 DOCX：ZIP 内每个部分都是独立可打开的 docx
+    const allDocx = await lib.buildExport(bookId, { content: 'all', format: 'docx' });
+    const allDocxZip = new AdmZip(Buffer.from(allDocx.content));
+    const bodyDocxEntry = allDocxZip
+      .getEntries()
+      .find((e) => e.entryName.endsWith('/正文.docx'));
+    assert.ok(bodyDocxEntry);
+    const innerDocx = new AdmZip(allDocxZip.readFile(bodyDocxEntry));
+    assert.match(innerDocx.readAsText('word/document.xml'), /正文第一段/);
+
+    // 7. 无设定卡片的书稿：设定导出给出明确提示，全部内容仍可导出正文
+    const bare = await lib.createBook({ title: '无设定书稿', template: 'short', parentDir });
+    await assert.rejects(() => lib.buildExport(bare.info.id, { content: 'settings', format: 'md' }), /还没有设定资料/);
+    const bareAll = await lib.buildExport(bare.info.id, { content: 'all', format: 'txt' });
+    const bareZip = new AdmZip(Buffer.from(bareAll.content));
+    const bareNames = bareZip.getEntries().map((e) => e.entryName);
+    assert.ok(bareNames.some((n) => n.endsWith('/正文.txt')));
+    assert.ok(!bareNames.some((n) => n.endsWith('/设定资料.txt')));
+    const bareNote = bareZip.readAsText(bareNames.find((n) => n.endsWith('/导出说明.txt')));
+    assert.match(bareNote, /已跳过（当前没有内容）/);
+    assert.match(bareNote, /设定资料（暂无卡片）/);
+  } finally {
+    lib.close();
   }
 });

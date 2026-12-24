@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-039、REQ-040、REQ-041、REQ-065、REQ-072；对应功能：FEAT-030、FEAT-031、FEAT-032、FEAT-052、FEAT-059
- * 依据：ADR-0008、ADR-0015（可自定义设定类型、固定模板批量建卡、跨类型关联消歧、后台加载设定与地点层级关系图谱）
+ * 服务需求：REQ-039、REQ-040、REQ-041、REQ-065、REQ-072、REQ-075；对应功能：FEAT-030、FEAT-031、FEAT-032、FEAT-052、FEAT-059、FEAT-062
+ * 依据：ADR-0008、ADR-0015（可自定义设定类型、固定模板批量建卡、跨类型关联消歧、后台加载设定与地点层级关系图谱）、ADR-0021（设定面板直达整个设定导出）
  */
 import { computed, ref, watch } from 'vue';
 import { api, type SettingCard, type SettingCardField } from '../api';
@@ -21,6 +21,7 @@ import TypeManagerModal from './TypeManagerModal.vue';
 
 const store = useAppStore();
 const toast = useToastStore();
+const emit = defineEmits<{ (e: 'open-export-settings'): void }>();
 
 const kindFilter = ref('全部');
 
@@ -406,6 +407,15 @@ function onInspirationKeydown(e: KeyboardEvent) {
           <Icon name="file" :size="13" />
           模板创建
         </button>
+        <button
+          class="btn export-settings-btn"
+          type="button"
+          title="导出整个设定：把全部设定卡片按类型整理成文档或 JSON"
+          @click="emit('open-export-settings')"
+        >
+          <Icon name="export" :size="13" />
+          导出
+        </button>
       </div>
       <div class="aux-quick-row">
         <button class="quick-link" type="button" title="一键添加「境界」类型并打开 16 张批量模板" @click="openRealmTemplate">
@@ -764,6 +774,14 @@ function onInspirationKeydown(e: KeyboardEvent) {
   height: 36px;
   padding: 0 10px;
   font-size: var(--fs-12);
+}
+
+.export-settings-btn {
+  flex: none;
+  height: 36px;
+  padding: 0 9px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
 }
 
 .aux-quick-row {

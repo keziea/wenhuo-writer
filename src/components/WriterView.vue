@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073、REQ-074；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060、FEAT-061；依据：ADR-0016、ADR-0017、ADR-0018、ADR-0019
+ * 服务需求：REQ-018、REQ-026、REQ-028 → REQ-030、REQ-033、REQ-036、REQ-039、REQ-045、REQ-048、REQ-049、REQ-064、REQ-066、REQ-067、REQ-068、REQ-073、REQ-074、REQ-075；对应功能：FEAT-010、FEAT-014 → FEAT-016、FEAT-019、FEAT-028、FEAT-030、FEAT-036、FEAT-039、FEAT-051、FEAT-053、FEAT-054、FEAT-055、FEAT-060、FEAT-061、FEAT-062；依据：ADR-0016、ADR-0017、ADR-0018、ADR-0019、ADR-0021
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type Chapter, type Volume } from '../api';
@@ -33,6 +33,7 @@ const sidebarRef = ref<InstanceType<typeof SidebarTree> | null>(null);
 const replaceOpen = ref(false);
 const snapshotOpen = ref(false);
 const exportOpen = ref(false);
+const exportInitialContent = ref<'book' | 'outline' | 'settings' | 'all'>('book');
 const settingsOpen = ref(false);
 const newBookOpen = ref(false);
 const commandOpen = ref(false);
@@ -174,8 +175,9 @@ function onPaletteAction(id: string) {
   }
 }
 
-function openExport() {
+function openExport(initial: 'book' | 'outline' | 'settings' | 'all' = 'book') {
   if (!store.currentBookId) return;
+  exportInitialContent.value = initial;
   exportOpen.value = true;
 }
 
@@ -547,7 +549,7 @@ onBeforeUnmount(() => {
         <button class="icon-btn" type="button" title="版本快照" aria-label="版本快照" @click="openSnapshotModal">
           <Icon name="history" :size="16" />
         </button>
-        <button class="icon-btn" type="button" :title="shortcutTitle('导出书稿 / 章纲大纲', 'open-export')" aria-label="导出书稿与章纲" @click="openExport">
+        <button class="icon-btn" type="button" :title="shortcutTitle('导出书稿 / 章纲大纲', 'open-export')" aria-label="导出书稿与章纲" @click="openExport()">
           <Icon name="export" :size="16" />
         </button>
         <span class="top-sep" aria-hidden="true" />
@@ -610,7 +612,7 @@ onBeforeUnmount(() => {
         @move-volume-request="moveVolumeTarget = $event"
       />
       <EditorPane />
-      <AuxPanel v-show="!store.focusMode && store.rightOpen" />
+      <AuxPanel v-show="!store.focusMode && store.rightOpen" @open-export-settings="openExport('settings')" />
     </div>
 
     <button v-if="store.focusMode" class="focus-exit" type="button" title="退出专注（Esc）" @click="store.setFocusMode(false)">
@@ -629,7 +631,7 @@ onBeforeUnmount(() => {
 
     <ReplaceModal v-if="replaceOpen" @close="replaceOpen = false" />
     <SnapshotModal v-if="snapshotOpen" @close="snapshotOpen = false" />
-    <ExportModal v-if="exportOpen" @close="exportOpen = false" />
+    <ExportModal v-if="exportOpen" :initial-content="exportInitialContent" @close="exportOpen = false" />
     <SettingsModal v-if="settingsOpen" @close="settingsOpen = false" />
     <NewBookModal v-if="newBookOpen" @close="newBookOpen = false" />
     <MoveChapterModal v-if="moveChapterTarget" :chapter="moveChapterTarget" @close="moveChapterTarget = null" />
